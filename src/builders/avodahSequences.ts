@@ -40,7 +40,7 @@ import { buildCrimsonSkein, createSculptedAnimalManager, type CrimsonPlace, type
 import { MEIL_CUTS, MEIL_HEMS, Sculpt, applyKohenGadolShittah, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
 import { buildKorbanosStage, EAST_KEVESH_ASHES, HEAD_WEST, turnHeadWest } from './korbanosStage';
-import type { KorbanosStage, KorbanPerson } from './korbanosStage';
+import type { KorbanBeasts, KorbanosStage, KorbanPerson } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
 import { box, createWorkshop, oval } from './sacredVessels';
@@ -3812,7 +3812,7 @@ export function buildAvodahSequences(
     return frame;
   };
   /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
-  const korbanBeasts = {
+  const korbanBeasts: KorbanBeasts = {
     bull: (headWest = false) => korbanBeast('bull', headWest),
     lamb: (headWest = false) => korbanBeast('lamb', headWest),
     // A bird in the hand of a Kohen. Its wings and its neck are held, so it only breathes and turns its face a little.
@@ -3829,6 +3829,20 @@ export function buildAvodahSequences(
         ...(kohen ? {} : ofOld ? { mantle: tunic, sash, scarf } : { cloth, mantle }), ...(look ? { look } : {}), ...(ground ? { ground } : {}), ...(ownHandR ? { ownHand: 'right' as const } : {}),
         ...(sculptAt ? { position: sculptAt } : {}),
       }));
+    },
+    // The Kohen Gadol who sprinkles before the Paroches or in the Kodesh HaKodashim. To find his finger at another moment he is put into the pose of that
+    // moment, and then back into the one in which he is drawn.
+    sprinkler: {
+      since: (t) => (hazaosStart === null ? 0 : t - hazaosStart),
+      fingertip: (t, clock, out) => {
+        if (!korban || !shown?.sprinkle || !shown.fingertip) return false;
+        shown.sprinkle(sinceHeCame(t), clock);
+        shown.fingertip(out);
+        if (stands) shown.sprinkle(...stands);
+        korban.group.updateWorldMatrix(true, false);
+        korban.group.worldToLocal(out);
+        return true;
+      },
     },
     onClear: () => {
       for (const unreg of korbanHumanUnregs) unreg();
@@ -4052,6 +4066,10 @@ export function buildAvodahSequences(
   let last = 0;
   let hazaosStage = '';
   let hazaosStart: number | null = null;
+  /** The time and the clock of his strokes in which the Kohen Gadol who sprinkles is drawn. */
+  let stands: [number, number] | null = null;
+  /** At the sprinklings of Yom Kippur the time of the Kohen Gadol begins when he comes to their place. */
+  const sinceHeCame = (elapsed: number): number => (hazaosStage ? elapsed - (hazaosStart ?? elapsed) : elapsed);
   /** When the wool began to turn. null = it has its final colour. */
   let turning: number | null = null;
   let rites: THREE.Object3D | null = null;
@@ -4109,7 +4127,12 @@ export function buildAvodahSequences(
     if (clearing.length) makeWay();
     people?.update(elapsed);
     if (shown) {
-      shown.update(hazaosStage ? elapsed - (hazaosStart ?? elapsed) : elapsed);
+      const now = sinceHeCame(elapsed);
+      if (shown.sprinkle) {
+        // The blood that the stage of the Korbanos draws leaves his finger, so both go by one clock.
+        stands = [now, (korban?.group.visible ? korban.strokes(elapsed) : null) ?? now];
+        shown.sprinkle(...stands);
+      } else shown.update(now);
       // His garments follow the readings that are chosen now.
       readGarments();
       for (let i = 0; i < following.length; i++) following[i]!.part.visible = following[i]!.isWorn(readings);
@@ -4181,6 +4204,7 @@ export function buildAvodahSequences(
     }
     if (active || scenes.has(era)) scene = sceneOf(era);
     shown = active ? scene.figureFor(state) : null;
+    stands = null;
     rites = active ? scene.ritesFor(state) : null;
     if (rites) rites.visible = true;
     people = active ? scene.castFor(state) : null;

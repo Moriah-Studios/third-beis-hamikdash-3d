@@ -113,6 +113,38 @@ function shapeOf({ places, index }) {
   return { bodies: new Set(places.map((_, i) => top(i))).size, volume, open: [...edges.values()].filter(([a, b]) => a !== 1 || b !== 1).length };
 }
 
+/** Where the skin of a frame cuts the plane across the wall at `z`: segments as [x, y, x, y], x away from the wall. */
+function slice({ places, index }, z) {
+  const out = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const cut = [];
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [places[index[t + k]], places[index[t + ((k + 1) % 3)]]];
+      if ((a[2] < z) === (b[2] < z)) continue;
+      const u = (z - a[2]) / (b[2] - a[2]);
+      cut.push(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+    }
+    if (cut.length === 4) out.push(cut);
+  }
+  return out;
+}
+/**
+ * Lines of sight from the room down into the corner between the wall and the floor, at three slopes: each ends on the wall, half a millimetre higher than the
+ * one before, up to 30 mm. It returns the heights of those that meet no blood on their way. null = there is no film on the wall here, or no pool before it.
+ */
+function gapsAbove(line, floor) {
+  const met = (h, slope, far = Infinity) => line.some(([ax, ay, bx, by]) => {
+    const [a, b] = [ay - floor - h - slope * ax, by - floor - h - slope * bx];
+    if ((a < 0) === (b < 0)) return false;
+    const x = ax + ((bx - ax) * a) / (a - b);
+    return x > 0.001 && x < far;
+  });
+  if (![0.035, 0.04, 0.045].every((h) => met(h, 0, 0.02)) || !line.some(([ax, ay]) => ax > 0.03 && ax < 0.05 && ay < floor + 0.02)) return null;
+  const open = [];
+  for (let h = 0.0005; h <= 0.03; h += 0.0005) if (![0.3, 1, 3].every((slope) => met(h + 1e-6, slope))) open.push(h);
+  return open;
+}
+
 if (!args.amah) console.log('=== Cycle 22: Mantaflow FLIP blood of the Korbanos ===');
 const others = !APART ? [] : SIZES.map((size) => new Promise((done) => {
   const child = spawn(process.execPath, [import.meta.filename, '--skip-browser', '--amah', String(size), '--only', '^stage:'], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -121,7 +153,7 @@ const others = !APART ? [] : SIZES.map((size) => new Promise((done) => {
   child.on('close', (code) => done({ size, code, text }));
 }));
 
-await check('files: three caches with their licence in plain text, together at most 1.4 MB', () => {
+await check('files: three caches with their licence in plain text, together at most 1 400 000 bytes', () => {
   assert.deepEqual(Object.keys(files), RITES, 'a cache is missing');
   let total = 0;
   for (const rite of RITES) {
@@ -139,12 +171,13 @@ await check('files: three caches with their licence in plain text, together at m
     const { density, viscosity, surfaceTension, flipRatio } = header.physics;
     assert.ok(density > 1040 && density < 1070 && viscosity >= 0.0035 && viscosity <= 0.0045 && surfaceTension > 0.05 && surfaceTension < 0.065 && flipRatio === 0.97);
   }
-  assert.ok(total <= 1.4 * 1024 * 1024, `${total} bytes`);
-  return RITES.map((rite) => `${rite} ${(files[rite].zipped.length / 1024).toFixed(0)} KB`).join(', ') + `, together ${(total / 1024).toFixed(0)} KB`;
+  assert.ok(total <= 1_400_000, `${total} bytes`);
+  return RITES.map((rite) => `${rite} ${(files[rite].zipped.length / 1024).toFixed(0)} KB`).join(', ') + `, together ${total} bytes`;
 });
 
-await check('files: every frame is a closed skin of finite corners with 16-bit indices, normals that look outward, and blood behind each corner', () => {
-  let [frames, triangles, most] = [0, 0, 0];
+await check('files: every frame is a closed skin of finite corners with 16-bit indices, no triangle without an area, normals that look outward, and blood behind each corner', () => {
+  let [frames, triangles, most, least] = [0, 0, 0, Infinity];
+  const flat = [];
   for (const rite of RITES) for (const clip of files[rite].clips) for (const f of clip.frames) {
     const where = `${rite}/${clip.name} at ${f.time.toFixed(3)} s`;
     frames++;
@@ -163,6 +196,9 @@ await check('files: every frame is a closed skin of finite corners with 16-bit i
     for (let t = 0; t < f.index.length; t += 3) {
       const [p, q, r] = [0, 1, 2].map((k) => new THREE.Vector3(...f.places[f.index[t + k]]));
       const face = q.sub(p).cross(r.sub(p));
+      least = Math.min(least, face.length() / 2);
+      // Two corners on neighbouring places of the grid of 0.2 mm span 2e-8 m^2 at least.
+      if (!(face.length() / 2 > 1e-9)) flat.push(`${where}: triangle ${t / 3}`);
       for (let k = 0; k < 3; k++) {
         const [u, v] = f.turns[f.index[t + k]].map((x) => x / 127);
         const n = new THREE.Vector3(u, v, 1 - Math.abs(u) - Math.abs(v));
@@ -175,8 +211,9 @@ await check('files: every frame is a closed skin of finite corners with 16-bit i
     }
     assert.ok(along > 0.75 * all, `${where}: normals look away from their faces (${(along / all).toFixed(2)})`);
   }
+  assert.deepEqual(flat, [], 'triangles without an area');
   assert.ok(most <= 3400, `${most} triangles in one frame`);
-  return `${frames} frames, ${triangles} triangles, at most ${most} in one`;
+  return `${frames} frames, ${triangles} triangles, at most ${most} in one, the smallest of ${(least * 1e6).toFixed(3)} mm^2`;
 });
 
 await check('files: the throw is one sheet that strikes, parts into drops and runs down both walls: no frame is the last one bent', () => {
@@ -195,10 +232,23 @@ await check('files: the throw is one sheet that strikes, parts into drops and ru
   const across = sheet.places.map(([x, , z]) => (x - z) * Math.SQRT1_2);
   const breadth = Math.max(...across) - Math.min(...across), thick = [...sheet.deep].sort((a, b) => a - b)[sheet.deep.length >> 1];
   assert.ok(breadth > 0.1 && breadth > 3 * thick, `breadth ${breadth.toFixed(3)} m, thickness ${thick.toFixed(3)} m`);
+  // And it is no slab either. Seen from above it is a leaf: narrow at its head and in its tail. Seen along the throw it is hollow, as the lip of the bowl is
+  // round: its two sides are higher than its middle. And nothing presses it flat: hardly any of it lies in one level.
+  const [on, up] = [sheet.places.map(([x, , z]) => (x + z) * Math.SQRT1_2), sheet.places.map((p) => p[1])], [far, near] = [Math.max(...on), Math.min(...on)];
+  const wide = (from, to) => { const here = across.filter((_, i) => on[i] >= near + from * (far - near) && on[i] <= near + to * (far - near)); return Math.max(...here) - Math.min(...here); };
+  const [head, body, tail] = [wide(0, 0.12), Math.max(...[0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((x) => wide(x, x + 0.1))), wide(0.8, 1)];
+  assert.ok(head < 0.55 * body && tail < 0.55 * body, `the sheet is ${(head * 100).toFixed(0)} cm broad at its head, ${(body * 100).toFixed(0)} in its middle and ${(tail * 100).toFixed(0)} in its tail`);
+  const middle = (Math.max(...across) + Math.min(...across)) / 2, mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  // The height of the sheet over its own arc, in the part in which it is broad.
+  const broad = sheet.places.map((_, i) => i).filter((i) => on[i] > near + 0.25 * (far - near) && on[i] < near + 0.65 * (far - near));
+  const hollow = mean(broad.filter((i) => Math.abs(across[i] - middle) > 0.36 * body).map((i) => up[i])) - mean(broad.filter((i) => Math.abs(across[i] - middle) < 0.12 * body).map((i) => up[i]));
+  assert.ok(hollow > 0.01, `the sides of the sheet lie ${(hollow * 1000).toFixed(0)} mm above its middle`);
+  const top = Math.max(...up), level = clip.frames.filter((f) => f.time > 0.2 && f.time < clip.impact).map((f) => { const high = Math.max(...f.places.map((p) => p[1])); return f.places.filter((p) => p[1] > high - 0.003).length / f.places.length; });
+  assert.ok(Math.max(...level) < 0.05, `${(Math.max(...level) * 100).toFixed(0)} % of the sheet lie in one level at its top (${top.toFixed(2)} m)`);
   // Blood goes neither lost nor grows on its way.
   const volumes = clip.frames.filter((f) => f.time > 0.2 && f.time < clip.impact * 0.95).map((f) => shapeOf(f).volume);
   assert.ok(Math.max(...volumes) < 1.8 * Math.min(...volumes), `the volume goes from ${(Math.min(...volumes) * 1e6).toFixed(0)} to ${(Math.max(...volumes) * 1e6).toFixed(0)} ml`);
-  return `${clip.frames.length} frames, 1 body at the lip, up to ${splash} in the splash, ${(breadth * 100).toFixed(0)} cm broad and ${(thick * 1000).toFixed(0)} mm thick in the air, ${(volumes[0] * 1e6).toFixed(0)} ml`;
+  return `${clip.frames.length} frames, 1 body at the lip, up to ${splash} in the splash, ${(breadth * 100).toFixed(0)} cm broad and ${(thick * 1000).toFixed(0)} mm thick in the air (head ${(head * 100).toFixed(0)}, tail ${(tail * 100).toFixed(0)} cm), its sides ${(hollow * 1000).toFixed(0)} mm above its middle, ${(volumes[0] * 1e6).toFixed(0)} ml`;
 });
 
 await check('files: in its own frame the throw leaves the lip, strikes the edge, covers both walls and is never in the stone', () => {
@@ -221,8 +271,45 @@ await check('files: in its own frame the throw leaves the lip, strikes the edge,
   }
   assert.ok(deepest > -0.0005, `blood is ${(-deepest * 1000).toFixed(2)} mm in the stone`);
   for (const [side, [along, up, down]] of Object.entries(reach)) assert.ok(along > 0.14 && up > 0.03 && down < -0.3, `wall ${side}: ${along.toFixed(2)} m along, ${up.toFixed(2)} up, ${down.toFixed(2)} down`);
+  // Where blood has lain the stone stays wet, so the map of the wet stone must reach as far as the blood does.
+  const { x, y, cell, cols, rows } = clip.wet;
+  for (const [side, [along, up, down]] of Object.entries(reach)) assert.ok(along <= Math.min(-x, x + (cols - 1) * cell) && up <= y + (rows - 1) * cell && down >= y, `wall ${side}: blood lies beyond the map of the wet stone`);
   return `starts ${(first * 1000).toFixed(1)} mm from the lip; reaches ${Object.values(reach).map(([a, u, d]) => `${(a * 100).toFixed(0)} cm along, ${(u * 100).toFixed(0)} up, ${(-d * 100).toFixed(0)} down`).join(' and ')}`;
 });
+
+/**
+ * The places without blood near the line in which the wall `x = 0` and the floor meet, as one sees them from `degrees` above the floor, when blood is all
+ * round them. They are looked for on a grid of half a millimetre, up to 3 cm above and below that line in the picture.
+ */
+function dryPlaces(f, floor, degrees) {
+  const [size, wide, high] = [0.0005, 640, 120], [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  const seen = new Uint8Array(wide * high), spots = f.places.map(([x, y, z]) => [z / size + wide / 2, ((y - floor) * cos - x * sin) / size + high / 2]);
+  for (let t = 0; t < f.index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => spots[f.index[t + k]]), area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(area) < 1e-9) continue;
+    const [x0, x1, y0, y1] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]), Math.max(a[1], b[1], c[1])];
+    for (let y = Math.max(0, Math.ceil(y0)); y <= Math.min(high - 1, y1); y++) for (let x = Math.max(0, Math.ceil(x0)); x <= Math.min(wide - 1, x1); x++) {
+      const p = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area, q = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area;
+      if (p >= -1e-6 && q >= -1e-6 && p + q <= 1 + 1e-6) seen[y * wide + x] = 1;
+    }
+  }
+  const found = [];
+  for (let start = 0; start < seen.length; start++) {
+    if (seen[start]) continue;
+    const list = [start];
+    let [free, sum] = [false, 0];
+    seen[start] = 1;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i] % wide, y = (list[i] - x) / wide;
+      sum += x;
+      free ||= !x || !y || x === wide - 1 || y === high - 1;
+      for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (u >= 0 && v >= 0 && u < wide && v < high && !seen[v * wide + u]) { seen[v * wide + u] = 1; list.push(v * wide + u); }
+    }
+    // Two or three points of the grid are no more than a grazed side of a triangle.
+    if (!free && list.length > 3) found.push({ area: list.length * size * size * 1e6, z: (sum / list.length - wide / 2) * size });
+  }
+  return found;
+}
 
 await check('files: the two pours go round without a jump, and the flick is a thread that is pinched into drops', () => {
   const notes = [];
@@ -235,8 +322,27 @@ await check('files: the two pours go round without a jump, and the flick is a th
     // The stream is unbroken from the lip to the stone in nearly every frame.
     const tall = clip.frames.filter((f) => { const ys = f.places.map((p) => p[1]); return Math.max(...ys) > clip.from[1] - 0.02 && Math.min(...ys) < 0.03; });
     assert.equal(tall.length, clip.frames.length, `${clip.name}: the pour does not reach from the lip to the stone`);
-    notes.push(`${clip.name} ${clip.frames.length} frames`);
+    const loose = clip.frames.filter((f) => shapeOf(f).bodies !== 1).map((f) => f.time.toFixed(3));
+    assert.deepEqual(loose, [], `${clip.name}: the stream and the pool are not one body`);
+    notes.push(`${clip.name} ${clip.frames.length} frames of one body`);
   }
+  // On the wall what runs down must go over into the pool all along the line in which the wall and the floor meet, and not at one place only.
+  const wall = files.shefichah.clips.find((c) => c.name === 'wall'), floor = Math.min(...wall.frames.flatMap((f) => f.places.map((p) => p[1])));
+  let looked = 0;
+  for (const f of wall.frames) for (let z = -0.12; z < 0.121; z += 0.01) {
+    // At its two sides the film ends in a round edge above the floor, so it must reach a centimetre farther on both sides.
+    const line = slice(f, z), open = gapsAbove(line, floor);
+    if (!open || ![-0.01, 0.01].every((d) => gapsAbove(slice(f, z + d), floor))) continue;
+    looked++;
+    assert.deepEqual(open, [], `wall at ${f.time.toFixed(3)} s, ${(z * 100).toFixed(0)} cm along the wall: no blood between the film and the pool at the heights ${open.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
+  }
+  assert.ok(looked > 8 * wall.frames.length, `the film was found at only ${looked} places`);
+  // Beside the film the pool may bend back to the wall. There too no dry place may be left open that blood encloses.
+  for (const f of wall.frames) for (const degrees of [25, 45, 65]) {
+    const open = dryPlaces(f, floor, degrees);
+    assert.deepEqual(open, [], `wall at ${f.time.toFixed(3)} s, seen from ${degrees} degrees above: dry places enclosed by blood at the crease: ${open.map(({ area, z }) => `${area.toFixed(1)} mm^2 at ${(z * 100).toFixed(1)} cm`).join(', ')}`);
+  }
+  notes.push(`${looked} places of the crease without a gap, and no dry place that blood encloses`);
   const [flick] = files.hazaah.clips;
   const bodies = flick.frames.map((f) => shapeOf(f).bodies);
   assert.equal(bodies[0], 1);
@@ -282,7 +388,8 @@ const seen = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return fa
 const isLiquid = (o) => o.isMesh && /:fluid-/.test(o.name) && seen(o);
 const meshes = (root, wanted) => { const list = []; root.traverse((o) => { if (wanted(o)) list.push(o); }); return list; };
 const pause = () => new Promise((r) => setTimeout(r, 5));
-const until = async (done, seconds = 20) => { const end = performance.now() + seconds * 1000; while (!done()) { assert.ok(performance.now() < end, 'waited too long'); await pause(); } };
+/** Gives up after `seconds`, but not before a good many tries: on a machine that is busy with other work a single try can take seconds. */
+const until = async (done, seconds = 20) => { const end = performance.now() + seconds * 1000; for (let tries = 0; !done(); tries++) { assert.ok(performance.now() < end || tries < 400, 'waited too long'); await pause(); } };
 
 /** The triangles of a mesh as they are drawn, in the world: nine numbers each. */
 function drawn(mesh, near = null) {
@@ -300,6 +407,14 @@ function drawn(mesh, near = null) {
       if (!away) for (const p of [a, b, c]) out.push(places[p], places[p + 1], places[p + 2]);
     }
   }
+  return out;
+}
+/** The corners of a mesh that its triangles use, each once, in the world: three numbers each. */
+function cornersOf(mesh) {
+  const { index, attributes: { position }, drawRange } = mesh.geometry, out = [], v = new THREE.Vector3();
+  const used = index ? new Set(index.array.slice(drawRange.start, Math.min(index.count, drawRange.start + drawRange.count))) : Array.from({ length: position.count }, (_, i) => i);
+  mesh.updateWorldMatrix(true, false);
+  for (const i of used) { v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld); out.push(v.x, v.y, v.z); }
   return out;
 }
 /** The app measures a mesh once and hides it where that box is out of view (`visibility.ts`). So the box must hold the blood of every moment. */
@@ -426,28 +541,37 @@ function onTriangles(list, at) {
   }
 }
 
-// The red line of the stone altars, in amos of each era: Middos 3:1, five amos above the pavement. The altar of the tent has none, but a Karkov.
-const redLine = (era) => (era === 'bayis_rishon' ? 5 : ERA_LAYOUT[era].altar[1] + (MIZBEACH_HAOLAH.chutHasikra.y - MIZBEACH_HAOLAH.position[1]));
+// The red line of the stone altars, in amos of each era: Middos 3:1, five amos above the pavement. The altar of the wilderness has none, but its middle parts
+// the blood above from that below as well (Zevachim 53a, 59b): 1.5 amos by the reading of three amos, and 5 by that of ten.
+const redLine = (era, height) => (height ? (height === 'r_yose_10' ? 5 : 1.5) : era === 'bayis_rishon' ? 5 : ERA_LAYOUT[era].altar[1] + (MIZBEACH_HAOLAH.chutHasikra.y - MIZBEACH_HAOLAH.position[1]));
 const low = (era) => era === 'mishkan' || era === 'shiloh' || era === 'givon';
 
-for (const era of ERAS) await check(`stage: ${era}: the throw leaves at the lip and covers both walls of the edge, below the red line, and never enters the stone (3 sizes of the amah)`, async () => {
-  const notes = [];
+for (const era of ERAS) await check(`stage: ${era}: the throw stays on the lip while the bowl pours, and covers both walls of the edge where they can be seen, below the red line, and never enters the stone (3 sizes of the amah)`, async () => {
+  const notes = [], launch = { most: 0, jump: 0, least: Infinity };
+  let corners = 0;
   for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
     const scale = amah / AMAH, root = (await altars()).show(era, scale, height ? { mishkanAltarHeight: height } : {});
     const { stage, at, ready } = open(era, 'korban_olah', 'olah_2_zerikah', scale);
-    const throws = await ready(2, /:fluid-zerikah$/);
-    assert.equal(throws.length, 2, 'two throws, that are four gifts');
+    const throws = await ready(2, /:fluid-zerikah$/), skins = meshes(stage.group, (o) => o.isMesh && /:wet-zerikah$/.test(o.name) && seen(o));
+    assert.ok(throws.length === 2 && throws.every((o) => seen(o.parent)) && skins.length === 2, 'two throws, that are four gifts');
     const [ax, , az] = ERA_LAYOUT[era].altar.map((x) => x * amah);
     // One whole throw, in steps that are not those of the frames.
     const moments = Array.from({ length: 24 }, (_, i) => 520 + i * 0.1093);
     for (const [k, [sx, sz]] of [[1, -1], [-1, 1]].entries()) {
       const where = `${amah}${height ? ` ${height}` : ''} ${k ? 'south-west' : 'north-east'}`, mesh = throws[k];
-      const samples = moments.map((t) => { at(t); return seen(mesh) ? drawn(mesh) : []; });
+      // How wet each corner of the skin of wet stone is at its wettest.
+      const skin = skins[k], damp = new Float64Array(skin.geometry.attributes.position.count);
+      const samples = moments.map((t) => {
+        at(t);
+        const { color } = skin.geometry.attributes;
+        for (let v = 0; v < damp.length; v++) damp[v] = Math.max(damp[v], color.getW(v));
+        return seen(mesh) ? drawn(mesh) : [];
+      });
       assert.ok(samples.filter((l) => l.length).length > 18, `${where}: there is hardly any blood`);
       assert.ok(samples.every((l) => l.every(Number.isFinite)), where);
       const all = samples.reduce((box, l) => box.union(boxOf(l)), new THREE.Box3());
       holds(mesh, samples, where);
-      const { stone, net, posts } = stoneNear(root, all.clone().expandByScalar(0.06));
+      const { stone, net, posts } = stoneNear(root, all.clone().union(boxOf(drawn(skin))).expandByScalar(0.06));
       assert.ok(stone.length > 0, `${where}: the altar was not found`);
       // The two walls, 0.35 m from the edge, at the height where the blood spreads: found by rays from outside.
       const mid = lowestTouch(samples, ax, az, sx, sz);
@@ -466,32 +590,45 @@ for (const era of ERAS) await check(`stage: ${era}: the throw leaves at the lip 
       const walls = { x: probe('x'), z: probe('z') };
       for (const axis of ['x', 'z']) assert.ok(Math.abs(walls[axis] - edge[axis]) < 0.02 * scale, `${where}: the wall ${axis} is at ${walls[axis]} and not at ${edge[axis]}`);
       let [behind, high] = [Infinity, -Infinity];
-      const covered = { x: new Set(), z: new Set() };
+      const covered = { x: new Map(), z: new Map() };
       for (const list of samples) onTriangles(list, (x, y, z) => {
         const [dx, dz] = [(x - walls.x) * sx, (z - walls.z) * sz];
         behind = Math.min(behind, Math.max(dx, dz));
         if (Math.max(dx, dz) < 0.03) high = Math.max(high, y);
         // Places of 4 cm on each wall that blood has touched.
-        if (dx < 0.012 && dz < 0) covered.x.add(Math.floor(dz / 0.04) * 1000 + Math.floor(y / 0.04));
-        if (dz < 0.012 && dx < 0) covered.z.add(Math.floor(dx / 0.04) * 1000 + Math.floor(y / 0.04));
+        if (dx < 0.012 && dz < 0) covered.x.set(Math.floor(dz / 0.04) * 1000 + Math.floor(y / 0.04), [x, y, z]);
+        if (dz < 0.012 && dx < 0) covered.z.set(Math.floor(dx / 0.04) * 1000 + Math.floor(y / 0.04), [x, y, z]);
       });
       assert.ok(behind > -0.0015 * scale, `${where}: blood is ${(-behind * 1000).toFixed(1)} mm in the stone`);
       const enough = low(era) ? 8 : 25;
-      // With the high altar of the wilderness the bank of earth of its ramp buries the southern wall as far as the corner. There the blood lies on the bank.
-      const beside = new THREE.Vector3(walls.x + sx * 0.3, mid, walls.z + sz * 0.03), buried = low(era) && k === 1 && firstHit(stone, beside, new THREE.Vector3(-sx, 0, 0)) < 0.32;
-      if (buried) {
-        covered.z.clear();
-        const p = new THREE.Vector3(), way = new THREE.Vector3(-sx, 0, 0), bank = [];
-        for (let i = 0; i < stone.length; i += 9) if (Math.max(...[2, 5, 8].map((j) => (stone[i + j] - walls.z) * sz)) > 0.05) bank.push(...stone.slice(i, i + 9));
-        for (const l of samples) for (let i = 0; i < l.length; i += 9) {
-          p.set((l[i] + l[i + 3] + l[i + 6]) / 3, (l[i + 1] + l[i + 4] + l[i + 7]) / 3, (l[i + 2] + l[i + 5] + l[i + 8]) / 3);
-          const cell = Math.floor(p.z / 0.04) * 1000 + Math.floor(p.y / 0.04);
-          if ((p.z - walls.z) * sz > 0 && !covered.z.has(cell) && firstHit(bank, p, way) < 0.025 * scale) covered.z.add(cell);
-        }
-        notes.push(`${where}: the bank of earth buries the southern wall, and ${covered.z.size} places of it are wet`);
+      // Whatever stands more than 2 cm before each wall may hide the blood on it: above all the bank of earth of the ramp, on the south of the altar of the
+      // wilderness. A place counts only when nothing lies between it and the open court before its wall.
+      const before = { x: [], z: [] }, open = new THREE.Vector3(), way = new THREE.Vector3();
+      for (let i = 0; i < stone.length; i += 9) {
+        if (Math.max(...[0, 3, 6].map((j) => (stone[i + j] - walls.x) * sx)) > 0.02) before.x.push(...stone.slice(i, i + 9));
+        if (Math.max(...[2, 5, 8].map((j) => (stone[i + j] - walls.z) * sz)) > 0.02) before.z.push(...stone.slice(i, i + 9));
       }
-      for (const axis of ['x', 'z']) assert.ok(covered[axis].size >= enough, `${where}: the wall ${axis} is wet in only ${covered[axis].size} places`);
-      if (!low(era)) assert.ok(high < redLine(era) * amah, `${where}: blood at ${(high / amah).toFixed(2)} amos lies above the red line`);
+      const free = (axis, x, y, z) => firstHit(before[axis], open.set(x, y, z), way.set(axis === 'x' ? sx : 0, 0, axis === 'z' ? sz : 0)) === Infinity;
+      const wet = Object.fromEntries(['x', 'z'].map((axis) => [axis, [...covered[axis].values()].filter((p) => free(axis, ...p)).length]));
+      for (const axis of ['x', 'z']) assert.ok(wet[axis] >= enough, `${where}: blood can be seen on the wall ${axis} in only ${wet[axis]} places of ${covered[axis].size}`);
+      // The skin of wet stone lies on the two walls too: before the stone, before the bank, and dark at places on both.
+      const sheen = { x: new Set(), z: new Set() }, spot = new THREE.Vector3();
+      const close = stone.filter((_, i) => { const j = i - (i % 9); return Math.max(...[0, 3, 6].map((m) => Math.max((stone[j + m] - walls.x) * sx, (stone[j + m + 2] - walls.z) * sz))) < 0.02; });
+      let [buried, inside] = [0, 0];
+      for (let v = 0; v < damp.length; v++) {
+        spot.fromBufferAttribute(skin.geometry.attributes.position, v).applyMatrix4(skin.matrixWorld);
+        const [dx, dz] = [(spot.x - walls.x) * sx, (spot.z - walls.z) * sz], axis = dz >= dx ? 'z' : 'x';
+        // From 10 cm outside straight back to it, or over the edge: the stone must not come first. The edge of the stone altars is a little blunted.
+        way.set(axis === 'x' || Math.abs(dx - dz) < 0.03 ? -sx : 0, 0, axis === 'z' || Math.abs(dx - dz) < 0.03 ? -sz : 0).normalize();
+        if (firstHit(close, open.copy(spot).addScaledVector(way, -0.1), way) < 0.0985) inside++;
+        if (!free(axis, spot.x, spot.y, spot.z)) buried++;
+        else if (damp[v] > 0.15) sheen[axis].add(Math.floor((axis === 'x' ? dz : dx) / 0.04) * 1000 + Math.floor(spot.y / 0.04));
+      }
+      assert.equal(buried, 0, `${where}: ${buried} of ${damp.length} corners of the wet stone lie behind what stands before the wall`);
+      assert.equal(inside, 0, `${where}: ${inside} corners of the wet stone lie in it`);
+      for (const axis of ['x', 'z']) assert.ok(sheen[axis].size >= enough, `${where}: the wall ${axis} shines wet in only ${sheen[axis].size} places`);
+      corners++;
+      assert.ok(high < redLine(era, height) * amah, `${where}: blood at ${(high / amah).toFixed(2)} amos lies above the middle of the altar`);
       // Against every thing that stands out of the walls: Yesod, Karkov, staves, rings and brackets. The wall itself may be grazed by what lies on it.
       const proud = [];
       for (let i = 0; i < stone.length; i += 9) {
@@ -507,25 +644,34 @@ for (const era of ERAS) await check(`stage: ${era}: the throw leaves at the lip 
       if (bar) assert.ok(bar.getSize(new THREE.Vector3()).x < 0.15 * amah, `${where}: more than one post`);
       assert.ok(inPost < 0.0015 * scale, `${where}: blood is ${(inPost * 1000).toFixed(1)} mm in the corner post of the net`);
       const inNet = net.length ? samples.reduce((n, l) => n + crossings(l, net), 0) : 0;
-      if (k === 0) notes.push(`${where}: ${covered.x.size}+${covered.z.size} places wet, ${(behind * 1000).toFixed(1)} mm${bar ? `, ${(inPost * 1000).toFixed(1)} mm in the post` : ''}${net.length ? `, ${inNet} through the meshes of the net` : ''}`);
+      notes.push(`${where}: ${wet.x}+${wet.z} places wet, ${sheen.x.size}+${sheen.z.size} shine, up to ${(high / amah).toFixed(2)} amos, ${(behind * 1000).toFixed(1)} mm${bar ? `, ${(inPost * 1000).toFixed(1)} mm in the post` : ''}${net.length ? `, ${inNet} through the meshes of the net` : ''}`);
       // Where it leaves the bowl: the place of the forward rim, measured on the bowl that is drawn.
       const bowls = meshes(stage.group, (o) => o.isMesh && seen(o) && /zerikah-mizrak/.test(o.parent?.name ?? '') && !/blood/.test(o.name));
       assert.ok(bowls.length > 0, 'no bowl');
-      let gap = Infinity;
-      for (let t = 520; t < 522.6; t += 1 / 60) {
+      // The throw begins where the liquid is small again, close to the bowl. From there on, each picture at 60 a second.
+      const gapAt = (t) => {
         at(t);
-        if (!seen(mesh)) continue;
-        const blood = drawn(mesh), box = boxOf(blood).expandByScalar(0.03 * scale), rims = bowls.flatMap((b) => drawn(b, box));
-        // While it begins, the whole of it is still near the bowl.
-        if (!rims.length || boxOf(blood).getSize(new THREE.Vector3()).length() > 0.5 * scale) continue;
-        const a = new THREE.Vector3(), b = new THREE.Vector3();
-        for (let i = 0; i < blood.length; i += 3) for (let j = 0; j < rims.length; j += 3) gap = Math.min(gap, a.fromArray(blood, i).distanceTo(b.fromArray(rims, j)));
-        if (gap < 0.004) break;
-      }
-      assert.ok(gap <= 0.015 * scale, `${where}: the blood begins ${(gap * 1000).toFixed(0)} mm from the rim of the bowl`);
+        if (!seen(mesh)) return null;
+        const blood = cornersOf(mesh), rims = bowls.flatMap(cornersOf);
+        let gap = Infinity;
+        for (let i = 0; i < blood.length; i += 3) for (let j = 0; j < rims.length; j += 3) gap = Math.min(gap, (blood[i] - rims[j]) ** 2 + (blood[i + 1] - rims[j + 1]) ** 2 + (blood[i + 2] - rims[j + 2]) ** 2);
+        return { gap: Math.sqrt(gap), size: boxOf(blood).getSize(new THREE.Vector3()).length() };
+      };
+      let began = 520;
+      for (let last = gapAt(began); began < 523; began += 1 / 60) { const now = gapAt(began); if (now && now.size < 0.35 * scale && now.gap < 0.05 * scale && !(last && last.size < 0.35 * scale)) break; last = now; }
+      assert.ok(began < 523, `${where}: the throw does not begin at the bowl`);
+      const gaps = [];
+      for (let i = 0; i < 40 && !(gaps.at(-1) > 0.3 * scale); i++) gaps.push(gapAt(began + i / 60).gap);
+      // As long as the bowl pours, the sheet hangs on its rim. Then it goes, once and for all.
+      const goes = gaps.findIndex((x) => x > 0.012 * scale), held = gaps.slice(0, goes), most = Math.max(...held), jump = Math.max(0, ...held.slice(1).map((x, i) => Math.abs(x - held[i])));
+      // `clip.pours` seconds of the cache, on the clock of this throw.
+      assert.ok(goes >= 4, `${where}: the blood leaves the rim of the bowl after ${goes} pictures: ${gaps.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
+      for (let i = goes + 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1], `${where}: the sheet comes back to the bowl: ${gaps.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
+      launch.most = Math.max(launch.most, most / scale); launch.jump = Math.max(launch.jump, jump / scale); launch.least = Math.min(launch.least, goes);
     }
     stage.dispose();
   }
+  notes.push(`${corners} corners; at 60 pictures a second the sheet hangs on the rim for ${launch.least} pictures or more, at most ${(launch.most * 1000).toFixed(1)} mm away, and no step is larger than ${(launch.jump * 1000).toFixed(1)} mm`);
   return notes.join('; ');
 });
 /** The height in the middle of what touches the walls. */
@@ -539,7 +685,7 @@ for (const [name, rite, id, pattern, strands, room] of [
   ['the pour of the Bechor, the Maaser and the Pesach on the wall', 'korban_bechor_maaser', 'bechor_2_pouring_eating', /:fluid-shefichah$/, /:blood-(pour|film|tears)$/, 0.12],
   ['the Shirayim on the Yesod', 'korban_olah', 'olah_2_zerikah', /:fluid-shefichah$/, /:blood-(pour|pool)$/, 0.12],
 ]) await check(`stage: ${name}: finite, before the stone, and clear of the Karkov`, async () => {
-  let [measured, far] = [0, 0];
+  let [measured, far, skins, looked, least] = [0, 0, 0, 0, Infinity];
   for (const era of ERAS) for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
     const where = `${era} ${amah}${height ? ` ${height}` : ''}`, scale = amah / AMAH, root = (await altars()).show(era, scale, height ? { mishkanAltarHeight: height } : {});
     const { stage, at, ready } = open(era, rite, id, scale), [mesh] = await ready(1, pattern);
@@ -558,22 +704,134 @@ for (const [name, rite, id, pattern, strands, room] of [
     const total = samples.reduce((n, l) => n + l.length / 9, 0);
     assert.equal(hits, 0, `${where}: ${hits} of ${total} triangles go through the stone`);
     measured += total;
+    if (rite === 'korban_bechor_maaser') {
+      // The wall is wet about the blood: a skin of dark, shining stone, that is there from the first picture on.
+      const [skin] = meshes(mesh.parent, (o) => o.isMesh && /:wet-shefichah$/.test(o.name)), wall = ERA_LAYOUT[era].altar[0] * amah - (low(era) ? 2.5 : era === 'bayis_rishon' ? 13 : MIZBEACH_HAOLAH.widths[1] / 2) * amah;
+      assert.ok(skin && seen(skin), `${where}: the wall about the pour is not wet`);
+      const { position, color, normal } = skin.geometry.attributes, spot = new THREE.Vector3();
+      let [area, wet] = [0, 0];
+      const list = drawn(skin);
+      for (let i = 0; i < list.length; i += 9) area += new THREE.Triangle(...[0, 3, 6].map((j) => new THREE.Vector3().fromArray(list, i + j))).getArea();
+      for (let v = 0; v < position.count; v++) {
+        spot.fromBufferAttribute(position, v).applyMatrix4(skin.matrixWorld);
+        assert.ok(wall - spot.x > 0 && wall - spot.x < 0.003 * scale, `${where}: the wet stone lies ${((wall - spot.x) * 1000).toFixed(1)} mm before the wall`);
+        if (color.getW(v) > 0.15) { wet++; assert.ok(normal.getX(v) < -0.9, `${where}: the wet stone does not look out of the wall`); }
+      }
+      assert.ok(area > 0.05 * scale * scale && wet >= 60, `${where}: the wet stone is ${(area * 1e4).toFixed(0)} cm^2 with ${wet} dark places`);
+      skins++;
+      least = Math.min(least, wet);
+      // The stream, the film and the pool are one body at every moment, and nobody can look in between them where the wall and the floor meet.
+      const floor = all.min.y;
+      for (let i = 0; i < 6; i++) {
+        at(520 + i * 0.0834);
+        const l = drawn(mesh), places = Array.from({ length: l.length / 3 }, (_, v) => [wall - l[v * 3], l[v * 3 + 1], l[v * 3 + 2]]), index = places.map((_, v) => v);
+        assert.equal(shapeOf({ places: [...mesh.geometry.attributes.position.array.slice(0, 3 * (1 + Math.max(...mesh.geometry.index.array.slice(0, mesh.geometry.drawRange.count))))].reduce((a, x, k) => (k % 3 ? a.at(-1).push(x) : a.push([x]), a), []), index: [...mesh.geometry.index.array.slice(0, mesh.geometry.drawRange.count)] }).bodies, 1, `${where}: the pour is in two pieces at ${i * 0.0834} s`);
+        const middle = (all.min.z + all.max.z) / 2;
+        for (const d of [-0.04, -0.02, 0, 0.02, 0.04]) {
+          const open = gapsAbove(slice({ places, index }, middle + d), floor);
+          if (!open) continue;
+          looked++;
+          assert.deepEqual(open, [], `${where}: one sees between the film and the pool, ${d * 100} cm from the middle, at ${i * 0.0834} s`);
+        }
+      }
+    }
     stage.dispose();
   }
-  return `${measured} triangles in ${ERAS.length} eras, at most ${(far * 100).toFixed(0)} cm from the edges of the strands before`;
+  if (skins) assert.ok(looked > 15 * skins, `the crease was found at only ${looked} places`);
+  return `${measured} triangles in ${ERAS.length} eras, at most ${(far * 100).toFixed(0)} cm from the edges of the strands before${skins ? `; ${skins} wet walls with ${least} dark places or more, ${looked} places of the crease without a gap` : ''}`;
 });
 await check('stage: the flick leaves the finger and comes to where the strands of the drop came', async () => {
   for (const era of ERAS) {
     const { stage: made, at, ready } = open(era, 'korban_chatas_pnimis', 'pnimis_2_heichal'), [mesh] = await ready(1, /:fluid-hazaah$/);
     const boxes = [];
-    for (let t = 0.02; t < 0.84; t += 0.04) { at(t); if (seen(mesh)) boxes.push(boxOf(drawn(mesh))); }
-    holds(mesh, Array.from({ length: 60 }, (_, i) => { at(i * 0.137); return seen(mesh) ? drawn(mesh) : []; }), era);
+    // The hand stops for the first time 1.13 s after its first stroke began, and the blood flies for 0.6 s.
+    for (let t = 1.14; t < 1.74; t += 0.04) { at(t); if (seen(mesh)) boxes.push(boxOf(drawn(mesh))); }
+    holds(mesh, Array.from({ length: 90 }, (_, i) => { at(i * 0.137); return seen(mesh) ? drawn(mesh) : []; }), era);
     assert.ok(boxes.length > 12 && boxes.every((b) => [...b.min, ...b.max].every(Number.isFinite)), `${era}: the flick is not there`);
     const [a, b] = [boxes[2].getCenter(new THREE.Vector3()), boxes.at(-3).getCenter(new THREE.Vector3())];
     assert.ok(a.distanceTo(b) > 0.3, `${era}: the flick goes only ${a.distanceTo(b).toFixed(2)} m`);
     made.dispose();
   }
   return `${ERAS.length} eras`;
+});
+
+/** The rites with their Kohen Gadol, as the app builds them (`buildAvodahSequences`). His finest skin is laid over his joints. */
+let rites = null;
+const withKohenGadol = async () => {
+  if (rites) return rites;
+  const { buildAvodahSequences } = await load('builders/avodahSequences'), { MEIL_HEMS } = await load('builders/kohanim');
+  const plain = () => new THREE.DataTexture(new Uint8Array(4), 1, 1), cloth = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
+  const named = (name, ...children) => { const g = new THREE.Group().add(...children); g.name = name; return g; };
+  const kohanim = named('', named('gadol', named('body', ...Object.values(MEIL_HEMS).map((name) => named(name, new THREE.Group())))));
+  const avodah = buildAvodahSequences(library, cloth, { kohanim }), root = new THREE.Group().add(avodah.group, avodah.eraGroup);
+  new THREE.Scene().add(root);
+  return (rites = { avodah, root });
+};
+/** The tip of the right forefinger of `him`, on the skin that is drawn: the corner of his right hand that lies farthest before its joint. */
+function forefinger(him) {
+  let best = null;
+  him.traverse((o) => {
+    if (!o.isSkinnedMesh || /shadow/i.test(o.name)) return;
+    const { position, skinIndex, skinWeight } = o.geometry.attributes, bone = o.skeleton.bones.findIndex((b) => b.name === 'joint: hand R');
+    if (bone < 0 || (best && best.size >= position.count)) return;
+    const list = Array.from({ length: position.count }, (_, i) => i).filter((i) => skinIndex.getX(i) === bone && skinWeight.getX(i) > 0.99);
+    if (list.length) best = { o, list, size: position.count, bone };
+  });
+  assert.ok(best && best.list.length > 40, 'the right hand has no skin');
+  const { o, list, bone } = best, back = o.skeleton.bones[bone].matrixWorld.clone().invert(), p = new THREE.Vector3(), tip = new THREE.Vector3();
+  let far = -Infinity;
+  for (const i of list) {
+    o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld);
+    const { x, y, z } = p, along = p.applyMatrix4(back).z;
+    if (along > far) { far = along; tip.set(x, y, z); }
+  }
+  return tip;
+}
+for (const [name, rite, wanted, count] of [
+  ['the Chatas Penimis before the Paroches', 'korban_chatas_pnimis', /^pnimis_2_heichal$/, 7],
+  ['Yom Kippur, in the Kodesh HaKodashim and before the Paroches', 'yom_kippur', /hazaos/, 8],
+]) await check(`stage: Haza'ah: ${name}: each sprinkling leaves the tip of his right forefinger at the moment at which the hand stops`, async () => {
+  const { avodah, root } = await withKohenGadol();
+  let [measured, worst, flown] = [0, 0, Infinity];
+  for (const era of ERAS) for (const amah of SIZES) for (const [index, { id, sceneState }] of getSequenceForEra(rite, era).stages.entries()) {
+    if (!wanted.test(id)) continue;
+    const scale = amah / AMAH, where = `${era} ${amah} ${id}`;
+    root.scale.setScalar(scale);
+    root.updateMatrixWorld(true);
+    avodah.apply({ ...DEFAULT_SEQUENCE_STATE, ...sceneState, active: true, sequenceId: rite, stageIndex: index, realism: 'realistic' }, era);
+    let t = 0;
+    const go = (to) => { t = to; avodah.update(t); root.updateMatrixWorld(true); }, one = (wants) => meshes(root, (o) => wants(o) && seen(o.parent));
+    go(0);
+    if (!one((o) => /:blood-drop$/.test(o.name)).length) continue;
+    await until(() => { go(t + 1 / 2000); return one((o) => /:fluid-hazaah$/.test(o.name)).length > 0; });
+    const [mesh] = one((o) => /:fluid-hazaah$/.test(o.name)), him = one((o) => o.userData.activity === 'sprinkling' && o.visible);
+    assert.equal(him.length, 1, `${where}: ${him.length} Kohanim sprinkle`);
+    // At 60 pictures a second: seven strokes of 1.5 s and the rest after them, which come again and again, or one and seven, which come once.
+    let [last, begun, from] = [seen(mesh), [], null];
+    const start = t, distances = [];
+    for (let i = 1; i <= (count === 7 ? 12 : 15) * 60; i++) {
+      go(start + i / 60);
+      const now = seen(mesh);
+      if (now && !last) {
+        const tip = forefinger(him[0]), l = drawn(mesh);
+        let near = Infinity;
+        for (let k = 0; k < l.length; k += 3) near = Math.min(near, Math.hypot(l[k] - tip.x, l[k + 1] - tip.y, l[k + 2] - tip.z));
+        distances.push(near);
+        begun.push(t);
+        from = tip;
+      } else if (now && from && t - begun.at(-1) > 0.4 && t - begun.at(-1) < 0.42) flown = Math.min(flown, boxOf(drawn(mesh)).getCenter(new THREE.Vector3()).distanceTo(from) / scale);
+      last = now;
+    }
+    const most = Math.max(...distances);
+    assert.ok(most <= 0.015, `${where}: the blood begins ${distances.map((x) => (x * 1000).toFixed(1)).join(', ')} mm from the tip of the finger`);
+    assert.ok(begun.length === count, `${where}: ${begun.length} sprinklings and not ${count}`);
+    for (let i = 1; i < begun.length; i++) { const step = begun[i] - begun[i - 1]; assert.ok(Math.abs(step - 1.5) < 0.02 || Math.abs(step - 3) < 0.02, `${where}: ${step.toFixed(2)} s between two sprinklings`); }
+    worst = Math.max(worst, most);
+    measured++;
+  }
+  assert.equal(measured, ERAS.length * SIZES.length * (rite === 'yom_kippur' ? 2 : 1), 'not every place was measured');
+  assert.ok(flown > 0.3, `the blood goes only ${flown.toFixed(2)} m`);
+  return `${measured} places, ${count} sprinklings at each, at most ${(worst * 1000).toFixed(2)} mm from the tip of the finger in their first picture`;
 });
 
 // ---------------------------------------------------------------------------
@@ -671,6 +929,44 @@ await check('life: without the network, without the file, and with a file that i
   return 'offline, 404, cut off, a web page';
 });
 
+await check('life: who failed to get a file and leaves later takes nothing from who asked again and got it', async () => {
+  const clean = { caches: 0, users: 0, materials: 0 };
+  assert.deepEqual(fluid.fluidStats(), clean);
+  net.mode = 'missing';
+  const first = fluid.acquireFluidCache('zerikah');
+  await assert.rejects(first.cache);
+  net.mode = 'ok';
+  net.asked.length = 0;
+  const second = fluid.acquireFluidCache('zerikah'), cache = await second.cache;
+  assert.deepEqual(fluid.fluidStats(), { ...clean, caches: 1, users: 1 });
+  first.release();
+  assert.deepEqual(fluid.fluidStats(), { ...clean, caches: 1, users: 1 }, 'the one that failed took the cache of the other away');
+  const third = fluid.acquireFluidCache('zerikah');
+  assert.equal(await third.cache, cache, 'the cache that is in use is not the one that is kept');
+  assert.equal(net.asked.length, 1, 'the file was loaded again');
+  // Leaving twice is leaving once.
+  third.release(); third.release(); first.release();
+  assert.deepEqual(fluid.fluidStats(), { ...clean, caches: 1, users: 1 });
+  second.release();
+  assert.deepEqual(fluid.fluidStats(), clean);
+  // The same with two stages: the first opens without the network, the second with it, and then the first one goes.
+  net.mode = 'offline';
+  const early = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  for (let i = 0; i < 20; i++) { early.at(i * 0.11); await pause(); }
+  net.mode = 'ok';
+  const late = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  await late.ready(3);
+  const held = fluid.fluidStats();
+  assert.ok(held.caches === 2 && held.users >= 2, JSON.stringify(held));
+  early.stage.dispose();
+  assert.deepEqual(fluid.fluidStats(), held, 'the stage that got nothing took the caches of the other with it');
+  late.at(0.7);
+  assert.ok(late.liquids(/:fluid-zerikah$/).every(seen));
+  late.stage.dispose();
+  assert.deepEqual(fluid.fluidStats(), clean);
+  assert.deepEqual(unhandled, []);
+});
+
 // ---------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------
@@ -762,12 +1058,16 @@ const GPU = ['--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--enable
  * the side of the altar on which it is, as [east, south]. The throw of the north-east corner leaves the bowl 0.63 s before the moment 0 and comes back every 2.6 s.
  */
 const THROW = { rite: 'korban_olah', stage: 'olah_2_zerikah', mesh: /:fluid-zerikah$/, corner: [1, -1] };
+/** The finger lets go of the blood at 1.13 s. */
+const FLICK = { rite: 'korban_chatas_pnimis', stage: 'pnimis_2_heichal', mesh: /:fluid-hazaah$/, corner: [0, 0] };
 const VIEWS = {
-  sheet: { ...THROW, eye: [0.5, 0.75, -0.55], fov: 50, time: 2.3 },
+  launch: { ...THROW, eye: [0.7, 0.45, 0.35], fov: 60, time: 2.15 },
+  sheet: { ...THROW, eye: [-0.15, 0.35, -0.85], fov: 50, time: 2.3 },
   splash: { ...THROW, eye: [0.95, 0.35, -1.0], fov: 46, time: 0.1 },
   rivulets: { ...THROW, eye: [0.95, 0.15, -0.9], fov: 46, time: 1.1 },
   pour: { rite: 'korban_bechor_maaser', stage: 'bechor_2_pouring_eating', mesh: /:fluid-shefichah$/, corner: [-1, 1], eye: [-0.55, 0.25, 0.75], fov: 46, time: 0.4 },
-  flick: { rite: 'korban_chatas_pnimis', stage: 'pnimis_2_heichal', mesh: /:fluid-hazaah$/, corner: [0, 0], eye: [0.12, 0.1, 0.5], fov: 44, time: 0.36 },
+  finger: { ...FLICK, eye: [0.07, 0.2, -0.3], fov: 46, time: 1.155 },
+  flick: { ...FLICK, eye: [0.12, 0.1, 0.5], fov: 44, time: 1.45 },
 };
 /** In the page: the liquid of a view that is drawn now, on its corner of the altar. */
 const finder = () => {
@@ -890,12 +1190,12 @@ if (!args['skip-browser']) {
   const save = (name, png) => { if (folder) writeFileSync(join(folder, name), png); };
   const red = ({ points, color: [r, g, b] }, name) => { assert.ok(points > (size.width * size.height) / 400, `${name}: the liquid changes only ${points} points`); assert.ok(r > 1.6 * g && r > 1.6 * b, `${name}: the blood is ${r} ${g} ${b}`); };
   let gl = null;
-  await check('browser: WebGL2: the sheet, the splash, the rivulets, the pour and the flick are drawn as blood, without an error', async () => {
+  await check('browser: WebGL2: the launch, the sheet, the splash, the rivulets, the pour, the finger and the flick are drawn as blood, without an error', async () => {
     const { backend, errors, asked, shots } = await visit(false, VIEWS, size, async (page, all) => {
-      save('01-zerikah-midflight-sheet.png', all.sheet.png);
+      if (folder) save('01-zerikah-midflight-sheet.png', await beside(page, [{ png: all.launch.png, text: 'Zerikah: the sheet hangs on the rim of the bowl while it pours (WebGL2)' }, { png: all.sheet.png, text: 'Zerikah: the sheet on its way to the edge of the altar (WebGL2)' }]));
       save('02-zerikah-corner-impact-splash.png', all.splash.png);
       save('03-zerikah-wall-rivulets.png', all.rivulets.png);
-      if (folder) save('04-shefichah-pour-and-hazaah-flick.png', await beside(page, [{ png: all.pour.png, text: 'Shefichah on the wall above the Yesod (WebGL2)' }, { png: all.flick.png, text: 'Hazaah: the thread is pinched into drops (WebGL2)' }]));
+      if (folder) save('04-shefichah-pour-and-hazaah-flick.png', await beside(page, [{ png: all.pour.png, text: 'Shefichah on the wall above the Yesod (WebGL2)' }, { png: all.finger.png, text: 'Hazaah: the blood leaves the tip of the forefinger (WebGL2)' }, { png: all.flick.png, text: 'Hazaah: the thread is pinched into drops (WebGL2)' }]));
     });
     gl = shots;
     assert.match(String(backend), /webgl/i);

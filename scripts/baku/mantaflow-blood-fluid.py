@@ -246,10 +246,12 @@ def scene_zerikah(p):
         bowl.matrix_world = bowl_matrix(lip, forth * (0.45 + 0.5 * smooth(s, 0, p['lasts'])))
         bowl.keyframe_insert('location', frame=f + 1)
         bowl.keyframe_insert('rotation_euler', frame=f + 1)
-    # The swing has pressed the blood up to the forward lip, and there it leaves the bowl as a sheet that is as wide as the bow of the lip. What comes first
-    # is a little faster than what comes last, so the sheet is drawn out on its way. The round lip throws it apart to both sides (`fan`), its middle goes
-    # ahead of its sides (`lag`), and no hand throws evenly (`rough`): so it grows broad, thin and ragged in the air.
-    width, thick, back = p['width'], p['thick'], p['back']
+    # The swing has pressed the blood up to the forward lip, and there it leaves the bowl as a thin sheet. The lip is round and the bowl is tilted, so the
+    # sheet is bent as the lip is: its sides leave farther back and higher than its middle (`cup`). It begins narrow, where the lip is lowest, is broad when
+    # the most blood goes over the lip (`broad`), and ends in a tail as the bowl runs empty (`open`, `close`: its breadth then, against the broadest). What
+    # comes first is a little faster than what comes last, so the sheet is drawn out on its way. The round lip throws it apart to both sides (`fan`), its
+    # middle goes ahead of its sides (`lag`), and no hand throws evenly (`rough`): so it opens in the air as a fan, thin and ragged.
+    width, thick, back, emit = p['width'], p['thick'], p['back'], p['emit']
     launch = ballistic(lip, p['aim'], p['flights'][0])
     slope = math.atan2(launch[2], launch[0])
     turn = Matrix.Rotation(-slope, 4, 'Y')
@@ -263,24 +265,30 @@ def scene_zerikah(p):
             angle = place * width / 0.119
             # The sheet is thinner to its sides, as what runs over a round lip is.
             half = thick / 2 * math.sqrt(max(0.16, 1 - place**2))
-            for r, z in ((LIP_FORWARD - back, -half), (LIP_FORWARD, -half), (LIP_FORWARD, half), (LIP_FORWARD - back, half)):
+            rise = p['cup'] * place**2
+            for r, z in ((LIP_FORWARD - back, rise - half), (LIP_FORWARD, rise - half), (LIP_FORWARD, rise + half), (LIP_FORWARD - back, rise + half)):
                 bow.append((r * math.cos(angle), r * math.sin(angle), z))
         faces = [(0, 1, 2, 3), tuple(4 * rows + i for i in (3, 2, 1, 0))]
         faces += [(4 * k + i, 4 * k + 4 + i, 4 * k + 4 + (i + 1) % 4, 4 * k + (i + 1) % 4) for k in range(rows) for i in range(4)]
         strip = outward(mesh_object(f'blood-{n}', bow, faces))
-        strip.data.transform(lift)
-        outward(strip)
         source = liquid(strip, 'INFLOW', launch)
+        # The breadth changes while the blood flows, and not only once in each frame.
+        source.subframes = 4
         side = (2 * n + 1) / strips - 1
         for f in range(FRAMES + 1):
             s = f / FPS
-            u = min(1, s / p['emit'])
+            u = min(1, s / emit)
+            broad = p['open'] + (1 - p['open']) * smooth(u, 0, p['broad']) - (1 - p['close']) * smooth(u, p['broad'], 1)
+            strip.matrix_world = lift @ Matrix.Diagonal((1, broad, 1, 1))
+            strip.keyframe_insert('location', frame=f + 1)
+            strip.keyframe_insert('rotation_euler', frame=f + 1)
+            strip.keyframe_insert('scale', frame=f + 1)
             flight = p['flights'][0] + (p['flights'][1] - p['flights'][0]) * u + p['lag'] * side**2
             uneven = math.sin(n * 2.4 + u * 5.1 + 0.6) * 0.6 + math.sin(n * 4.1 - u * 9.3) * 0.4
             x, y, z = ballistic(lip, p['aim'], flight)
-            source.velocity_coord = [v * VELOCITY_GAIN for v in (x * (1 + p['rough'] * uneven), y + p['fan'] * (side + 0.35 * uneven), z * (1 + p['rough'] * uneven))]
+            source.velocity_coord = [v * VELOCITY_GAIN for v in (x * (1 + p['rough'] * uneven), y + p['fan'] * broad * (side + 0.35 * uneven), z * (1 + p['rough'] * uneven))]
             source.keyframe_insert('velocity_coord', frame=f + 1)
-            source.use_inflow = s < p['emit'] - 1e-6
+            source.use_inflow = s < emit - 1e-6
             source.keyframe_insert('use_inflow', frame=f + 1)
     for side in (1, -1):
         cling((0, 0, 0), Vector((-1, side, 0)).normalized(), p['cling'], p['skin'])
@@ -627,6 +635,88 @@ def surface(domain, frame):
     return bm
 
 
+def meniscus(bm, wall, floor):
+    """
+    Blood wets the stone: what runs down a wall goes over into the pool below it in a hollow curve. The solver knows no wetting, and all along the corner
+    between the wall and the floor it leaves the lowest film of the wall hanging one or two cells above the pool. Here that corner is filled: a bead of the
+    height that the film leaves open, hollow to the outside and lower at both ends, is joined with the blood into one skin. It goes on beside the film as long
+    as blood lies both at the foot of the wall and a little before it, so that no dry place is left between the two.
+    """
+    step, deep = VOXEL * 0.7, VOXEL * 0.7
+    at = np.array([(wall - v.co.x, v.co.y, v.co.z - floor, v.normal.z) for v in bm.verts])
+    beads, bead = [], []
+    for k in range(math.floor(at[:, 1].min() / step), math.ceil(at[:, 1].max() / step) + 1):
+        here = at[abs(at[:, 1] - k * step) < step]
+        near = here[here[:, 0] < 2.5 * VOXEL]
+        under = near[(near[:, 3] < -0.3) & (near[:, 2] > 1.2 * VOXEL) & (near[:, 2] < 6 * VOXEL)]
+        # From here up the film lies on the wall, and from there on the pool lies on the floor.
+        high = (under[:, 2].min() if len(under) else 2.5 * VOXEL) + 1.5 * VOXEL
+        film = near[abs(near[:, 2] - high) < VOXEL]
+        pool = here[(here[:, 2] < 3 * VOXEL) & (here[:, 3] > 0.3) & (here[:, 0] > 2.5 * VOXEL) & (here[:, 0] < 7 * VOXEL)]
+        if len(film):
+            # The bead goes out until it is well inside the pool. Where there is no pool, the film still comes down to the floor, on a small foot.
+            thick = film[:, 0].max()
+            foot = (np.median(pool[:, 2]), max(3 * VOXEL, pool[:, 0].min() + 2.5 * VOXEL - thick)) if len(pool) else (0.5 * VOXEL, VOXEL)
+            bead.append((k * step, thick, high, *foot))
+            continue
+        # Beside the film blood may lie along the foot of the wall, and the pool a little before it. Blood fills that furrow too.
+        ridge = near[(near[:, 2] < 3 * VOXEL) & (near[:, 3] > 0.3)]
+        if len(ridge) and len(pool):
+            thick = np.median(ridge[:, 0])
+            bead.append((k * step, thick, ridge[:, 2].max() - VOXEL, np.median(pool[:, 2]), pool[:, 0].min() + 2.5 * VOXEL - thick))
+        elif bead:
+            beads.append(bead)
+            bead = []
+    beads += [bead] if bead else []
+    parts = []
+    for bead in beads:
+        if len(bead) < 6:
+            continue
+        # The numbers go from one place to the next without steps.
+        size = np.array(bead)
+        for _ in range(3):
+            size[1:-1, 1:] = 0.25 * size[:-2, 1:] + 0.5 * size[1:-1, 1:] + 0.25 * size[2:, 1:]
+        rounds, verts = 7, []
+        for n, (y, thick, high, tall, wide) in enumerate(size):
+            full = smooth(min(n, len(size) - 1 - n), -2, 2)
+            x0, z0, x1, z1 = 0.96 * thick, 0.9 * tall, thick + wide, high + VOXEL
+            ring = [(-deep, -deep), (-deep, z1)]
+            for i in range(rounds + 1):
+                t = i / rounds
+                ring.append(((1 - t) ** 2 * x0 + 2 * t * (1 - t) * x0 + t * t * x1, (1 - t) ** 2 * z1 + 2 * t * (1 - t) * z0 + t * t * z0))
+            ring.append((x1, -deep))
+            verts += [(wall - x * (full if x > 0 else 1), y, floor + z * (full if z > 0 else 1)) for x, z in ring]
+        m = rounds + 4
+        faces = [tuple(range(m)), tuple(range(len(verts) - 1, len(verts) - 1 - m, -1))]
+        faces += [(n * m + i, n * m + (i + 1) % m, n * m + m + (i + 1) % m, n * m + m + i) for n in range(len(size) - 1) for i in range(m)]
+        parts.append(outward(mesh_object('meniscus', verts, faces)))
+    if not parts:
+        return bm
+    for part in parts:
+        bm.from_mesh(part.data)
+        bpy.data.objects.remove(part)
+    whole = remeshed(bm, VOXEL * 0.35)
+    bm.free()
+    return whole
+
+
+def remeshed(bm, size):
+    """The same blood in one skin that is always closed, made anew from cubes of `size` metres."""
+    mesh = bpy.data.meshes.new('whole')
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    obj = bpy.data.objects.new('whole', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new('Remesh', 'REMESH')
+    mod.mode, mod.voxel_size, mod.adaptivity = 'VOXEL', size, 0
+    out = bmesh.new()
+    out.from_mesh(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(mesh)
+    bmesh.ops.triangulate(out, faces=out.faces)
+    return out
+
+
 def closed_body(bm, frame_no):
     """The surface of one frame: smoothed, small, closed, and before the stone. Returns None when no blood is there."""
     raw = len(bm.faces)
@@ -649,6 +739,9 @@ def closed_body(bm, frame_no):
         return None
     for _ in range(JOB['laplacian']):
         bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if JOB.get('crease'):
+        bm.normal_update()
+        bm = meniscus(bm, *JOB['crease'])
     bm.verts.index_update()
     # The budget grows with the surface, up to its limit.
     area = sum(f.calc_area() for f in bm.faces)

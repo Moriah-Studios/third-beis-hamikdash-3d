@@ -54,20 +54,20 @@ const H = Math.SQRT1_2
 /** `turn` takes a place from the solver (x along the throw, z up) to the frame of the cache (y up). */
 const RITES = {
   zerikah: [{
-    name: 'corner', scene: 'zerikah', voxel: 0.011, frames: 77, substeps: [1, 12], solid: 'wedge', domain: [[-1.8, -0.42, -0.72], [0.42, 0.42, 0.42]],
+    name: 'corner', scene: 'zerikah', voxel: 0.011, frames: 77, substeps: [1, 12], solid: 'wedge', domain: [[-1.8, -0.42, -0.72], [0.42, 0.42, 0.6]],
     turn: ([x, y, z]) => [-H * (x + y), z, -H * (x - y)],
-    from: [-1.627, 0, -0.24], impact: 0.585, calm: 1, stone: 'edge',
+    from: [-1.627, 0, -0.24], impact: 0.585, pours: 0.17, calm: 1, stone: 'edge',
     film: {
       from: 0.66, to: 0.84, thick: 0.00045, reach: 0.025, box: [[-0.12, -1, -1], [1, 1, 1]], slip: 0.4,
       runs: [[-0.292, -0.272], [-0.208, -0.19], [-0.137, -0.112], [-0.062, -0.043], [0.026, 0.05], [0.1, 0.118], [0.166, 0.192], [0.246, 0.264]],
     },
-    params: { lip: [-1.627, 0, -0.24], lasts: 0.3, width: 0.088, thick: 0.024, back: 0.03, over: 0.014, aim: [0, 0, 0], flights: [0.57, 0.6], emit: 0.14, strips: 9, fan: 0.1, lag: 0.012, rough: 0.025, cling: 16, skin: 0.03 },
-    wet: { from: [-0.46, -0.72], to: [0.46, 0.3], cell: 0.02, wall: 'corner' },
+    params: { lip: [-1.627, 0, -0.24], lasts: 0.3, width: 0.09, thick: 0.022, back: 0.03, over: 0.014, aim: [0, 0, 0], flights: [0.57, 0.6], emit: 0.14, strips: 9, fan: 0.3, lag: 0.025, rough: 0.025, cup: 0.03, open: 0.35, broad: 0.45, close: 0.15, cling: 16, skin: 0.03 },
+    wet: { from: [-0.46, -0.72], to: [0.46, 0.42], cell: 0.02, wall: 'corner' },
   }],
   shefichah: [{
     name: 'wall', scene: 'shefichah', voxel: 0.006, frames: 38, solid: [['x', 0], ['z', -0.36]], domain: [[-0.33, -0.19, -0.39], [0.03, 0.19, 0.37]],
     turn: ([x, y, z]) => [-x, z, y],
-    from: [-0.286, 0, 0.32], impact: 0.255, smallest: 2e-8, areaPerTriangle: 0.00005, loop: { after: 0.65, frames: 16 }, rim: { y: -0.36, radius: 0.15 }, stone: 'wall',
+    from: [-0.286, 0, 0.32], impact: 0.255, smallest: 2e-8, areaPerTriangle: 0.00005, loop: { after: 0.65, frames: 16 }, rim: { y: -0.36, radius: 0.15 }, stone: 'wall', crease: [0, -0.36],
     film: { from: 0, to: 0, thick: 0.001, reach: 0.01, box: [[-0.15, -1, -1], [1, 1, 1]] },
     params: { lip: [-0.286, 0, 0.32], tilt: 0.7, floor: -0.36, wall: 0, basin: 0.15, source: [0.05, 0.015, 0.02], over: 0.006, launch: [1.12, 0, 0], round: 16, waver: 0.12, sway: 0.09 },
     wet: { from: [-0.18, -0.36], to: [0.18, 0.14], cell: 0.02, wall: 'flat' },
@@ -141,7 +141,7 @@ function readClip(rite, clip) {
     }
     return { time: f.time, place, speed, deep: at(f.verts * 24, f.verts, Float32Array), index: at(f.verts * 28, f.tris * 3, Uint32Array) }
   })
-  return { frames: clip.loop ? rimmed(clip, loopOf(clip, frames)) : clip.solid === 'wedge' ? steered(settled(clip, thinned(clip, frames))) : frames, blender: record.blender, hash: record.hash }
+  return { frames: clip.loop ? rimmed(clip, loopOf(clip, frames)) : clip.solid === 'wedge' ? held(clip, slimmed(steered(settled(clip, thinned(clip, frames))))) : frames, blender: record.blender, hash: record.hash }
 }
 
 const volumeOf = ({ place: p, index }) => {
@@ -186,15 +186,10 @@ const pressed = (place, share, ease) => {
 }
 
 /**
- * Where the blood runs on over the floor the bake does not follow it. There its edge is made to thin out to nothing, as that of a pool does. In the corner
- * between the wall and the floor the solver leaves one cell empty, so the lower edge of what runs down the wall is drawn down into the pool.
+ * Where the blood runs on over the floor the bake does not follow it. There its edge is made to thin out to nothing, as that of a pool does.
  */
-function rimmed({ rim, wet }, frames) {
+function rimmed({ rim }, frames) {
   for (const f of frames) for (let i = 0; i < f.place.length; i += 3) {
-    if (wet && f.place[i] < 0.016) {
-      const above = f.place[i + 1] - rim.y
-      if (above > 0.0125 && above < 0.05) f.place[i + 1] = rim.y + 0.002 + ((above - 0.0125) * 0.048) / 0.0375
-    }
     const [high, far] = [f.place[i + 1] - rim.y, Math.hypot(f.place[i], f.place[i + 2])]
     if (high <= 0 || high > 0.05) continue
     const t = Math.min(1, Math.max(0, (rim.radius - far) / 0.045))
@@ -261,6 +256,100 @@ function steered(frames) {
 const edgeOf = (f, a, b) => {
   const [p, q] = [a, b].map((v) => f.place[v * 3] - f.place[v * 3 + 2])
   return p * q < 0 ? f.place[a * 3] + ((f.place[b * 3] - f.place[a * 3]) * p) / (p - q) : 0
+}
+
+/**
+ * The solver draws no sheet thinner than some three of its cells. So in the air the blood is drawn half as thick, about the middle of the sheet itself: what
+ * is hollow stays as hollow as it was. The middle at a corner is the height, just there, of the plane that lies best among the corners within some 3 cm.
+ */
+function slimmed(frames) {
+  const [wide, thin] = [0.014, 0.5]
+  const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
+  for (const f of frames) {
+    // Nothing of it is altered at the stone.
+    const fly = Array.from(f.deep, (_, i) => ease(((f.place[i * 3] + f.place[i * 3 + 2]) * H - 0.05) / 0.37))
+    if (!fly.some((x) => x > 0)) continue
+    const area = new Float64Array(f.deep.length)
+    for (let t = 0; t < f.index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => f.index[t + k])
+      const [u, v] = [b, c].map((e) => [0, 1, 2].map((k) => f.place[e * 3 + k] - f.place[a * 3 + k]))
+      for (const e of [a, b, c]) area[e] += Math.hypot(...cross(u, v)) / 6
+    }
+    const [place, speed] = [f.place.slice(), f.speed.slice()]
+    for (let i = 0; i < fly.length; i++) {
+      if (!fly[i]) continue
+      let [n, x, z, xx, xz, zz] = [0, 0, 0, 0, 0, 0]
+      const [y, v] = [[0, 0, 0], [0, 0, 0]]
+      for (let j = 0; j < fly.length; j++) {
+        const [dx, dy, dz] = [0, 1, 2].map((k) => f.place[j * 3 + k] - f.place[i * 3 + k])
+        const far = (dx * dx + dy * dy + dz * dz) / (wide * wide)
+        if (far > 9) continue
+        const w = area[j] * Math.exp(-far / 2)
+        n += w; x += w * dx; z += w * dz; xx += w * dx * dx; xz += w * dx * dz; zz += w * dz * dz
+        for (const [sum, value] of [[y, dy], [v, f.speed[j * 3 + 1]]]) { sum[0] += w * value; sum[1] += w * dx * value; sum[2] += w * dz * value }
+      }
+      // A thread or a drop bears no plane. There the slope is held back, and the middle is the mean height.
+      const firm = n * 0.1 * wide * wide
+      const [a, b, c] = [xx + firm - (x * x) / n, xz - (x * z) / n, zz + firm - (z * z) / n]
+      const middle = (sum) => {
+        const [p, q] = [sum[1] - (x * sum[0]) / n, sum[2] - (z * sum[0]) / n]
+        return (sum[0] - (x * (p * c - q * b) + z * (q * a - p * b)) / (a * c - b * b)) / n
+      }
+      const less = (1 - thin) * fly[i]
+      place[i * 3 + 1] += middle(y) * less
+      speed[i * 3 + 1] += (middle(v) - f.speed[i * 3 + 1]) * less
+    }
+    Object.assign(f, { place, speed, deep: f.deep.map((deep, i) => deep * (1 - (1 - thin) * fly[i])) })
+  }
+  return frames
+}
+
+/**
+ * As long as the bowl pours, the blood hangs on its lip: new blood comes after what flies away. But the player moves a surface on with its speed until the
+ * next frame, and so it would tear the sheet off the lip and put it back again with each frame. So up to `clip.pours` seconds the speed grows from nothing at
+ * the lip to its whole size 12 cm before it (or at the head of the blood, when that is nearer): the sheet is drawn out, and its end stays at the lip.
+ *
+ * The solver needs a cell of room between the blood and the bowl, or the blood would stick to it. Here the end of the sheet is laid down onto the lip, and
+ * what follows it into the air goes back to its own way within 0.13 s.
+ */
+function held(clip, frames) {
+  const lip = clip.turn(clip.from)
+  const long = Math.hypot(lip[0], lip[2])
+  const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
+  const [reach, skin] = [0.12, 0.0015]
+  let [over, last] = [0, 0]
+  for (const f of frames) {
+    const pours = f.time <= clip.pours
+    if (!pours && f.time > last + 0.13) break
+    // Places against the lip: how far on the way of the throw, how high, and to the side.
+    const level = (list, i) => (-list[i * 3] * lip[0] - list[i * 3 + 2] * lip[2]) / long
+    const [on, up] = [Array.from(f.deep, (_, i) => long + level(f.place, i)), Array.from(f.deep, (_, i) => f.place[i * 3 + 1] - lip[1])]
+    const order = on.map((_, i) => i).sort((a, b) => on[a] - on[b])
+    // The way on which the hindmost of it goes.
+    const end = order.slice(0, Math.max(12, order.length >> 3))
+    const way = [end.reduce((n, i) => n + level(f.speed, i), 0), end.reduce((n, i) => n + f.speed[i * 3 + 1], 0)]
+    const size = Math.hypot(...way)
+    const [c, s] = way.map((x) => x / size)
+    const along = on.map((x, i) => x * c + up[i] * s)
+    const [back, head] = [Math.min(...along), Math.max(...along)]
+    if (pours) {
+      const beside = along.map((x, i) => (Math.abs(x) < 0.02 || head < 0.02 ? up[i] * c - on[i] * s : Infinity))
+      over = Math.min(...beside) - skin
+      if (over === Infinity) throw new Error(`${clip.name}: at ${f.time.toFixed(3)} s no blood is at the lip`)
+      last = f.time
+    }
+    const share = pours ? 1 : 1 - (f.time - last) / 0.13
+    // Its first drop has not come to the lip yet: that one is drawn out from its own end.
+    const [from, to] = head < 0.02 ? [back, head] : [0, Math.min(reach, head)]
+    along.forEach((x, i) => {
+      const down = over * share * (1 - ease((x - Math.max(from, back)) / reach))
+      f.place[i * 3] -= (down * s * lip[0]) / long
+      f.place[i * 3 + 2] -= (down * s * lip[2]) / long
+      f.place[i * 3 + 1] -= down * c
+      if (pours) for (let k = 0; k < 3; k++) f.speed[i * 3 + k] *= Math.min(1, Math.max(0, (x - from) / (to - from)))
+    })
+  }
+  return frames
 }
 
 /** The frames that are kept: all of them, or from `clip.calm` seconds on only each second one, when the blood runs so slowly that its own speed fills the gap. */
@@ -357,13 +446,76 @@ function wetOf(clip, frames) {
 const zigzag = (d) => ((d << 1) ^ (d >> 31)) & 0xffff
 const [STEP, DEEP, SPEED] = [0.0002, 0.0002, 0.05]
 
+/**
+ * The places of a frame on the grid of the file. There some thin triangle may lose its whole area: two of its corners fall on one place, or all three on one
+ * line. Such a triangle has no normal and nobody sees it. Its shortest edge is drawn together into one corner, and it goes with the one beyond that edge.
+ * Where that would turn another triangle over, the middle one of its corners cuts the triangle beyond the longest edge in two. The skin stays closed.
+ */
+function onGrid(f, low, name) {
+  const q = Float64Array.from(f.place, (x, i) => Math.round((x - low[i % 3]) / STEP))
+  const areaOf = (t) => {
+    const [u, v] = [t[1], t[2]].map((k) => [0, 1, 2].map((m) => q[k * 3 + m] - q[t[0] * 3 + m]))
+    return cross(u, v)
+  }
+  const flat = (t) => areaOf(t).every((x) => x === 0)
+  const far = ([a, b]) => Math.hypot(...[0, 1, 2].map((m) => q[a * 3 + m] - q[b * 3 + m]))
+  let faces = Array.from({ length: f.index.length / 3 }, (_, t) => [...f.index.slice(t * 3, t * 3 + 3)])
+  const about = (v) => faces.filter((t) => t.includes(v))
+  const beside = (v) => new Set(about(v).flat())
+  const edgesOf = (t) => [0, 1, 2].map((k) => [t[k], t[(k + 1) % 3]]).sort((x, y) => far(x) - far(y))
+  const drawnTogether = (bad) => {
+    const edge = edgesOf(bad).flatMap(([a, b]) => [[a, b], [b, a]]).find(([keep, gone]) => {
+      // The two corners may have just the two neighbours in common that lie on either side of their edge. Otherwise the skin would touch itself.
+      const others = beside(gone)
+      if ([...beside(keep)].filter((v) => v !== keep && v !== gone && others.has(v)).length !== 2) return false
+      return about(gone).every((t) => {
+        if (t.includes(keep)) return true
+        const [was, is] = [areaOf(t), areaOf(t.map((v) => (v === gone ? keep : v)))]
+        // None may turn over or lose its area. One that has none yet is seen to later.
+        return was.every((x) => x === 0) || (is.some((x) => x !== 0) && was[0] * is[0] + was[1] * is[1] + was[2] * is[2] >= 0)
+      })
+    })
+    if (!edge) return null
+    const [keep, gone] = edge
+    return faces.filter((t) => !(t.includes(keep) && t.includes(gone))).map((t) => t.map((v) => (v === gone ? keep : v)))
+  }
+  const cutInTwo = (bad) => {
+    const [a, c] = edgesOf(bad)[2]
+    const middle = bad.find((v) => v !== a && v !== c)
+    const next = faces.find((t) => t !== bad && t.includes(a) && t.includes(c))
+    const tip = next.find((v) => v !== a && v !== c)
+    const two = [a, c].map((end) => next.map((v) => (v === end ? middle : v)))
+    if (tip === middle || beside(middle).has(tip) || two.some(flat)) return null
+    return [...faces.filter((t) => t !== bad && t !== next), ...two]
+  }
+  for (let bad = faces.filter(flat); bad.length; bad = faces.filter(flat)) {
+    let better = null
+    for (const way of [drawnTogether, cutInTwo]) for (const t of bad) better ??= way(t)
+    if (!better) throw new Error(`${name}: ${bad.length} triangles without any area cannot be taken out`)
+    faces = better
+  }
+  const edges = new Set()
+  for (const t of faces) for (let k = 0; k < 3; k++) {
+    const edge = t[k] * 65536 + t[(k + 1) % 3]
+    if (edges.has(edge)) throw new Error(`${name}: an edge belongs to more than two triangles`)
+    edges.add(edge)
+  }
+  for (const edge of edges) if (!edges.has((edge % 65536) * 65536 + Math.floor(edge / 65536))) throw new Error(`${name}: the skin is open`)
+  const names = new Map([...new Set(faces.flat())].sort((a, b) => a - b).map((v, i) => [v, i]))
+  const kept = [...names.keys()]
+  const of3 = (list) => Float64Array.from(kept.flatMap((v) => [list[v * 3], list[v * 3 + 1], list[v * 3 + 2]]))
+  return { time: f.time, place: of3(q).map((x, i) => low[i % 3] + x * STEP), speed: of3(f.speed), deep: Float32Array.from(kept, (v) => f.deep[v]), index: Uint32Array.from(faces.flat().map((v) => names.get(v))) }
+}
+
 /** Pack the clips of a rite. `parseFluidCache` in src/builders/bloodFluidCache.ts reads just this. */
 export function packFluid(rite, clips, about) {
   let low = [Infinity, Infinity, Infinity]
   for (const { frames } of clips) for (const f of frames) for (let i = 0; i < f.place.length; i++) low[i % 3] = Math.min(low[i % 3], f.place[i])
   low = low.map((x) => Math.floor(x / STEP) * STEP)
   const [heads, blocks] = [[], []]
-  for (const { clip, frames } of clips) {
+  for (const { clip, frames: solved } of clips) {
+    const frames = solved.map((f) => onGrid(f, low, `${rite}/${clip.name} at ${f.time.toFixed(3)} s`))
+    console.log(`  ${rite}/${clip.name}: ${solved.reduce((n, f, k) => n + (f.index.length - frames[k].index.length) / 3, 0)} triangles without any area, or beside one, are taken out`)
     const verts = frames.reduce((n, f) => n + f.deep.length, 0)
     const corners = frames.reduce((n, f) => n + f.index.length, 0)
     const wide = [0, 1, 2].map(() => new Uint8Array(verts * 2))

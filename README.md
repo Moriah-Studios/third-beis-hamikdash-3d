@@ -409,7 +409,7 @@ Core code is split into parallel chunks (`index`, `three-vendor`, `temple-model`
 | `eras` | 191 kB | 75 kB | With the first earlier Sanctuary |
 | `playthroughs` + `humanFigures` | 201 kB | 68 kB | With the first interactive playthrough |
 | `story-stage` + `stories-data` + `storyTheater` | 50 kB | 18 kB | With the first 3D Tanach/Gemara story |
-| `bloodFluidCache` + `models/fluid/*.bin` | 12 kB + 1.1 MB | 5 kB + 1.1 MB | When a *korban* stage throws, pours or sprinkles blood; each rite loads only its own file |
+| `bloodFluidCache` + `models/fluid/*.bin` | 13 kB + 1.1 MB | 6 kB + 1.1 MB | When a *korban* stage throws, pours or sprinkles blood; each rite loads only its own file |
 | `present-day` | 36 kB | 15 kB | With Overlay or Today Only mode |
 | `vr-xr` | 30 kB | 12 kB | With WebXR VR |
 | `shittos-3d` | 21 kB | 10 kB | With the first change of shittah |

@@ -140,10 +140,14 @@ export function parseFluidCache(buffer: ArrayBuffer): FluidCache {
 
 export const fluidUrl = (rite: FluidRite): string => `${import.meta.env.BASE_URL}models/fluid/korbanos_${rite}_flip.bin`
 
-const held = new Map<FluidRite, { users: number; cache: Promise<FluidCache> }>()
+interface FluidEntry { users: number; readonly cache: Promise<FluidCache> }
+const held = new Map<FluidRite, FluidEntry>()
 
-/** Load a cache, or take the one that is loaded. Every call needs one `releaseFluidCache`, also when it fails. */
-export function acquireFluidCache(rite: FluidRite): Promise<FluidCache> {
+/** One use of a cache. `release` belongs to the cache that was taken, and not to its name: after a file has failed, the same rite may hold a newer one. */
+export interface FluidHold { readonly cache: Promise<FluidCache>; readonly release: () => void }
+
+/** Load a cache, or take the one that is loaded. Whoever takes it releases it once, also when it fails. A second release does nothing. */
+export function acquireFluidCache(rite: FluidRite): FluidHold {
   let entry = held.get(rite)
   if (!entry) {
     const cache = (async () => {
@@ -157,12 +161,17 @@ export function acquireFluidCache(rite: FluidRite): Promise<FluidCache> {
     const failed = entry
     cache.catch(() => { if (held.get(rite) === failed) held.delete(rite) })
   }
-  entry.users++
-  return entry.cache
-}
-export function releaseFluidCache(rite: FluidRite): void {
-  const entry = held.get(rite)
-  if (entry && --entry.users <= 0) held.delete(rite)
+  const mine = entry
+  mine.users++
+  let mineStill = true
+  return {
+    cache: mine.cache,
+    release: () => {
+      if (!mineStill) return
+      mineStill = false
+      if (--mine.users <= 0 && held.get(rite) === mine) held.delete(rite)
+    },
+  }
 }
 /** For tests: what is in memory now. */
 export const fluidStats = (): { caches: number; users: number; materials: number } => ({ caches: held.size, users: [...held.values()].reduce((n, e) => n + e.users, 0), materials: paint ? 2 : 0 })
@@ -283,8 +292,6 @@ export interface FluidThrow {
 
 const UP = new THREE.Vector3(0, 1, 0)
 const HALF = Math.SQRT1_2
-/** The solver draws no sheet thinner than some three of its cells. So in the air it is drawn this much thinner, about the arc along which it flies. */
-const SHEET = 0.5
 /** How far before the stone blood lies at least, in metres. */
 const SKIN = 0.0004
 /** `value` itself up to 0.6 of `limit`. From there on it grows more and more slowly, and never beyond `limit`. */
@@ -331,8 +338,7 @@ export function throwWarp(clip: Pick<FluidClip, 'from' | 'rise'>, o: FluidThrow)
     const arc1 = y1 * (1 - u) + o.rise * 4 * u * (1 - u)
     air.copy(o.apex).addScaledVector(way, (s * reach1) / reach0).addScaledVector(wayLeft, l * o.stream)
     const fly = smoothstep(s, 0.05, 0.42)
-    const thin = lerp(1, SHEET, fly)
-    const flying = arc1 + (p.y - arc0) * o.stream * thin
+    const flying = arc1 + (p.y - arc0) * o.stream
     // On the stone.
     x *= o.spread
     z *= o.spread
@@ -361,9 +367,8 @@ export function throwWarp(clip: Pick<FluidClip, 'from' | 'rise'>, o: FluidThrow)
     p.y = o.apex.y + height
     o.clear?.(p)
     const angle = lerp(outAngle + bend, wayAngle, fly)
-    n.y /= thin
     turned(n.normalize(), Math.sin(angle), Math.cos(angle))
-    return lerp(1, thin * o.stream / o.spread, fly)
+    return lerp(1, o.stream / o.spread, fly)
   }
   warp.near = () => o.post() !== null
   return warp
@@ -565,7 +570,8 @@ export class FluidWetStone {
   private readonly position: THREE.BufferAttribute
   private readonly columns: number
   private lines: number[] = []
-  private folds = ''
+  /** The folds for which the skin was laid. null = it was not laid yet, which is not the same as a wall without any fold (''). */
+  private folds: string | null = null
   /** How wet each place is, before and after it is made soft. */
   private readonly damp: readonly [Float32Array, Float32Array]
 
