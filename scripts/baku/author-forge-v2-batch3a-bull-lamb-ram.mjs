@@ -1073,7 +1073,7 @@ def hoof(c, s, L, st, side, name):
         def claw(t):
             """The outline at depth t, from 0 at the coronet to 1 on the ground."""
             long, wide, gap = h['long'], h['wide'] / 2, h['gap'] / 2
-            toe = z0 + long * mix(.40, .615, t)
+            toe = z0 + long * mix(.40, h.get('toe', .56), t)
             heel = z0 - long * mix(.36, .385, t)
             out = []
             for j in range(no + 1):
@@ -1098,11 +1098,13 @@ def hoof(c, s, L, st, side, name):
             C[:, 1] = top[:, 1] * y if y else 0
             if t <= .12: C[:, [0, 2]] = mix(top[:, [0, 2]], C[:, [0, 2]], .35)
             elif t <= .45: C[:, [0, 2]] = mix(top[:, [0, 2]], C[:, [0, 2]], .85)
-            # the tip of the sole curves up a little
             if t >= 1:
                 e = C.mean(0)
                 C = e + (C - e) * .90
-                C[:, 1] = h.get('roll', 0) * np.clip((C[:, 2] - z0 - .16 * h['long']) / (.40 * h['long']), 0, 1)
+            # The gait turns the hoof over a line on the ground, by up to 0.34 rad while it still stands. The tip of the toe lies in front of
+            # that line and curves up as steeply, so that no part of it goes into the ground.
+            # The leg leans a little to the side, too: the sole rises by a third of a millimetre to its outer edge.
+            C[:, 1] = np.maximum(C[:, 1], np.maximum(.37 * (C[:, 2] - s.pivot[name]), .015 * np.abs(C[:, 0] - x0)))
             P2 = C if d > 0 else C
             J = np.array(J)
             I2 = c.add(P2, ('hoof', q + 1), True)
@@ -1149,6 +1151,11 @@ def weigh(s, V, faces, tags, at):
     soft = lambda x, a, b_: mix(lin(x, a, b_), ramp(x, a, b_), .6)
     z = V[:, 2]
     chest = ramp(z, *w['chest'])
+    # The lower edge of a neck, with the dewlap, hangs on the breast: it counts as a place further back, and turns less than the crest does.
+    for i in {t[1] for t in tags if t[0] == 'tube'}:
+        ring = np.array([t[0] == 'tube' and t[1] == i for t in tags])
+        middle = (V[ring, 1].max() + V[ring, 1].min()) / 2
+        ringno[ring] -= w.get('sag', 0) * clip01((middle - V[ring, 1]) / max(middle - V[ring, 1].min(), 1e-6))
     neck = soft(ringno, *w['neck'])
     head = soft(ringno, *w['head'])
     W[:, b['head']] = head
@@ -1252,6 +1259,72 @@ def seams_of(s, new, faces, parts, tags):
     cut |= {e for e, p in E.items() if len(p) > 1}
     return cut
 
+def pack(uv, faces, start, ids, hard, size, apart=56):
+    """
+    Packs the islands. What is wet or polished stays 'apart' points of the picture from all coat, because the small pictures and WebP mix points up to
+    a dozen apart, and one point of an eye would make the wool beside it shine. For that, each hard island is packed with copies of itself all round.
+    """
+    # Blender takes islands that lie over each other for one. So each island starts in a cell of its own, and touches none but its copies.
+    own = {k: n for n, k in enumerate(dict.fromkeys(ids))}
+    low = np.full((len(own), 2), np.inf)
+    high = -low
+    for i in range(len(faces)):
+        q = uv[start[i]:start[i + 1]]
+        low[own[ids[i]]] = np.minimum(low[own[ids[i]]], q.min(0))
+        high[own[ids[i]]] = np.maximum(high[own[ids[i]]], q.max(0))
+    wide = (high - low).max()
+    row = math.ceil(math.sqrt(len(own)))
+
+    def go(step):
+        cell = 1.1 * wide + 2.5 * step
+        home = {k: np.array([n % row, n // row]) * cell - low[n] for k, n in own.items()}
+        corner = {}
+        at = []
+        shape = []
+        flat = []
+        for i, f in enumerate(faces):
+            q = uv[start[i]:start[i + 1]] + home[ids[i]]
+            for ring in range(4 if hard[i] and step else 1):
+                for way in range(8 if ring else 1):
+                    d = np.array([math.cos(way * math.pi / 4), math.sin(way * math.pi / 4)]) * step * ring / 3
+                    face = []
+                    for v, p in zip(f, q + d):
+                        k = (ids[i], v, round(float(p[0]) * 1e7), round(float(p[1]) * 1e7), ring, way)
+                        if k not in corner:
+                            corner[k] = len(at)
+                            at.append((p[0], p[1], 0))
+                        face.append(corner[k])
+                        flat.append(p)
+                    shape.append((face, i if not ring else -1))
+        me = bpy.data.meshes.new('islands')
+        me.from_pydata(at, [], [q for q, _ in shape])
+        me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.array(flat, F).ravel())
+        o = bpy.data.objects.new('islands', me)
+        bpy.context.scene.collection.objects.link(o)
+        bpy.ops.object.select_all(action='DESELECT')
+        bpy.context.view_layer.objects.active = o
+        o.select_set(True)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, merge_overlap=bool(step), margin_method='FRACTION', margin=10 / size, shape_method='CONCAVE')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        got = np.empty(len(me.loops) * 2, F)
+        me.uv_layers['UVMap'].data.foreach_get('uv', got)
+        got = got.reshape(-1, 2)
+        mine = np.repeat([i >= 0 for _, i in shape], [len(q) for q, _ in shape])
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(me)
+        return got[mine]
+    # How much the packing shrinks everything is known only afterwards
+
+    step = 0
+    for _ in range(3):
+        out = go(step)
+        big = lambda q: sum(abs((q[a + 1] - q[a])[0] * (q[a + 2] - q[a])[1] - (q[a + 1] - q[a])[1] * (q[a + 2] - q[a])[0]) for a in start[:-1])
+        step = apart / size / math.sqrt(big(out) / big(uv))
+    return go(step)
+
 def unwrap(o, cut, faces, tags, parts, s, size=2048):
     """Flattens the skin along its seams, gives each island its share of the picture, and packs them."""
     me = o.data
@@ -1309,14 +1382,8 @@ def unwrap(o, cut, faces, tags, parts, s, size=2048):
         c = uv[L].mean(0)
         uv[L] = (uv[L] - c) * k * .1
         info.append((kind, len(fs), round(A * 1e4, 1)))
-    me.uv_layers['UVMap'].data.foreach_set('uv', uv.ravel())
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=10 / size, shape_method='CONCAVE')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    me.uv_layers['UVMap'].data.foreach_get('uv', uv_ := np.empty(len(me.loops) * 2, F))
-    uv = uv_.reshape(-1, 2)
+    uv = pack(uv, faces, start, ids, np.array([p != 'coat' for p in parts]), size)
+    me.uv_layers['UVMap'].data.foreach_set('uv', uv.astype(F).ravel())
     U = 0
     for i, f in enumerate(faces):
         q = uv[start[i]:start[i + 1]]
@@ -1400,6 +1467,8 @@ from_srgb = lambda c: np.where(np.asarray(c, float) <= .04045, np.asarray(c, flo
 hexa = lambda h: from_srgb(np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255.)
 
 PARTS = ['coat', 'eye', 'hoof', 'horn']
+# No hair, skin or wool shines more than this. The compression takes up to 0.03 of it (see pictures() for what more it could take), and 0.85 is asked for.
+MATTE = .905
 
 def fine_skin(s, V, faces, parts, tags, fix, uv, levels):
     """The cage, subdivided and drawn onto the field, with the relief and the paint of the kind. Not yet turned to the side."""
@@ -1542,6 +1611,18 @@ def calm(A, wide):
     for axis in (0, 1): A = sum(np.roll(A, i, axis) * F(q) for i, q in zip(range(-R, R + 1), w))
     return A
 
+def around(A, reach):
+    """The lightest and the darkest point within 'reach' points to each side."""
+    out = []
+    for pick in (np.maximum, np.minimum):
+        B = A
+        for axis in (0, 1):
+            C = B
+            for i in range(1, reach + 1): C = pick(C, pick(np.roll(B, i, axis), np.roll(B, -i, axis)))
+            B = C
+        out.append(B)
+    return out
+
 def pictures(maps, V, N, faces, uv, size, path, kinds):
     """The pictures of the model for the viewer. The relief is told in the axes that three.js finds for each triangle of the low mesh."""
     T = triangles(V, faces)
@@ -1590,17 +1671,28 @@ def pictures(maps, V, N, faces, uv, size, path, kinds):
     print(f'texels: {base.mean():.3f} of the picture, {miss.sum()} without a triangle', flush=True)
     n, _ = spread(light, have, 14)
     c, _ = spread(maps['paint'][..., :3], base, 14)
-    r, _ = spread(maps['rough'][..., :1], base, 14)
+    # Beside the coat the picture is as matte as the coat. Only a narrow edge round the wet and the polished islands is as smooth as they are.
+    hard = np.isin(region, [PARTS.index(p) for p in PARTS if p != 'coat']) & have
+    wool = base & ~spread(hard[..., None].astype(F), hard, 3)[1]
+    r = np.where(wool[..., None], np.maximum(maps['rough'][..., :1], MATTE), maps['rough'][..., :1][wool].mean(0))
+    shine, edge = spread(maps['rough'][..., :1], hard, 14)
+    r = np.where((edge & ~wool)[..., None], shine, r)
     a, _ = spread(maps['ao'][..., :1], base, 14)
     g, _ = spread(region[..., None].astype(F), have, 14)
     far = lambda A, h: np.where(h[..., None], A, A[h].mean(0))
     _, near = spread(light, have, 14)
     n = unit(np.where(near[..., None], n, [0, 0, 1]))
-    c, r, a = (far(q, near) for q in (c, r, a))
+    c, a = (far(q, near) for q in (c, a))
     byte = lambda x: np.clip(np.round(x * 255), 0, 255)
     # Grain finer than two points of the picture is noise of the light rays, and makes the files large
 
     n, c, a = unit(calm(n, .50)), calm(c, .45), calm(a, 1.3)
+    # WebP keeps colours at half the size, so a sharp step of the shade (red) leaks into the roughness (green), up to 0.12 in the small picture.
+    # So the shade has no step of more than a half, and on the dark side of a steep step, where the roughness would drop, the coat is rougher by
+    # as much. That is one or two points in a hundred. All others stay between 0.85 and 0.95: wool that is rougher everywhere looks like chalk.
+    a = np.maximum(a, around(a, 16)[0] - .5)
+    dark = around(a, 16)[0] - a
+    r = np.where((wool | ~edge)[..., None], np.minimum(r + .5 * np.maximum(dark - .25, 0), 1), r)
     write_png(path + '-colour.png', byte(to_srgb(np.clip(c, 0, 1))))
     write_png(path + '-normal.png', byte(n * .5 + .5))
     write_png(path + '-orm.png', byte(np.concatenate([a, r, np.zeros_like(r)], -1)))
@@ -1879,11 +1971,11 @@ def sheep_paint(s, me, P, N, kind, at):
     f1 = f1 * (1 + .34 * (g - .5) + .30 * (g2 - .5))[:, None]
     f1 = lay(f1, hexa('3a2620'), .92 * ramp(lid, .62, .95))
     c = c + (f1 - c) * ((1 - wool) * coat)[:, None]
-    r = np.where(wool > .5, .925, .895).astype(F)
+    r = np.where(wool > .5, .935, .92).astype(F)
     r += .02 * (g - .5)
     r = r - .055 * nose * (1 - wool) - .10 * ramp(lid, .7, 1) * coat
-    r = np.clip(r, .70, .948)
-    r[coat] = np.maximum(r[coat], .872)
+    r = np.clip(r, .70, .955)
+    r[coat] = np.maximum(r[coat], MATTE)
     eye_paint(s, P, c, r, lift, kind, hexa('7d5022') * .70, (.16, .11, .085))
     hoof_paint(s, P, N, c, r, lift, kind, hexa('51443b'), hexa('8b7762'))
     if s.horn: horn_paint(s, P, N, c, r, lift, kind, at)
@@ -1998,26 +2090,33 @@ def sheep(kind):
         *pick([20, 20.5, 21, 21.5, 22], [20, 21, 22])]
     s.ear = dict(root=[.0490, -.0260, .0100], line=[[0, 0, 0], [.024, .004, .004], [.055, .003, .017], [.086, -.012, .030], [.110, -.030, .042]],
         wide=[.0120, .0165, .0265, .0235, .0045], thick=[.0075, .0056, .0046, .0038, .0022], cup=[.002, .0095, .0100, .0065, .0010],
-        face=(.10, -.35, 1), box=(3, 4), rows=10) if not ram else dict(rim=1.2, root=[.0520, -.0520, .0040],
-        line=[[0, 0, 0], [.020, .003, .003], [.040, .008, .012], [.058, .008, .023], [.074, .004, .034]], wide=[.0100, .0145, .0215, .0175, .0038],
+        face=(.10, -.35, 1), box=(3, 4), rows=10) if not ram else dict(rim=1.15, root=[.0530, -.0650, .0020],
+        line=[[0, 0, 0], [.020, .007, .008], [.040, .016, .023], [.058, .017, .039], [.074, .014, .053]], wide=[.0100, .0145, .0215, .0175, .0038],
         thick=[.0080, .0056, .0046, .0038, .0022], cup=[.002, .0070, .0072, .0045, .0008], face=(.10, -.35, 1), box=(3, 3), rows=8)
     if ram:
-        s.horn = dict(rim=1.32, line=[[.0395, .7530, .4130], [.0570, .7890, .4060], [.0840, .8130, .3890], [.1150, .8130, .3630],
-            [.1400, .7790, .3380], [.1530, .7250, .3270], [.1580, .6690, .3440], [.1570, .6280, .3850], [.1580, .6190, .4350], [.1700, .6400, .4740],
-            [.1900, .6740, .4920], [.2080, .7060, .4950]], wide=[.0245, .0295, .0315, .0305, .0288, .0264, .0236, .0206, .0174, .0138, .0100, .0052],
+        s.horn = dict(rim=1.32, line=[[.0480, .7490, .4110], [.0745, .7740, .4040], [.1060, .7890, .3860], [.1330, .7860, .3620],
+            [.1500, .7560, .3430], [.1570, .7100, .3360], [.1590, .6650, .3510], [.1570, .6320, .3860], [.1570, .6240, .4310], [.1680, .6420, .4690],
+            [.1870, .6720, .4880], [.2040, .7020, .4930]], wide=[.0245, .0295, .0315, .0305, .0288, .0264, .0236, .0206, .0174, .0138, .0100, .0052],
             deep=[.0205, .0240, .0252, .0246, .0234, .0216, .0195, .0170, .0144, .0115, .0084, .0044], rows=38, box=(4, 4))
     s.tail_rows = [.55, .85, 1.2, 1.7, 2.2, 2.7, 3.2, 3.7, 4.2, 4.7, 5.2, 5.7, 6.2, 6.7]
     s.fore_rows = [.8, 1.3, 1.8, 2.3, 2.8, 3.25, 3.65, 4, 4.35, 4.75, 5.3, 6, 6.6, 7.1, 7.6, 8, 8.5, 9, 9.5, 10]
     s.hind_rows = [.8, 1.3, 1.8, 2.3, 2.8, 3.25, 3.65, 4, 4.4, 4.8, 5.4, 6, 6.6, 7.1, 7.6, 8, 8.5, 9, 9.5, 10]
     s.fore_rows = [.8, 1.3, 1.8, 2.3, 2.8, 3.25, 3.65, 4, 4.35, 4.75, 5.2, 5.7, 6.1, 6.5, 6.9, 7.3, 7.7, 8.1, 8.5, 9, 9.5, 10]
     s.hind_rows = [.8, 1.3, 1.8, 2.3, 2.8, 3.25, 3.65, 4, 4.4, 4.8, 5.3, 5.8, 6.2, 6.6, 7, 7.4, 7.8, 8.2, 8.6, 9, 9.5, 10]
+    s.folds = pick([(.005, .73, .265, .04)], [(.125, .92, .515, .03), (-.125, .92, .515, .03)])
     s.hoof = dict(high=.030, long=.062, wide=.050, gap=.0050)
     s.cut = -1
     s.turned = lambda P: ramp((P[:, 1] - .548) * .803 + (P[:, 2] - .25) * .595, -.03, .155)
-    s.weights = dict(chest=(-.20, .12), neck=(11.5, 22), head=(17.5, 25), tail=(.8, 5),
-        fore=dict(across=(.05, .075), x=.080, r=(.075, .095), fall=(.5, 2.0), top=(.33, .56), knee=.042, fetlock=(.020, .128)),
-        hind=dict(across=pick((.07, .085), (.06, .075)), x=.080, r=(.080, .115), fall=(.45, 2.1), top=(.34, .57), knee=.055, fetlock=(.022, .128),
-        dz=-.005), smooth=9, ear=(.2, 5.6))
+    # Found by trial: with these no part goes through another one in any gait, with the head turned
+    # by up to 1.3 to either side (while it grazes, by up to 1.15 from straight ahead).
+    s.weights = pick(dict(chest=(-.2, .0537), neck=(12.5114, 22.2419), head=(18.1026, 22.8905), tail=(.8, 5),
+        fore=dict(across=(.0503, .0723), x=.0937, r=(.0824, .0953), fall=(.5, 1.072), top=(.3012, .4897), knee=.042, fetlock=(.02, .128), dz=.0038),
+        hind=dict(across=(.07, .085), x=.08, r=(.08, .115), fall=(.45, 2.1), top=(.34, .57), knee=.055, fetlock=(.022, .128), dz=-.005),
+        smooth=9, ear=(.2, 5.6), sag=1.0465),
+        dict(chest=(-.2, .123), neck=(12.3061, 22), head=(17.5, 23.8878), tail=(.8, 5),
+        fore=dict(across=(.0429, .0779), x=.0698, r=(.0912, .1266), fall=(.5, 2), top=(.3131, .56), knee=.042, fetlock=(.02, .128)),
+        hind=dict(across=(.06, .075), x=.08, r=(.08, .115), fall=(.45, 2.1), top=(.34, .57), knee=.055, fetlock=(.022, .128), dz=-.005),
+        smooth=8, ear=(.6122, 6.381)))
     s.share = dict(face=2.9, eye=3.4, ear=2.0, hoof=1.7, leg=1.25, tail=1.0, horn=2.0)
     s.ao = .05
     s.long = 1.05
@@ -2155,13 +2254,17 @@ def bull():
     s.tail_rows = [.45, .8, 1.15, 1.5, 1.9, 2.3, 2.7, 3.2, 3.8, 4.4, 5, 5.6, 6.1, 6.6, 7.1, 7.7, 8.3, 8.9, 9.4, 9.8]
     s.fore_rows = [2.25, 2.6, 3, 3.4, 3.8, 4.2, 4.6, 5, 5.4, 5.8, 6.3, 6.8, 7.2, 7.6, 8, 8.4, 8.8, 9.2, 9.6, 10, 11]
     s.hind_rows = [2.3, 2.55, 2.8, 3.05, 3.3, 3.6, 3.9, 4.2, 4.5, 4.9, 5.3, 5.8, 6.3, 6.8, 7.2, 7.6, 8, 8.4, 8.8, 9.2, 9.6, 10, 11]
-    s.hoof = dict(slope=.13, high=.068, long=.135, wide=.108, gap=.0100, roll=.0021)
+    s.hoof = dict(slope=.13, high=.068, long=.135, wide=.108, gap=.0100)
     s.cut = -1
     s.turned = lambda P: ramp((P[:, 1] - .90) * .35 + (P[:, 2] - .58) * .94, .00, .43)
-    s.weights = dict(chest=(-.50, .30), neck=(13, 21.5), head=(18.5, 26), tail=(.8, 4),
-        fore=dict(across=(.12, .17), x=.170, r=(.170, .210), fall=(.5, 2.0), top=(.72, 1.20), knee=.095, fetlock=(.045, .285)),
-        hind=dict(across=(.13, .17), x=.170, r=(.180, .250), fall=(.45, 2.1), top=(.74, 1.24), knee=.17, fetlock=(.050, .290), dz=-.01), smooth=9,
-        ear=(.2, 6.8), lag=.72)
+    s.weights = dict(chest=(-.4545, .1797), neck=(11.0276, 17.0145), head=(15.3836, 24.0165), tail=(.8, 4),
+        fore=dict(across=(.1417, .1312), x=.111, r=(.2578, .3062), fall=(.8291, 2.4269), top=(.6171, .9752), knee=.095, fetlock=(.045, .285), dz=.1244),
+        hind=dict(across=(.13, .1942), x=.17, r=(.18, .25), fall=(.45, 2.1), top=(.698, 1.3792), knee=.17, fetlock=(.05, .29), dz=-.01),
+        smooth=18, ear=(.2, 6.8), lag=.72, sag=.2419)
+    # The throat behind the jaw, the ears, a horn, the sides of the neck, the breast, the knees and the hocks
+    s.folds = [(-.10, .87, 1.10, .07), (-.03, .855, 1.14, .10), (.02, .87, 1.19, .06), (-.021, .907, 1.064, .035), (-.149, 1.258, .919, .025),
+        (.190, 1.258, 1.105, .025), (.188, 1.273, 1.245, .02), *((x * way, y, z, r) for way in (1, -1)
+        for x, y, z, r in ((.26, 1.17, .55, .11), (.06, .75, .78, .12), (.235, .44, .60, .05), (.146, .421, -.913, .045)))]
     s.hold = dict(BL=[3.3, 3.9, 4.5, 5.3, 6.3], BR=[3.3, 3.9, 4.5, 5.3, 6.3], ear=[2, 4, 6], tail=[3.2, 4.4, 5.6])
     s.share = dict(face=2.9, eye=3.4, ear=2.0, hoof=1.7, leg=1.25, tail=1.0, horn=2.0)
     s.ao = .10
@@ -2303,8 +2406,8 @@ def bull_paint(s, me, P, N, kind, at):
     f1 = f1 * (1 + .30 * (g - .5) + .34 * (g2 - .5) - .07 * fold - .08 * dew * crease + .10 * hide)[:, None]
     f1 = lay(f1, hexa('2a1a14'), .94 * ramp(lid, .55, .92))
     c = f1
-    r = np.full(n, .905, F) + .03 * (g - .5) - .03 * pad
-    r[coat] = np.clip(r[coat], .872, .948)
+    r = np.full(n, .925, F) + .03 * (g - .5) - .02 * pad
+    r[coat] = np.clip(r[coat], MATTE, .955)
     eye_paint(s, P, c, r, lift, kind, hexa('6b4120') * .62, (.13, .09, .07), slit=(.52, .34))
     hoof_paint(s, P, N, c, r, lift, kind, hexa('4a3e37'), hexa('8a7666'))
     # Horns: ivory, rough and ringed near the skin, polished and dark at the tips
@@ -2334,6 +2437,8 @@ def bull_paint(s, me, P, N, kind, at):
 
 def forge(kind, out, joints, level, size, samples, look):
     s = dict(bull=bull, lamb=lamb, ram=ram)[kind]()
+    # Where each hoof turns over its toe: in front of the fetlock by 0.6 of the height of the fetlock ('TOE' in animalGait.ts)
+    s.pivot = {leg: (joints[f'leg_{leg}_hoof'][2] + .6 * joints[f'leg_{leg}_hoof'][1]) / s.scale for leg in ('FL', 'FR', 'BL', 'BR')}
     c = build(s)
     V, faces, parts, fix, tags, new = c.done()
     s.new = new
@@ -2352,9 +2457,9 @@ def forge(kind, out, joints, level, size, samples, look):
     o = make_object(kind, turned, faces)
     uv = unwrap(o, cut, faces, tags, parts, s, 2048)
     lap('unwrapped')
-    # Rings that a limb needs to bend stay in the small file
-
+    # Rings that a limb needs to bend stay in the small file, and so do all corners round some places (x, y, z and how far, in metres) where the skin folds
     s.held = {i for i, t in enumerate(tags) if any(abs(t[1] - q) < 1e-6 for q in getattr(s, 'hold', {}).get(t[0], ()))}
+    for *p, far in getattr(s, 'folds', ()): s.held |= set(np.flatnonzero(np.linalg.norm(turned - np.array(p), axis=1) < far).tolist())
     ship(s, turned, N, faces, parts, uv, order, top, f'{out}/{kind}.json')
     me, P, what, at = fine_skin(s, V, faces, parts, tags, fix, uv, level)
     s.after()
@@ -2411,18 +2516,42 @@ function gridOf(position) {
   return { half, middle, on };
 }
 
+const less = (a, b) => a.map((x, k) => x - b[k]), plus = (a, b, by = 1) => a.map((x, k) => x + b[k] * by), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], one = (a) => { const long = Math.hypot(...a) || 1; return a.map((x) => x / long); };
+
+/** The skin of the whole animal, to ask whether a place lies inside it, and how far from the nearest face. */
+function skinOf(meshes) {
+  const faces = meshes.flatMap((mesh) => Array.from({ length: mesh.index.length / 3 }, (_, t) => [0, 1, 2].map((k) => placeOf(mesh, mesh.index[t * 3 + k]))));
+  const near = (p, far) => faces.filter((f) => [0, 1, 2].every((k) => Math.min(f[0][k], f[1][k], f[2][k]) < p[k] + far && Math.max(f[0][k], f[1][k], f[2][k]) > p[k] - far));
+  const from = (p, [a, b, c]) => {
+    const n = one(cross(less(b, a), less(c, a))), high = dot(less(p, a), n), q = plus(p, n, -high), sides = [[a, b], [b, c], [c, a]];
+    if (sides.every(([u, v]) => dot(cross(less(v, u), less(q, u)), n) >= 0)) return Math.abs(high);
+    return Math.min(...sides.map(([u, v]) => { const e = less(v, u), t = Math.max(0, Math.min(1, dot(less(p, u), e) / (dot(e, e) || 1))); return Math.hypot(...less(p, plus(u, e, t))); }));
+  };
+  // A line to the outside meets the skin an odd number of times. Two of three lines decide.
+  const inside = (p) => [[0.31, 0.9, 0.29], [-0.52, -0.21, 0.83], [0.77, 0.36, -0.53]].filter((way) => faces.reduce((n, [a, b, c]) => {
+    const u = less(b, a), v = less(c, a), h = cross(way, v), det = dot(u, h), s = less(p, a), x = dot(s, h) / det, q = cross(s, u), y = dot(way, q) / det;
+    return n + (Math.abs(det) > 1e-16 && x >= 0 && y >= 0 && x + y <= 1 && dot(v, q) / det > 0);
+  }, 0) % 2).length > 1;
+  return { near, from, inside };
+}
+
+/** Ways to all sides, evenly spread. */
+const AROUND = Array.from({ length: 64 }, (_, i) => { const y = 1 - (2 * i + 1) / 64, a = i * 2.399963, flat = Math.sqrt(1 - y * y); return [flat * Math.cos(a), y, flat * Math.sin(a)]; });
+
 /**
  * Hidden faces of half a millimetre below the outermost corner on each side of the mesh, and below the rings that a limb needs to bend. Their open edges make the
  * simplifier of the small file leave those corners where they are. So the small file has the same grid as the large one, and its joints bend as well.
+ * Each lies where there is most room below its corner. In a fold that is not straight below. A corner without room, in a sharp crease, stays free.
  */
-function tack(mesh, other) {
+function tack(mesh, other, skin) {
   const count = mesh.position.length / 3, ends = new Map();
   for (let k = 0; k < 3; k++) for (const way of [1, -1]) {
     let best = 0;
     for (let i = 1; i < count; i++) if (f32(mesh.position[i * 3 + k]) * way > f32(mesh.position[best * 3 + k]) * way) best = i;
     if (!ends.has(best)) ends.set(best, [k, way]);
   }
-  const seen = new Set([...ends.keys()].map((i) => nameOf(placeOf(mesh, i))));
+  const outermost = new Set(ends.keys()), seen = new Set([...ends.keys()].map((i) => nameOf(placeOf(mesh, i))));
   for (const i of mesh.hold ?? []) {
     const name = nameOf(placeOf(mesh, i));
     if (!seen.has(name) && !other.has(name)) { seen.add(name); ends.set(i, [1, 1]); }
@@ -2431,35 +2560,41 @@ function tack(mesh, other) {
     mesh.position.push(...place); mesh.normal.push(...mesh.normal.slice(from * 3, from * 3 + 3)); mesh.uv.push(mesh.uv[from * 2], mesh.uv[from * 2 + 1]);
     mesh.joints.push(...mesh.joints.slice(from * 4, from * 4 + 4)); mesh.weights.push(...mesh.weights.slice(from * 4, from * 4 + 4));
   };
+  let without = 0;
   for (const [i, [k, way]] of ends) {
-    let place = placeOf(mesh, i), out = mesh.normal.slice(i * 3, i * 3 + 3);
-    const near = new Set(), here = (v) => placeOf(mesh, v).every((x, j) => x === place[j]);
-    for (let t = 0; t < mesh.index.length; t += 3) { const three = mesh.index.slice(t, t + 3); if (three.some(here)) three.forEach((v) => near.add(v)); }
-    // Out: away from the neighbours, where these lie on one side
-    const mean = [0, 1, 2].map((j) => [...near].reduce((sum, v) => sum + mesh.position[v * 3 + j] - place[j], 0)), far = Math.hypot(...mean);
-    if (-mean.reduce((sum, x, j) => sum + x * out[j], 0) / (far || 1) > 0.3) out = mean.map((x) => -x / far);
+    const corner = placeOf(mesh, i), straight = mesh.normal.slice(i * 3, i * 3 + 3).map((x) => -x);
     // A corner on the border to the other mesh will still move. Its face hangs free, well inside, and a millimetre further out than all else on that side.
-    const free = other.has(nameOf(place));
-    if (free) {
-      const flat = Math.hypot(...out.map((x, j) => (j === k ? 0 : x)));
-      place = place.map((x, j) => (j === k ? x + way * 0.001 : x - (out[j] / flat) * 0.006 * mesh.scale));
-      out = [0, 1, 2].map((j) => (j === k ? way : 0));
-    }
-    const a = Math.abs(out[0]) < 0.7 ? [1, 0, 0] : [0, 0, 1], beside = [out[1] * a[2] - out[2] * a[1], out[2] * a[0] - out[0] * a[2], out[0] * a[1] - out[1] * a[0]], long = Math.hypot(...beside);
+    const free = other.has(nameOf(corner)), flat = one(straight.map((x, j) => (j === k ? 0 : x)));
+    const starts = free
+      ? [0.006, 0.01, 0.015, 0.02].flatMap((far) => Array.from({ length: 24 }, (_, n) => { const a = (n * Math.PI) / 12, side = [0, 1, 2].map((j) => (j === k ? 0 : flat[(j + 1) % 3 === k ? (j + 2) % 3 : (j + 1) % 3] * ((j + 1) % 3 === k ? 1 : -1))); return [plus(plus(corner, plus(flat.map((x) => x * Math.cos(a)), side, Math.sin(a)), far * mesh.scale), [0, 1, 2].map((j) => (j === k ? way * 0.001 : 0))), [0, 1, 2].map((j) => (j === k ? -way : 0))]; }))
+      : [straight, ...AROUND].flatMap((down) => [[corner, down], [corner, down, true]]);
+    // The small file has larger faces round the corner. They follow the skin round about, so it is best to go in there as well.
+    const wide = skin.near(corner, 0.02).map(([a, b, c]) => cross(less(b, a), less(c, a))), into = wide.reduce((sum, n) => plus(sum, n, -1), [0, 0, 0]).map((x) => x / wide.reduce((sum, n) => sum + Math.hypot(...n), 0));
+    const near = skin.near(corner, free ? 0.03 : 0.002), tries = starts.map(([place, down, across], order) => {
+      const flat = one(cross(down, Math.abs(down[0]) < 0.7 ? [1, 0, 0] : [0, 0, 1])), beside = across ? cross(down, flat) : flat, deep = [0.0002, -0.0002].map((side) => plus(plus(place, down, 0.0006), beside, side));
+      const all = free ? [place, ...deep] : deep;
+      const room = Math.min(0.0006, ...all.flatMap((p) => near.map((f) => skin.from(p, f))));
+      return { place, deep, all, order, room, good: room / 0.0006 + (free ? 0 : 0.8 * dot(down, into)) };
+    }).sort((a, b) => b.good - a.good || a.order - b.order);
+    // The outermost corners must be held, though some stand on a sharp edge.
+    const must = outermost.has(i), best = tries.find(({ all, room }) => room > (must ? 0.00004 : 0.00015) && all.every(skin.inside));
+    if (!best && must) throw new Error(`no room below the outermost corner ${corner}`);
+    if (!best) { without++; continue; }
     const base = mesh.position.length / 3;
-    if (free) add(place, i);
-    for (const side of [0.0002, -0.0002]) add(place.map((x, j) => x - out[j] * 0.0006 + (beside[j] / long) * side), i);
+    if (free) add(best.place, i);
+    for (const p of best.deep) add(p, i);
     if (free) mesh.index.push(base, base + 1, base + 2);
     // On a seam of the picture the corner is there twice, and each of the two is held.
-    else for (let v = 0; v < count; v++) if (placeOf(mesh, v).every((x, j) => f32(x) === f32(place[j]))) mesh.index.push(v, base, base + 1);
+    else for (let v = 0; v < count; v++) if (placeOf(mesh, v).every((x, j) => f32(x) === f32(corner[j]))) mesh.index.push(v, base, base + 1);
   }
+  return [ends.size - without, without];
 }
 
 /** Moves the corners that both meshes share, by a part of a millimetre, to places that are on both grids. So no gap opens there in any file. */
 function join(coat, horny) {
   const all = (mesh) => Array.from({ length: mesh.position.length / 3 }, (_, i) => nameOf(placeOf(mesh, i))), [ofCoat, ofHorny] = [coat, horny].map((mesh) => new Set(all(mesh)));
   coat.scale = horny.scale = Math.max(...coat.position);
-  tack(coat, ofHorny); tack(horny, ofCoat);
+  const skin = skinOf([coat, horny]), [[held, without]] = [tack(coat, ofHorny, skin), tack(horny, ofCoat, skin)];
   const grids = [coat, horny].map((mesh) => gridOf(mesh.position)), [a, b] = grids, shared = new Map();
   all(horny).forEach((name, i) => { if (!shared.has(name)) shared.set(name, [[], []]); shared.get(name)[1].push(i); });
   all(coat).forEach((name, i) => shared.get(name)?.[0].push(i));
@@ -2481,7 +2616,7 @@ function join(coat, horny) {
     most = Math.max(most, Math.hypot(...to.map((x, axis) => x - from[axis]))); count++;
   }
   [coat, horny].forEach((mesh, m) => { const { half, middle } = gridOf(mesh.position); if (half !== grids[m].half || middle.join() !== grids[m].middle.join()) throw new Error('the box of a mesh changed'); });
-  return `${count} shared corners, moved up to ${(most * 1000).toFixed(2)} mm`;
+  return `${count} shared corners, moved up to ${(most * 1000).toFixed(2)} mm; ${held} corners held, ${without} without room`;
 }
 
 /** Writes plain numbers: two skinned meshes on one skeleton, and three pictures that both use. */
