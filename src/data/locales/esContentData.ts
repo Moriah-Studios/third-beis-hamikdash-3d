@@ -117,6 +117,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Cinco cámaras corren de este a oeste entre sólidos muros de mampostería, con la cámara de cinco puertas en la planta baja.',
     'Cinco espacios paralelos anidados por lado (6 / 6 / 5 / 3 / 5 = 25 amot) más tres niveles occidentales (3 + 3 + 2 = 8), sumando treinta y ocho Ta’im, con la celda de cinco puertas en el piso medio sobre la Mesibá y galerías exteriores de 5, 6 y 7 amot. Se empareja automáticamente con el plano en forma de león ahusado del Rambam. El grosor mural de 0.8 amá y el pasaje en x = -100 son una reconstrucción.',
   ],
+  sheniAliyahProfile: [
+    'Los muros exteriores suben hasta la altura total de la Casa. El camino de la Mesibá a la Aliyá pasa por dentro, como lo describe el Rambam: el circuito está dentro de las cámaras que rodean el Heijal. Su plano ahusado siempre tiene esta forma.',
+    'Los Ta’im, la Mesibá y Beit Horadat HaMayim terminan a 45 amot sobre el suelo. Se pasa por sus tejados hasta la puerta sur de la Aliyá, que se alza sola detrás del Ulam. Los tejados planos, el parapeto (Maaké) de 3 amot que los rodea y las 32 amot de ancho de la Aliyá son una reconstrucción. Esta opción también selecciona el plano escalonado y las hileras de cámaras.',
+  ],
   kohenHedyotAvnet: [
     'El Avnet del Kóhen ordinario se teje con lana teñida de Tejélet, Argamán y Tola’at Shani mezclada con lino blanco, idéntico al cinto del Kóhen Gadol.',
     'El Kóhen Hediot lleva un cinto de lino blanco sin lana teñida; únicamente el Avnet del Kóhen Gadol contiene shaatnez (kilayim).',
@@ -968,6 +972,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   even_hashtiyah: 'Even HaShtiyah · Piedra Fundamental',
   even_hashtiyah_west: 'Even HaShtiyah · ubicación occidental según el Rambam',
   rambam_nested_taim: 'Ta’im y Yetzi’im anidados según el Rambam',
+  sheni_gag_hataim: 'Tejados de los Ta’im y camino a la Aliyá',
   azarah_amah_channel: 'Amá de la Azará · canal de drenaje de sangre',
   moked_mikveh_tunnel: 'Beit HaMoked · pasaje subterráneo y mikvé',
   shitin_vault: 'Shitín · bóveda subterránea de libación',

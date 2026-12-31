@@ -188,6 +188,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["even_hashtiyah","architecture","אבן השתייה","Even HaShtiyah · Foundation Stone",3,0,"","",[-120,11.25,2.9,-123.6,10.1,1.35,38]],
   ["even_hashtiyah_west","architecture","אבן השתייה במערב קודש הקודשים","Even HaShtiyah · Rambam western placement",2,0,"","",[-118.8,13.6,2.8,-126.5,11.4,0,58]],
   ["rambam_nested_taim","architecture","התאים המקבילים והיציעים לרמב״ם","Rambam Nested Ta’im and Yetzi’im",4,0,"bayis_sheni","",[-78,92,-62,-106,36,-24,56]],
+  ["sheni_gag_hataim","architecture","גגות התאים והדרך אל העלייה","Roofs of the Ta’im and the way to the Aliyah",5,0,"bayis_sheni","",[-172,126,128,-101,64,0,54]],
   ["azarah_amah_channel","architecture","אמת המים בעזרה","Azarah Amah · blood drainage channel",4,0,"bayis_sheni","",[-20,32,62,-18,16,42,54]],
   ["moked_mikveh_tunnel","architecture","המסיבה ובית הטבילה שתחת הבירה","Beis HaMoked · underground passage and mikveh",3,0,"bayis_sheni","",[-86,22,-69,-88,10,-78,56]],
   ["shitin_vault","architecture","חלל השיתין התת־קרקעי","Shitin · subterranean libation vault",4,0,"bayis_sheni","",[-25,19,22,-28.5,13,15.5]],

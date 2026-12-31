@@ -164,7 +164,7 @@ import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, S
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
 import type { AvodahSequence, SequenceStage } from './data/sequences';
 import { ensureCertainty } from './data/certaintyLevels';
-import { DEFAULT_SHITTAH, SHITTAH_KEYS, canonicalizeShittah, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
+import { DEFAULT_SHITTAH, SHITTAH_KEYS, canonicalizeShittah, changedShittahKeys, couplePlanOfHouse, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
 import type { ShittahOptions, ShittahPresetId } from './data/shittahDefaults';
 import { SOURCE_IDS } from './data/sourceIds';
 import type { SourceCategory } from './data/sourcesIndex';
@@ -4636,11 +4636,8 @@ async function boot(): Promise<Temple> {
     const prevKiyorSpigots = shittah.kiyorSpigots;
     const prevIncenseAltar = shittah.incenseAltar;
     const prevMaasehChoshev = shittah.maasehChoshevWeave;
-    const next: ShittahOptions = canonicalizeShittah({ ...shittah, ...options });
-    // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
-    if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
-    else if (options.lionFootprint === 'stepped' && options.taimPlan === undefined) next.taimPlan = 'row_cells';
-    else if (next.taimPlan === 'rambam_nested' && next.lionFootprint !== 'rambam_taper') next.taimPlan = 'row_cells';
+    // The outline of Herod's House, its Ta'im and its Aliyah go together.
+    const next = couplePlanOfHouse(canonicalizeShittah({ ...shittah, ...options }), options);
     // Yoma 51b–52a: northern Yom Kippur Heichal routes presuppose R' Yose's single north-open Paroches.
     if (options.yomKippurHeichalRoute && options.yomKippurHeichalRoute !== 'south_altar_menorah' && options.sheniParochesCount === undefined) {
       next.sheniParochesCount = 'r_yose_single';

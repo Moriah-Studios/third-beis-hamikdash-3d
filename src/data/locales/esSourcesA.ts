@@ -522,6 +522,14 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     reconciliation:
       'Se acopla a la planta ahusada en forma de león para que los Yetzi’im de 5, 6 y 7 amot permanezcan estrictamente dentro del muro exterior lateral (42 amot). Los tabiques de 0.8 amot y el acceso pishpesh en X = −100 son reconstrucciones.',
   },
+  sheni_gag_hataim: {
+    title: 'Tejados de los Ta’im y camino a la Aliyá',
+    dimension: 'Tejados a 45 amot sobre el suelo · Aliyá de 40 amot de alto · ancho en el modelo 32 amot',
+    summary:
+      'La Mesibá sube por el norte hasta los tejados de los Ta’im. Desde allí el camino rodea el oeste y el sur hasta la puerta de la Aliyá, que mira al sur. Según R’ Shemayá y Tiféret Israel, pasa sobre los tejados al aire libre, de modo que la Aliyá puede alzarse sola sobre ellos. El Rambam sitúa todo el circuito dentro de las cámaras que rodean el Heijal, de modo que la Casa sube como un solo bloque.',
+    reconciliation:
+      'La forma escalonada es una reconstrucción. En el modelo todos los tejados están al mismo nivel, por lo que no hay una segunda rampa al sur, y los muros de la Aliyá tienen seis amot, lo que le da 32 amot de ancho. Tiféret Israel (Boaz) coloca los tejados inferiores algo más abajo y hace más delgado el muro que se alza sobre ellos. Ninguna fuente citada aquí mide un parapeto en estos tejados; el modelo repite las tres amot del superior. El muro bajo alrededor de la escalera, el marco de la puerta y el desagüe son ilustrativos.',
+  },
   azarah_amah_channel: {
     title: 'Amá de la Azará · canal de drenaje de sangre',
     dimension: '1 amá de ancho · 0.48 m · Azará sur hacia el Cedrón',

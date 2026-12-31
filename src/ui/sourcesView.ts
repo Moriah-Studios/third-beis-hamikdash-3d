@@ -148,6 +148,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   lionFootprint: HEROD_ONLY,
   sheniChambersOrder: HEROD_ONLY,
   taimPlan: HEROD_ONLY,
+  sheniAliyahProfile: HEROD_ONLY,
   evenHashtiyah: ['bayis_rishon', ...SECOND_HOUSE, 'bayis_shlishi'],
   // The plan and the vessels of Bayis Shlishi. The earlier eras keep one form of each of these.
   lechemShape: THIRD_ONLY,
@@ -328,6 +329,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   lishkosHakodesh: ['lishkos_hakodesh', 'ramchal_lishkos_hakodesh', 'kohanim_chambers'],
   evenHashtiyah: ['even_hashtiyah', 'even_hashtiyah_west', 'kodesh_hakodashim', 'sheni_empty_devir', 'aron_habris'],
   taimPlan: ['taim_side_chambers', 'rambam_nested_taim', 'sheni_lion_sanctuary'],
+  sheniAliyahProfile: ['sheni_gag_hataim', 'sheni_lion_sanctuary', 'roof_kalai_orev'],
   kohenHedyotAvnet: ['kohen_hedyot', 'four_sacred_dyes', 'bigdei_kehunah_maintenance'],
   meilCut: ['meil', 'kohen_gadol'],
   tzitzLines: ['tzitz', 'kohen_gadol'],
@@ -516,6 +518,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'lionFootprint': return { pos: [-6, 168, 144], target: [-96, 65, 0], fov: 55 };
     case 'sheniChambersOrder': return { pos: [48, 112, 0], target: [-9, 20, 0], fov: 65 };
     case 'taimPlan': return { pos: [-78, 92, -62], target: [-106, 36, -24], fov: 56 };
+    case 'sheniAliyahProfile': return { pos: [-172, 126, 128], target: [-101, 64, 0], fov: 54 };
     case 'evenHashtiyah':
       return era === 'bayis_rishon'
         ? { pos: [-117.8, 4.2, 2.8], target: [-126.5, 1.8, 0], fov: 58 }

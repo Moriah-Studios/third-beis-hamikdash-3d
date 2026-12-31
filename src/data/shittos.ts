@@ -220,6 +220,8 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: {
       ...DEFAULT_SHITTAH,
       lionFootprint: 'stepped',
+      taimPlan: 'row_cells',
+      sheniAliyahProfile: 'stepped_taim_roof',
       sheniChambersOrder: 'middos',
       sheniAzarahGates: 'middos_7',
       lechemShape: 'rambam_box',
@@ -232,13 +234,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Tiferes Yisrael · Yachin u’Boaz & Tzuras Beis HaMikdash',
-      summary: 'Follows the stepped 100/70 lion-shaped outline and Middos chamber order with seven Azarah gates, and the fifteen steps across the whole width of Ezras Nashim. The box-shaped Menorah pedestal and the Shulchan rim above the tabletop come from Rashi and Rabbi Yose.',
-      citations: ['Tiferes Yisrael, Yachin u’Boaz on Middos 1:4–5, 2:3, 2:5, 4:7, 5:3–4', 'Tzuras Beis HaMikdash', 'Menachos 96b · Rashi on Shemos 25:25, 31'],
+      summary: 'Follows the stepped 100/70 lion-shaped outline and Middos chamber order with seven Azarah gates, and the fifteen steps across the whole width of Ezras Nashim. The Aliyah stands alone above the roofs of the Ta’im. The box-shaped Menorah pedestal and the Shulchan rim above the tabletop come from Rashi and Rabbi Yose.',
+      citations: ['Tiferes Yisrael, Yachin u’Boaz on Middos 1:4–5, 2:3, 2:5, 4:5, 4:7, 5:3–4', 'Tzuras Beis HaMikdash', 'Menachos 96b · Rashi on Shemos 25:25, 31'],
     },
     he: {
       name: 'תפארת ישראל · יכין ובועז וצורת בית המקדש',
-      summary: 'תבנית צורת הארי המדורגת (100 ו־70 אמה) וסדר הלשכות כמשנת מדות, עם שבעה שערי עזרה וחמש עשרה מעלות לכל רוחב עזרת הנשים. ירך המנורה המרובעת כתיבה ומסגרת השולחן שלמעלה מן הטבלה הן מדברי רש״י ורבי יוסי.',
-      citations: ['תפארת ישראל, יכין ובועז על מדות א, ד–ה; ב, ג; ב, ה; ד, ז; ה, ג–ד', 'צורת בית המקדש', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה ולא'],
+      summary: 'תבנית צורת הארי המדורגת (100 ו־70 אמה) וסדר הלשכות כמשנת מדות, עם שבעה שערי עזרה וחמש עשרה מעלות לכל רוחב עזרת הנשים. העלייה עומדת לבדה מעל גגות התאים. ירך המנורה המרובעת כתיבה ומסגרת השולחן שלמעלה מן הטבלה הן מדברי רש״י ורבי יוסי.',
+      citations: ['תפארת ישראל, יכין ובועז על מדות א, ד–ה; ב, ג; ב, ה; ד, ה; ד, ז; ה, ג–ד', 'צורת בית המקדש', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה ולא'],
     },
   },
   {
@@ -844,6 +846,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מבנה שלושים ושמונה התאים בבית שני',
       optionA: choice('טור חדרים לאורך הבית', 'חמישה חדרים סדורים ממזרח למערב בין כתלים אטומים, ותא חמש הדלתות נמצא בקומה התחתונה.', 'משנה מדות ד, ג–ד'),
       optionB: choice('רמב״ם · תאים מקבילים ויציעים', 'חמישה חללים מקבילים מכל צד (6, 6, 5, 3 ו־5 אמות) ועוד שלושה טורים במערב (3, 3 ו־2), סך הכול שלושים ושמונה תאים. תא חמש הדלתות עולה לקומה האמצעית שמעל המסיבה, ובחוץ נבנים יציעים ברוחב חמש, שש ושבע אמות. נבחר יחד עם תבנית ההיצרות של הרמב״ם. עובי המחיצות ושער הפשפש הם שחזור.', 'רמב״ם הלכות בית הבחירה ד, ד–ו; ד, ט–יא · פירוש המשנה למדות ד, ב–ד'),
+    },
+  },
+  {
+    key: 'sheniAliyahProfile', zone: 'second_temple', values: ['unified_70', 'stepped_taim_roof'],
+    focusAmos: { pos: [-172, 126, 128], target: [-101, 64, 0], fov: 54 },
+    en: {
+      title: 'Upper storey of Bayis Sheni · Aliyah and roofs of the Ta’im',
+      optionA: choice('One block · the way up runs inside', 'The outer walls go up to the full height of the House. The way from the Mesibah to the Aliyah runs inside them, as the Rambam describes: the circuit is within the chambers round the Heichal. His tapered plan always has this form.', 'Mishnah Middos 4:5–7 · Rambam, Commentary to Middos 4:5'),
+      optionB: choice('Aliyah alone above the roofs of the Ta’im', 'The Ta’im, the Mesibah and Beis Horadas HaMayim end 45 amos above the floor. One goes over their roofs to the south door of the Aliyah, which rises alone behind the Ulam. The flat roofs, the 3-amah Ma’akeh round them and the 32-amah width of the Aliyah are a reconstruction. This also selects the stepped plan and the rows of chambers.', 'Mishnah Middos 4:5 · R’ Shemayah and Tiferes Yisrael (Yachin) there'),
+    },
+    he: {
+      title: 'הקומה העליונה בבית שני · העלייה וגגות התאים',
+      optionA: choice('גוף אחד · הדרך עולה מבפנים', 'הכתלים החיצונים עולים עד מלוא גובה הבית. הדרך מן המסיבה אל העלייה עוברת בתוכם, כדברי הרמב״ם שההיקף הוא בתוך התאים המקיפים את ההיכל. בתבנית ההיצרות של הרמב״ם זו הצורה היחידה.', 'משנה מדות ד, ה–ז · רמב״ם פירוש המשנה למדות ד, ה'),
+      optionB: choice('עלייה לבדה מעל גגות התאים', 'התאים, המסיבה ובית הורדת המים מסתיימים בגובה 45 אמה מן הרצפה. הולכים על גגותיהם אל פתח העלייה שבדרום, והעלייה מתנשאת לבדה מאחורי האולם. הגגות השטוחים, המעקה בן שלוש האמות שסביבם ורוחב העלייה, 32 אמה, הם שחזור. הבחירה קובעת גם את התבנית המדורגת ואת טורי החדרים.', 'משנה מדות ד, ה · ר׳ שמעיה ותפארת ישראל (יכין) שם'),
     },
   },
   {

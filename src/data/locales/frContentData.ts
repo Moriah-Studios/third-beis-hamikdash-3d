@@ -111,6 +111,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Cinq pièces s’alignent d’est en ouest entre des murs de maçonnerie pleine, la chambre aux cinq portes se situant au rez-de-chaussée.',
     'Cinq espaces parallèles imbriqués par côté (6 / 6 / 5 / 3 / 5 = 25 coudées) plus trois niveaux occidentaux (3 + 3 + 2 = 8), soit trente-huit Ta’im au total, avec la cellule aux cinq portes à l’étage intermédiaire au-dessus de la Méssiba et des galeries extérieures de 5, 6 et 7 coudées. Ce plan s’associe automatiquement au tracé fuselé en lion du Rambam. L’épaisseur de mur de 0,8 coudée et le passage à x = -100 sont reconstitués.',
   ],
+  sheniAliyahProfile: [
+    'Les murs extérieurs montent sur toute la hauteur de la Maison. Le chemin de la Méssiba à l’Aliya passe à l’intérieur, comme le décrit le Rambam : le circuit se trouve dans les chambres qui entourent le Hékhal. Son plan fuselé a toujours cette forme.',
+    'Les Ta’im, la Méssiba et Beith Horadath HaMaïm s’arrêtent à 45 coudées au-dessus du sol. On passe sur leurs toits jusqu’à la porte sud de l’Aliya, qui s’élève seule derrière l’Oulam. Les toits plats, le parapet (Maaké) de 3 coudées qui les entoure et la largeur de 32 coudées de l’Aliya sont une reconstitution. Ce choix sélectionne aussi le plan en gradins et les rangées de chambres.',
+  ],
   kohenHedyotAvnet: [
     'L’avnèth du Kohen ordinaire est tissé de laine teinte en Tékhélèth, Argaman et Tola’ath Chani mêlée de lin blanc, identique à la ceinture du Kohen Gadol.',
     'Le Kohen Hédioth porte une ceinture en lin blanc pur sans laine teinte ; seule la ceinture du Kohen Gadol contient du cha’atnez (kilaïm).',
@@ -962,6 +966,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   even_hashtiyah: 'Even HaChtiya · Pierre de Fondation',
   even_hashtiyah_west: 'Even HaChtiya · emplacement occidental selon le Rambam',
   rambam_nested_taim: 'Ta’im et Yétsi’im imbriqués selon le Rambam',
+  sheni_gag_hataim: 'Toits des Ta’im et chemin vers l’Aliya',
   azarah_amah_channel: 'Amah de l’Azara · canal d’évacuation du sang',
   moked_mikveh_tunnel: 'Beith HaMokèd · passage souterrain et mikvé',
   shitin_vault: 'Chitin · voûte souterraine des libations',

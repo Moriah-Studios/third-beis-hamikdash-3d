@@ -162,8 +162,17 @@ export const ERA_LAYOUT = {
   },
   bayis_sheni: {
     ...secondTemplePlan,
+    // How far each long wall stands from the axis in the Rambam's plan, at its two ends. A reconstruction of his drawing to Middos 4:7.
+    taper: { east: 50, west: 47 },
     // Mesibah ascends west along the north, turns south, then east to the Aliyah.
-    mesibah: { startX: -78, endX: -141, z0: -30, z1: -27, steps: 90, aliyahY: secondTempleLevels.ulam + 45 },
+    // Its last treads pass through an opening in the floor above, from `headX` to the end.
+    mesibah: { startX: -78, endX: -141, headX: -125, z0: -30, z1: -27, steps: 90, aliyahY: secondTempleLevels.ulam + 45 },
+    // The Aliyah where it stands alone above the roofs of the Ta'im: its outer walls, its door in the south, the opening above
+    // the two cedar poles [x0, x1, z0, z1], and the poles.
+    aliyah: { west: -140, half: 16, wall: 6, doorX: -85, hatch: [-88.9, -86.1, 6.8, 9.6], poles: { x: -87.5, z: 8.2, apart: 0.85 } },
+    // The roofs of the Ta'im round it: the line of their Ma'akeh, its height, and the low wall round the head of the stair, which is
+    // ten tefachim high (Devarim 22:8).
+    taimRoof: { west: -151, half: 35, maakeh: 3, guard: { high: 10 / 6, thick: 0.4 } },
     soreg: { x0: -175, x1: 176, halfWidth: 80.5 },
   },
   bayis_shlishi: {

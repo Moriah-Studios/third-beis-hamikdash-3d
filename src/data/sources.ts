@@ -1146,6 +1146,20 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'Coupled to the tapered lion footprint so the 5, 6 and 7-amah Yetzi’im stay strictly inside the outer flank wall (42 amos). The 0.8-amah wall skins and the X = −100 pishpesh entry are reconstructions.',
   },
   {
+    id: 'sheni_gag_hataim', era: 'bayis_sheni', category: 'architecture', titleEn: 'Roofs of the Ta’im and the way to the Aliyah', titleHe: 'גגות התאים והדרך אל העלייה',
+    focusAmos: view([-172, 126, 128], [-101, 64, 0], 54),
+    dimension: 'Roofs 45 amos above the floor · Aliyah 40 amos high · model width 32 amos',
+    summary: 'The Mesibah goes up along the north to the roofs of the Ta’im. From there the way goes round the west and the south to the door of the Aliyah, which faces south. R’ Shemayah and Tiferes Yisrael take it over the open roofs, so the Aliyah can stand alone above them. The Rambam places the whole circuit within the chambers round the Heichal, so the House goes up as one block.',
+    citations: [
+      middos('4:5', 'Describes the way: up the Mesibah to the roofs of the Ta’im, along the west and the south, to the door of the Aliyah, which opens to the south. Two poles of cedar at the door lead to the roof.'),
+      middos('4:6', 'Counts forty amos for the Aliyah, five for its ceiling, three for the Ma’akeh and one for Koleh Orev.'),
+      cite('R’ Shemayah on Middos', '4:5', 'Explains that one walks along the north and the south of the Heichal over the roofs of the Ta’im.'),
+      cite('Tiferes Yisrael on Middos', '4:5', 'Yachin brings the ramp to the roof of the western Ta’im at the north-west corner. A second ramp then rises over the southern roofs to the door in the outer wall of the Aliyah.'),
+      peirushMiddos('4:5', 'States that the circuit round the Heichal up to the Aliyah is within the chambers that surround it.'),
+    ],
+    reconciliation: 'The stepped form is a reconstruction. The model makes all the roofs level, so it has no second ramp on the south, and it gives the Aliyah walls of six amos, so that it is 32 amos wide. Tiferes Yisrael (Boaz) sets the lower roofs a little lower and makes the wall above them thinner. No source here measures a Ma’akeh on these roofs. The model repeats the three amos of the upper one. The low wall round the stair, the frame of the door and the drain are illustrative.',
+  },
+  {
     id: 'azarah_amah_channel', era: 'bayis_sheni', category: 'architecture', titleEn: 'Azarah Amah · blood drainage channel', titleHe: 'אמת המים בעזרה',
     focusAmos: view([-20, 32, 62], [-18, 16, 42], 54),
     dimension: '1 amah wide · 0.48 m · south Azarah to Kidron',

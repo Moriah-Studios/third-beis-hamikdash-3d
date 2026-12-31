@@ -64,6 +64,7 @@ export const SHITTAH_GHOST_ERAS = {
   ezrasNashimGallery: ['bayis_sheni'],
   kolehOrev: ['bayis_sheni', 'bayis_shlishi'],
   beisHaMokedRoof: ['bayis_sheni'],
+  sheniAliyahProfile: ['bayis_sheni'],
   amahStandard: EVERY_ERA,
   masterLayout: THIRD_ONLY,
 } as const satisfies { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] };
@@ -201,6 +202,10 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   taimPlan: {
     row_cells: { en: '38 cells in rows along the House', he: '38 תאים בשורות לאורך הבית' },
     rambam_nested: { en: '38 cells in parallel spaces of 6, 6, 5, 3 and 5 amos', he: '38 תאים בחללים מקבילים של 6, 6, 5, 3 ו־5 אמות' },
+  },
+  sheniAliyahProfile: {
+    unified_70: { en: 'One block up to the roof at 100 amos', he: 'גוף אחד עד הגג בגובה 100 אמה' },
+    stepped_taim_roof: { en: 'Aliyah 32 amos wide, alone above roofs at 45 amos', he: 'עלייה ברוחב 32 אמה לבדה, מעל גגות בגובה 45 אמה' },
   },
   kohenHedyotAvnet: {
     rambam_shaatnez: { en: 'Avnet of dyed wool and linen', he: 'אבנט של צמר צבוע ופשתן' },
@@ -774,6 +779,7 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },
   duchanSteps: { era: 'bayis_sheni', pos: [30, 26, -24], target: [12, 16, -6] },
   lionFootprint: { era: 'bayis_sheni', pos: [-6, 168, 144], target: [-96, 65, 0] },
+  sheniAliyahProfile: 'bayis_sheni',
   sheniChambersOrder: { era: 'bayis_sheni', pos: [48, 112, 0], target: [-9, 20, 0] },
   ulamRovadin: { era: 'bayis_sheni', pos: [-24, 46, 34], target: [-51, 28, 0] },
 };

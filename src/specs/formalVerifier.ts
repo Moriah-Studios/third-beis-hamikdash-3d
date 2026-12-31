@@ -379,6 +379,11 @@ const COUPLINGS: readonly { readonly name: string; readonly broken: (o: Partial<
     name: "taimPlan = 'rambam_nested' ⇒ lionFootprint = 'rambam_taper'",
     broken: (o) => o.taimPlan === 'rambam_nested' && o.lionFootprint !== undefined && o.lionFootprint !== 'rambam_taper',
   },
+  {
+    name: "sheniAliyahProfile = 'stepped_taim_roof' ⇒ lionFootprint = 'stepped' ∧ taimPlan = 'row_cells'",
+    broken: (o) => o.sheniAliyahProfile === 'stepped_taim_roof'
+      && ((o.lionFootprint !== undefined && o.lionFootprint !== 'stepped') || (o.taimPlan !== undefined && o.taimPlan !== 'row_cells')),
+  },
 ];
 const brokenRules = (o: Partial<Record<Key, string>>): string[] => COUPLINGS.filter((r) => r.broken(o)).map((r) => r.name);
 const pairKey = (i: number, a: number, j: number, b: number): string => `${i}:${a}|${j}:${b}`;
@@ -772,7 +777,7 @@ export function runFormalVerification(): FormalVerificationReport {
     p.eq(rat(SHITTAH_PRESETS.length), rat(15), 'preset count');
     const keys = new Set(PARAMS.map((c) => c.key));
     p.eq(rat(keys.size), rat(PARAMS.length), 'control keys are unique');
-    p.eq(rat(keys.size), rat(143), 'documented control count');
+    p.eq(rat(keys.size), rat(144), 'documented control count');
     p.that(!('ezrasNashimChambersRoof' in DEFAULT_SHITTAH), 'the corner courts must remain unroofed');
     p.that(DEFAULT_SHITTAH.kolehOrev === 'rambam_blade', 'default Koleh Orev');
     p.that(DEFAULT_SHITTAH.herodianMarblePalette === 'rashi', 'default marble colours');
@@ -802,6 +807,8 @@ export function runFormalVerification(): FormalVerificationReport {
       ['herodianMarblePalette', 'herodianMarbleCourses'],
       ['kolehOrev', 'roofMaakehHeight'],
       ['kolehOrev', 'lionFootprint'],
+      ['kolehOrev', 'sheniAliyahProfile'],
+      ['roofMaakehHeight', 'sheniAliyahProfile'],
     ] as const) {
       for (const av of controlValues(a)) for (const bv of controlValues(b)) {
         p.that(rows.some((r) => r[a] === av && r[b] === bv), () => `missing ${a}=${av} × ${b}=${bv}`);

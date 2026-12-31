@@ -522,6 +522,14 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     reconciliation:
       'Couplé à l’emprise effilée en silhouette de lion afin que les Yétsi’im de 5, 6 et 7 coudées demeurent strictement à l’intérieur du mur de flanc extérieur (42 coudées). Les cloisons de 0,8 coudée et l’entrée pichpech en X = −100 sont des reconstitutions.',
   },
+  sheni_gag_hataim: {
+    title: 'Toits des Ta’im et chemin vers l’Aliya',
+    dimension: 'Toits à 45 coudées au-dessus du sol · Aliya haute de 40 coudées · largeur du modèle 32 coudées',
+    summary:
+      'La Méssiba monte le long du nord jusqu’aux toits des Ta’im. De là, le chemin contourne l’ouest et le sud jusqu’à la porte de l’Aliya, tournée vers le sud. Selon Rabbi Chémaya et le Tiféreth Israël, il passe sur les toits à ciel ouvert : l’Aliya peut donc se dresser seule au-dessus d’eux. Le Rambam place tout le circuit dans les chambres qui entourent le Hékhal, de sorte que la Maison monte d’un seul bloc.',
+    reconciliation:
+      'La forme en gradins est une reconstitution. Dans le modèle, tous les toits sont au même niveau : il n’y a donc pas de seconde rampe au sud. Les murs de l’Aliya ont six coudées d’épaisseur, ce qui lui donne 32 coudées de large. Le Tiféreth Israël (Boaz) place les toits inférieurs un peu plus bas et amincit le mur au-dessus d’eux. Aucune source citée ici ne mesure de parapet sur ces toits ; le modèle reprend les trois coudées du parapet supérieur. Le muret autour de l’escalier, l’encadrement de la porte et l’évacuation d’eau sont illustratifs.',
+  },
   azarah_amah_channel: {
     title: 'Amah de l’Azara · canal d’évacuation du sang',
     dimension: '1 coudée de large · 0,48 m · du sud de l’Azara au Cédron',

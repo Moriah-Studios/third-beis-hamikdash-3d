@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { AMAH_TRAKSIN, TEVILAH_TREAD, TEVILAH_WAY, tevilahFlightEnd, tevilahFlightTop } from '../../cinematic/flythrough';
 import { ERA_LAYOUT } from '../../data/eras';
 import {
-  Face, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, mid, pierced,
+  Face, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, maakeh, mid, pierced,
   polygon, signs,
 } from '../templeEras';
 import type { Bay, Hole, Mats, Sheet, V3 } from '../templeEras';
@@ -177,9 +177,10 @@ export function beisHaTevilah(w: Workshop, x: number, y: number, z: number): voi
 
 // Middos 4:2–7. Keep the existing footprint. The chamber heights, opening sizes
 // and tread spacing illustrate the route. All coordinates are in amos.
-export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: number): void {
+// `skyLit` is for what stands under the open sky, out of reach of the lamps of the House.
+export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: number, skyLit: Mats): void {
   const { kit: k, m } = w;
-  const { startX, endX, steps, z0, z1, aliyahY } = ERA_LAYOUT.bayis_sheni.mesibah;
+  const { startX, endX, headX, steps, z0, z1, aliyahY } = ERA_LAYOUT.bayis_sheni.mesibah;
   const door = (center: number, y: number): Hole => ({ a: center - 1.25, b: center + 1.25, y0: y, y1: y + 6 });
   const span = (side: number, a: number, b: number): [number, number] => side < 0 ? [-b, -a] : [a, b];
   // A horizontal deck with a through opening, including its four exposed reveals.
@@ -308,23 +309,32 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
     // Ceiling and upper floor, pierced above the stair and above the Devir (workmen's hatches).
     const lul = (side: number): Sheet => [-125.3, -122.7, side * 5 - 1.3, side * 5 + 1.3];
     const { gold } = w.store.room;
-    const hatch: Sheet = [endX, -125, z0, z1];
+    const hatch: Sheet = [endX, headX, z0, z1];
     ceilingAssembly(rk, m, [-151.6, -72.4, -35.6, 35.6], ceiling, [hatch, ...signs.map(lul)]);
     // Gold under the Kiyor of the Devir, and inside the two openings as far as the floor above.
     pierced(rk, gold, [-134, -114, -10, 10], ceiling - 0.2, ceiling, signs.map(lul));
     for (const side of signs) rk.ring(gold, ...grown(lul(side), -0.04), 0.04, ceiling - 0.2, aliyahY);
-    // The gutter and the pipe of Beis Horadas HaMayim, which go on below.
-    rk.cyl(m.limestone, -76, ceiling, 29.55, 0.42, roof - ceiling - 0.4, 14);
-    rk.lathe(m.limestone, -76, roof - 0.4, 29.2, [[0.42, 0], [0.9, 0.46], [0.9, 0.62], [0.72, 0.62], [0.3, 0.2], [0, 0.2]], 18, true);
 
-    // Leave a 40-amah-high Aliyah, with a south-facing door, and a passage
-    // from the head of the Mesibah around the west and along the south.
+    // The Aliyah is 40 amos high and its door is in the south. Its outer walls depend on the reading.
     const high = roof - 5;
-    rk.slab(m.wave, -151, -146, aliyahY, high, -35, 35);
-    for (const side of signs) rk.slab(m.wave, -146, -73, aliyahY, high, ...span(side, 30, 35));
-    rk.slab(m.wave, -141, -73, aliyahY, high, -27, -10);
-    rk.slab(m.wave, -141, -134, aliyahY, high, -10, 10);
-    rk.wall(m.wave, 'x', -141, -73, 10, 27, aliyahY, high, [door(-85, aliyahY)]);
+    // One block of 70 amos to the top. The way from the head of the Mesibah runs within it, round the west and along the south.
+    w.variant('sheni-aliyah-unified', true, () => {
+      const vk = w.kit;
+      // The gutter and the pipe of Beis Horadas HaMayim, which go on below.
+      vk.cyl(m.limestone, -76, ceiling, 29.55, 0.42, roof - ceiling - 0.4, 14);
+      vk.lathe(m.limestone, -76, roof - 0.4, 29.2, [[0.42, 0], [0.9, 0.46], [0.9, 0.62], [0.72, 0.62], [0.3, 0.2], [0, 0.2]], 18, true);
+      vk.slab(m.wave, -151, -146, aliyahY, high, -35, 35);
+      for (const side of signs) vk.slab(m.wave, -146, -73, aliyahY, high, ...span(side, 30, 35));
+      vk.slab(m.wave, -141, -73, aliyahY, high, -27, -10);
+      vk.slab(m.wave, -141, -134, aliyahY, high, -10, 10);
+      vk.wall(m.wave, 'x', -141, -73, 10, 27, aliyahY, high, [door(-85, aliyahY)]);
+      // Two cedar poles beside the door lead to the roof opening.
+      for (const side of signs) vk.cyl(m.cedar, -87.5 + side * 0.85, aliyahY, 28.5, 0.14, roof - aliyahY + 1);
+      ceilingAssembly(vk, m, [-151, -73, -35, 35], high, [[-88.9, -86.1, 27.1, 29.9]]);
+      vk.ring(m.lime, -88.9, -86.1, 27.1, 29.9, 0.3, roof, roof + 1);
+      vk.slab(m.cedar, -89.2, -85.8, roof + 1, roof + 1.25, 26.2, 27.1);
+    });
+    w.variant('sheni-aliyah-stepped', false, () => aliyahAlone(w, skyLit, ceiling, roof));
     rk.slab(m.wave, -73, -67, aliyahY, high, -50, 50);
     for (const side of signs) rk.slab(m.wave, -67, -51, aliyahY, high, ...span(side, 45, 50));
     rk.slab(m.wave, -56, -51, aliyahY, high, -45, 45);
@@ -340,12 +350,7 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
         rk.rod(m.gold, [px, upperTop + 0.12, -9.85], [px, upperTop + 0.12, 9.85], 0.12, 10);
       }
     });
-    // Two cedar poles beside the door lead to the roof opening.
-    for (const side of signs) rk.cyl(m.cedar, -87.5 + side * 0.85, aliyahY, 28.5, 0.14, roof - aliyahY + 1);
-    ceilingAssembly(rk, m, [-151, -73, -35, 35], high, [[-88.9, -86.1, 27.1, 29.9]]);
     ceilingAssembly(rk, m, [-73, -51, -50, 50], high);
-    rk.ring(m.lime, -88.9, -86.1, 27.1, 29.9, 0.3, roof, roof + 1);
-    rk.slab(m.cedar, -89.2, -85.8, roof + 1, roof + 1.25, 26.2, 27.1);
     workmensBox(rk, m, [-124, aliyahY, 5]);
   });
   // Beis Horadas HaMayim, three amos between the cells and the outer wall in the south, took down the water of the roof
@@ -354,6 +359,41 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
   trough.cut(m.limestone, polygon([[-146, u], [-73, u], [-73, u + 1], [-146, u + 0.25]]), 0, 3);
   for (const [d0, d1] of [[0, 0.8], [2.2, 3]] as const) trough.cut(m.shish, polygon([[-146, u + 0.2], [-73, u + 0.95], [-73, u + 1.5], [-146, u + 0.75]]), d0, d1);
   k.cyl(m.limestone, -76, u + 1.9, 29.55, 0.42, ceiling - u - 1.9, 14);
+}
+
+/**
+ * The Aliyah as a building of its own above the roofs of the Ta'im, which end 45 amos above the floor of the House. One comes
+ * out of the Mesibah in the north-west, goes round over the roofs, and enters by the door in the south (Middos 4:5).
+ *
+ * The sources give no measure for a Ma'akeh on these lower roofs, so it has the 3 amos of the upper one (Middos 4:6). The low
+ * wall round the stair, the frame of the door and the drain are illustrative.
+ */
+function aliyahAlone(w: Workshop, m: Mats, ceiling: number, roof: number): void {
+  const { kit: k } = w;
+  const { mesibah: { endX, headX, z0, z1, aliyahY }, aliyah: { west, half, wall, doorX, hatch, poles }, taimRoof } = ERA_LAYOUT.bayis_sheni;
+  const inner = half - wall, high = roof - 5, ulam = -73;
+  k.slab(m.wave, west, west + wall, aliyahY, high, -half, half);
+  k.slab(m.wave, west + wall, ulam, aliyahY, high, -half, -inner);
+  k.wall(m.wave, 'x', west + wall, ulam, inner, half, aliyahY, high, [{ a: doorX - 1.25, b: doorX + 1.25, y0: aliyahY, y1: aliyahY + 6 }]);
+  for (const e of signs) k.slab(m.shish, doorX + e * 1.45 - 0.2, doorX + e * 1.45 + 0.2, aliyahY, aliyahY + 6, half, half + 0.3);
+  k.slab(m.shish, doorX - 1.85, doorX + 1.85, aliyahY + 6, aliyahY + 6.5, half, half + 0.4);
+  // Within, beside the door, two poles of cedar go up through the opening in the roof.
+  for (const e of signs) k.cyl(m.cedar, poles.x + e * poles.apart, aliyahY, poles.z, 0.14, roof - aliyahY + 1);
+  ceilingAssembly(k, m, [west, ulam, -half, half], high, [hatch]);
+  k.ring(m.lime, ...hatch, 0.3, roof, roof + 1);
+  k.slab(m.cedar, hatch[0] - 0.3, hatch[1] + 0.3, roof + 1, roof + 1.25, hatch[2] - 0.9, hatch[2]);
+  // The Ma'akeh of the lower roofs. Both of its ends run 0.2 into the wall of the Ulam.
+  const { west: back, half: side } = taimRoof;
+  maakeh(k, m, [[ulam + 0.2, side], [back, side], [back, -side], [ulam + 0.2, -side]], aliyahY, true);
+  // Three sides of the opening above the stair. The fourth is where one steps out, in the west.
+  const { high: rail, thick } = taimRoof.guard;
+  k.slab(m.shish, endX, headX + thick, aliyahY, aliyahY + rail, z0 - thick, z0);
+  k.slab(m.shish, endX, headX + thick, aliyahY, aliyahY + rail, z1, z1 + thick);
+  k.slab(m.shish, headX, headX + thick, aliyahY, aliyahY + rail, z0, z1);
+  // The rain of the lower roofs goes down through a shallow basin into the pipe of Beis Horadas HaMayim (Middos 4:7).
+  k.cyl(m.limestone, -76, ceiling, 29.55, 0.42, aliyahY - ceiling - 0.2, 14);
+  k.lathe(m.limestone, -76, aliyahY, 29.2, [[1.05, 0], [1, 0.1], [0.84, 0.1], [0.42, 0.03], [0, 0.03]], 20, true);
+  k.lathe(m.bronze, -76, aliyahY, 29.2, [[0.4, 0.03], [0.38, 0.06], [0, 0.06]], 16);
 }
 
 /**

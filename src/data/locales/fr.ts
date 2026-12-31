@@ -686,7 +686,7 @@ export const LOCALE_FR: LocalePack = {
     },
     tiferes_yisrael: {
       name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
-      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara et les quinze marches sur toute la largeur d’Ezrat Nachim. Le socle de Ménora en forme de boîte et le rebord (misguéreth) au-dessus du plateau du Choul’han viennent de Rachi et de Rabbi Yossé.',
+      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara et les quinze marches sur toute la largeur d’Ezrat Nachim. L’Aliya se dresse seule au-dessus des toits des Ta’im. Le socle de Ménora en forme de boîte et le rebord (misguéreth) au-dessus du plateau du Choul’han viennent de Rachi et de Rabbi Yossé.',
     },
     rosh_shemayah: {
       name: 'Roch et Rabbi Chémaya · Plan de Midoth',
@@ -831,6 +831,10 @@ export const LOCALE_FR: LocalePack = {
     taimPlan: {
       title: 'Plan des trente-huit Taïm au Second Temple',
       options: ['Rangée de chambres le long du Sanctuaire', 'Rambam · espaces parallèles imbriqués et Yétsii’m'],
+    },
+    sheniAliyahProfile: {
+      title: 'Étage supérieur du Second Temple · Aliya et toits des Ta’im',
+      options: ['Un seul bloc · le chemin monte à l’intérieur', 'Aliya seule au-dessus des toits des Ta’im'],
     },
     kohenHedyotAvnet: {
       title: 'Ceinture (Avnet) du Kohen Hédyot',

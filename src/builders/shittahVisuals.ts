@@ -18,7 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, HAR_HABAYIS, HEICHAL, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { Bounds, SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
+import { DEFAULT_SHITTAH, aliyahStandsAlone } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import { AMAH_STANDARDS } from '../data/units';
 import { COURT_PLANS, courtPlan } from '../cinematic/chamberGround/sheniCourt';
@@ -1009,6 +1009,10 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   // R' Yehudah walked within the wall until he stood between the two gates. Middos 4:2.
   'sheni-pishpesh-wall-walk': ({ heichalDoors }) => heichalDoors === 'rabbi_yehudah',
   'sheni-lion-stepped': ({ lionFootprint }) => lionFootprint === 'stepped',
+  // The upper half of the House: one block with the Ta'im, or an Aliyah that stands alone above their roofs.
+  'sheni-lion-stepped-high': (options) => options.lionFootprint === 'stepped' && !aliyahStandsAlone(options),
+  'sheni-aliyah-unified': (options) => !aliyahStandsAlone(options),
+  'sheni-aliyah-stepped': aliyahStandsAlone,
   'sheni-lion-rambam-taper': ({ lionFootprint }) => lionFootprint === 'rambam_taper',
   'sheni-chambers-middos': ({ sheniChambersOrder }) => sheniChambersOrder === 'middos',
   'sheni-chambers-rambam': ({ sheniChambersOrder }) => sheniChambersOrder === 'rambam',
@@ -1051,6 +1055,7 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'rishon-yb-inside': ({ yachinBoazPlacement }) => yachinBoazPlacement === 'inside_ulam',
   'sheni-maakeh-four': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
   'sheni-maakeh-four-taper': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
+  'sheni-maakeh-four-gag-hataim': ({ roofMaakehHeight }) => roofMaakehHeight === 'four_excluded',
   'sheni-nikanor-full-width': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'tiferes_full_width',
   'sheni-singers-round': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'convex_drum',
   'sheni-singers-wide': ({ nikanorStepsCurve }) => nikanorStepsCurve === 'tiferes_full_width',
@@ -2896,6 +2901,7 @@ export function buildShittahVisuals(
     },
     // Second House Ta'im plan — toggled inside `applyToEra` via VARIANT_VISIBILITY.
     taimPlan: () => {},
+    sheniAliyahProfile: () => {},
     // Sefer HaMafteach Shittah controls (Pass #84):
     kohenHedyotAvnet: () => {},
     meilCut: () => {},

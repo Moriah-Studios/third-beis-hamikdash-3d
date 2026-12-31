@@ -59,6 +59,7 @@ export interface ShittahOptions {
   lishkosHakodesh: 'two_rows' | 'ramchal_pillars' | 'malbim_stepped_setbacks'
   evenHashtiyah: 'center' | 'rambam_west'
   taimPlan: 'row_cells' | 'rambam_nested'
+  sheniAliyahProfile: 'unified_70' | 'stepped_taim_roof'
   kohenHedyotAvnet: 'rambam_shaatnez' | 'rashi_linen'
   meilCut: 'rambam_split' | 'raavad_unsplit'
   tzitzLines: 'one_line' | 'two_lines'
@@ -207,6 +208,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   lishkosHakodesh: 'two_rows',
   evenHashtiyah: 'center',
   taimPlan: 'row_cells',
+  sheniAliyahProfile: 'unified_70',
   kohenHedyotAvnet: 'rambam_shaatnez',
   meilCut: 'rambam_split',
   tzitzLines: 'two_lines',
@@ -334,11 +336,33 @@ export const SHITTAH_COUPLINGS = {
   },
 } as const
 
+/**
+ * Whether the Aliyah of Herod's House stands alone above the roofs of the Ta'im. That needs the stepped plan with its rows of
+ * rooms. The House of the Rambam goes up as one block, with the way to the Aliyah within it (Commentary to Middos 4:5).
+ */
+export const aliyahStandsAlone = (
+  { sheniAliyahProfile, lionFootprint, taimPlan }: Pick<ShittahOptions, 'sheniAliyahProfile' | 'lionFootprint' | 'taimPlan'>,
+): boolean => sheniAliyahProfile === 'stepped_taim_roof' && lionFootprint === 'stepped' && taimPlan === 'row_cells'
+
+/** The three choices about the plan of Herod's House, after a visitor has made the choices in `asked`: the last one brings those that it needs. */
+export function couplePlanOfHouse(next: ShittahOptions, asked: Readonly<Partial<ShittahOptions>>): ShittahOptions {
+  const plan = { ...next }
+  // The nested Ta'im of the Rambam come with the tapered walls, which hold their outer galleries.
+  if (asked.taimPlan === 'rambam_nested') plan.lionFootprint = 'rambam_taper'
+  else if (asked.sheniAliyahProfile === 'stepped_taim_roof' && asked.lionFootprint !== 'rambam_taper') {
+    plan.lionFootprint = 'stepped'
+    plan.taimPlan = 'row_cells'
+  } else if (plan.lionFootprint !== 'rambam_taper') plan.taimPlan = 'row_cells'
+  if (!aliyahStandsAlone(plan)) plan.sheniAliyahProfile = 'unified_70'
+  return plan
+}
+
 export function coupledShittah(reading: ShittahOptions): ShittahOptions {
   const route = reading.yomKippurHeichalRoute
-  return route && route !== 'south_altar_menorah'
+  const next = route && route !== 'south_altar_menorah'
     ? { ...reading, ...SHITTAH_COUPLINGS.yomKippurHeichalRoute[route] }
     : reading
+  return next.sheniAliyahProfile === 'stepped_taim_roof' && !aliyahStandsAlone(next) ? { ...next, sheniAliyahProfile: 'unified_70' } : next
 }
 
 const KIYOR_BOX = 'open_box_tosafos';

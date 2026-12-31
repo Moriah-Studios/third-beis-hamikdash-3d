@@ -6,6 +6,7 @@
  */
 import type { Span } from '../../data/dimensions';
 import { ERA_LAYOUT } from '../../data/eras';
+import { aliyahStandsAlone } from '../../data/shittahDefaults';
 import type { ShittahOptions } from '../../data/shittahDefaults';
 import { body, slope, wall } from '../flythrough';
 import type { Opening, Solid } from '../flythrough';
@@ -14,12 +15,15 @@ import type { Opening, Solid } from '../flythrough';
  * The House of Herod round the Heichal, as `sheniChambers()` in builders/chambers/sheniUpper.ts builds it (Middos 4:3–5): the Ta'im on three floors
  * in the north, south and west, the Mesibah that climbs the north and the west to the Aliyah, and the Aliyah itself.
  * Ground-floor walls stand to the underside of the ceiling. The Aliyah has its own walls, so a walker on its floor passes over the rooms.
+ * Where it stands alone (`stepped_taim_roof`), the way to it goes over the roofs of the Ta'im.
  */
 export function herodianHouse(
   taimPlan: ShittahOptions['taimPlan'] = 'row_cells',
   lionFootprint: ShittahOptions['lionFootprint'] = 'stepped',
+  sheniAliyahProfile: ShittahOptions['sheniAliyahProfile'] = 'unified_70',
 ): Solid[] {
   const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY } } = ERA_LAYOUT.bayis_sheni;
+  const alone = aliyahStandsAlone({ sheniAliyahProfile, lionFootprint, taimPlan });
   const ceiling = aliyahY - 5; // the ceiling is five amos thick
   const high = aliyahY + 40; // the Aliyah is forty amos high
   const doorAt = (centre: number, y: number): Opening => ({ a: centre - 1.25, b: centre + 1.25, to: y + 6 });
@@ -43,7 +47,6 @@ export function herodianHouse(
         else if (north && (idx === 2 || idx === 3)) gaps.push(doorAt(-76, u));
         solids.push(...wall('x', xStart, -73, ...along(side, wallLo, wallHi), u, ceiling, gaps));
       }
-      solids.push(body(-146, -73, ...along(side, 30, 35), aliyahY, high));
     }
     solids.push(
       // West nested walls: x = -134..-134.8, -139.6..-140.4, -145.6..-146.4, -150.2..-151.
@@ -69,8 +72,6 @@ export function herodianHouse(
           const door = side * 19.5;
           return wall('z', a, b, i ? x - 0.45 : -140, i ? x + 0.45 : -139, u, ceiling, [{ a: door - 1.25, b: door + 1.25, to: u + 6 }]);
         }),
-        // The Aliyah: its walls, the wall between the passage and the room, and the passage along the south.
-        body(-146, -73, ...along(side, 30, 35), aliyahY, high),
       );
     }
     solids.push(
@@ -85,14 +86,42 @@ export function herodianHouse(
     body(-73, -67, -50, 50, aliyahY, high),
     // The Mesibah climbs from the north-east room, west along the north. It is a ramp of ninety treads, one every 0.7 amah.
     slope('x', startX, endX, u, aliyahY, z0, z1),
+    // The floor of the Aliyah, with the two openings above the Devir.
+    deck(-134, -73, -10, 10, aliyahY, (x, z) => x > -125.3 && x < -122.7 && Math.abs(Math.abs(z) - 5) < 1.3),
+  );
+  if (alone) return [...solids, ...aliyahAlone(ceiling, high)];
+  solids.push(
+    // The outer walls beside the passage in the north and the south.
+    ...[-1, 1].map((side) => body(-146, -73, ...along(side, 30, 35), aliyahY, high)),
     // The Aliyah: the west end, the blocks beside the Mesibah and the south passage, and the door at x = -85 into the room.
     body(-151, -146, -35, 35, aliyahY, high), body(-141, -73, -27, -10, aliyahY, high), body(-141, -134, -10, 10, aliyahY, high),
     ...wall('x', -141, -73, 10, 27, aliyahY, high, [doorAt(-85, aliyahY)]),
-    // Its floor: the Aliyah, the door, the passage that runs round the west and the south, and the head of the Mesibah.
-    deck(-134, -73, -10, 10, aliyahY, (x, z) => x > -125.3 && x < -122.7 && Math.abs(Math.abs(z) - 5) < 1.3),
+    // The rest of its floor: the door, the passage that runs round the west and the south, and the head of the Mesibah.
     deck(-86.25, -83.75, 10, 27, aliyahY), deck(-146, -73, 27, 30, aliyahY), deck(-146, -141, -30, 30, aliyahY),
   );
   return solids;
+}
+
+/** An Aliyah that stands alone, and the roofs of the Ta'im round it, as `aliyahAlone()` in builders/chambers/sheniUpper.ts builds them. */
+function aliyahAlone(ceiling: number, high: number): Solid[] {
+  const { mesibah: { endX, headX, z0, z1, aliyahY: y }, aliyah: { west, half, wall: t, doorX, poles }, taimRoof } = ERA_LAYOUT.bayis_sheni;
+  const { west: back, half: side, maakeh, guard: { high: rail, thick } } = taimRoof;
+  const inner = half - t, ulam = -73;
+  // `aloft`: a visitor who has flown up here can go on foot. Nobody is put down on them from below.
+  const roof = (x0: number, x1: number, z0_: number, z1_: number): Solid => ({ x: [x0, x1], z: [z0_, z1_], base: ceiling, top: () => y, aloft: true });
+  return [
+    // The roofs of the Ta'im, up to the walls of the Aliyah. The opening above the Mesibah stays free.
+    roof(back, ulam, -side, z0), roof(back, endX, z0, z1), roof(headX, ulam, z0, z1), roof(back, ulam, z1, -half),
+    roof(back, west, -half, half), roof(back, ulam, half, side),
+    // The floor in the doorway, and the walls of the Aliyah.
+    roof(doorX - 1.25, doorX + 1.25, inner, half),
+    body(west, west + t, -half, half, y, high), body(west + t, ulam, -half, -inner, y, high),
+    ...wall('x', west + t, ulam, inner, half, y, high, [{ a: doorX - 1.25, b: doorX + 1.25, to: y + 6 }]),
+    ...[-1, 1].map((e) => body(poles.x + e * poles.apart - 0.14, poles.x + e * poles.apart + 0.14, poles.z - 0.14, poles.z + 0.14, y, high)),
+    // The Ma'akeh, as wide as its foot and its coping, and the low wall on three sides of the stair.
+    ...[-side, side].map((z) => body(back - 0.5, ulam, z - 0.5, z + 0.5, y, y + maakeh)), body(back - 0.5, back + 0.5, -side, side, y, y + maakeh),
+    body(endX, headX + thick, z0 - thick, z0, y, y + rail), body(endX, headX + thick, z1, z1 + thick, y, y + rail), body(headX, headX + thick, z0, z1, y, y + rail),
+  ];
 }
 
 /** Both sides of Ezra's House, from the wall of the Heichal to the outer wall. The Ta'im within them are solid to a walker. */
