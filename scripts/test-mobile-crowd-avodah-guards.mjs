@@ -1,19 +1,25 @@
 /**
  * Guards for what visitors saw go wrong on a phone. Each check looks at the triangles that the app draws, never at the text of the source.
  *
- *   feet     No foot of the crowd on Har HaBayis leaves its garment: robe, dress and kapote hide it, trousers end round the ankle.
- *            Every era with a crowd, four qualities, a dense sweep of whole steps, on the flat and on stairs.
- *   rites    Every person and every korban of the Avodah is drawn, once, however full the triangle budget is.
- *   city     So are the walls and the quarters of Yerushalayim from the air, and a tap finds what is there.
- *   gallery  Every edge of the Ezras Nashim gallery with a drop of more than 10 tefachim has a railing of 10 tefachim without a gap.
+ *   feet     No foot of the crowd on Har HaBayis leaves its garment: robe, dress and kapote hide it, trousers end round the ankle. No trouser leg opens at the
+ *            knee, at any bend. Women and girls wear a dress down to the floor and dark stockings. Every era with a crowd, four qualities, a dense sweep
+ *            of whole steps, on the flat and on stairs, near by and from afar.
+ *   rites    Every person and every korban of the Avodah is drawn, once, however full the triangle budget is. The soot, the fires and the vessels are
+ *            drawn at the same distances in WebGL and in WebGPU.
+ *   city     So are the walls and the quarters of Yerushalayim from the air, and a tap finds what is there. The city keeps its share of the budget,
+ *            however its parts are cut.
+ *   gallery  Every edge of the Ezras Nashim gallery with a drop of more than 10 tefachim has a railing of 10 tefachim without a gap. Whoever walks there
+ *            stops at it, in both layouts and with all three sizes of the amah, and still gets to every open place.
  *   live     The real app in Chromium at 390 x 844, at `low`, at `ultra_low` and at the tier that it picks for a phone by itself: the people and
- *            korbanos of five stages, those who walk by day, the Mizbeach with its horns and fire, the Kiyor, and the city from the air.
+ *            korbanos of five stages, the 24 posts of the night watch, those who walk by day, the Mizbeach with its horns and fire, the Kiyor, and the
+ *            city from the air. What the budget leaves out there is out of sight, and the count of triangles stays under a limit for each view.
  *
  * Every part but `live` has a negative control: the fault that the visitors saw is put back, and the check has to find it.
  *
  * Run:
  *   node scripts/test-mobile-crowd-avodah-guards.mjs                          all parts
  *   node scripts/test-mobile-crowd-avodah-guards.mjs --only=feet,rites        some parts
+ *   node scripts/test-mobile-crowd-avodah-guards.mjs --only=feet --eras=shiloh  the crowd, or with rites the Avodah, of some eras
  *   node scripts/test-mobile-crowd-avodah-guards.mjs --check-gallery-patch    check the gallery with the railing patch, not the tree
  *   node scripts/test-mobile-crowd-avodah-guards.mjs --only=live --tier=low   one quality of the app: low, ultra_low or phone
  *   node scripts/test-mobile-crowd-avodah-guards.mjs --proofs                 also save the pictures in .task/mobile-bugfix-proofs/
@@ -30,6 +36,7 @@ import { createServer } from 'vite';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const flag = (name) => process.argv.includes(`--${name}`);
 const only = process.argv.find((arg) => arg.startsWith('--only='))?.slice(7).split(',');
+const ERAS = process.argv.find((arg) => arg.startsWith('--eras='))?.slice(7).split(',');
 const PROOFS = path.join(ROOT, '.task/mobile-bugfix-proofs');
 
 const failures = [];
@@ -109,6 +116,9 @@ const clothAt = ({ low, rows }, x, y, z) => {
   return row[k % TURNS] * (1 - (turn - k)) + row[(k + 1) % TURNS] * (turn - k);
 };
 
+/** The meshes that say where each part of a person of the far tier is. See `farDrawing`. */
+let farSources = [];
+
 const SKIRTS = ['robe', 'kapote', 'sacredRobe', 'womanDress'];
 const BODIES = [...SKIRTS, 'shirt'];
 /** The middles of the rings at both ends of a trouser leg, and their width, from its triangles. */
@@ -125,17 +135,71 @@ const tubeOf = (geometry) => {
   return ends;
 };
 
+/** Where the middle line of a thigh meets that of its shin, and the angle between them. */
+function kneeOf(thigh, shin, [[y0], [y1]]) {
+  const column = (m, k) => new THREE.Vector3().setFromMatrixColumn(m, k), end = (m, y) => new THREE.Vector3(0, y, 0).applyMatrix4(m);
+  const [up, low] = [column(thigh, 1).normalize(), column(shin, 1).normalize()], bend = up.angleTo(low);
+  const [from, to] = [end(shin, y1), end(thigh, y0)];
+  if (bend < 0.02) return { at: from.add(to).multiplyScalar(0.5), bend, up, low };
+  const between = from.clone().sub(to), cos = low.dot(up);
+  return { at: from.addScaledVector(low, (cos * between.dot(up) - between.dot(low)) / (1 - cos * cos)), bend, up, low };
+}
+
 /**
- * Measure each person with feet, at one moment. All lengths are in amos of a person of size 1. `shift` moves the drawn feet ahead first, as a
- * negative control.
+ * The length of the front of a knee that no triangle covers, in the units of the matrices. 25 lines run over the knee, a quarter of an amah up
+ * and down: in five directions of view (from in front, from above, from below and from both sides), five lines beside each other in each. Every
+ * triangle that faces the viewer covers the piece of the line that it crosses. Whatever no piece covers is a gap through which one sees the
+ * inside of the leg.
  */
-function measureFeet(life, shift = 0) {
+function kneeOpening({ index, attributes: { position } }, thigh, shin, tube, size) {
+  const { at, bend, up, low } = kneeOf(thigh, shin, tube);
+  const across = new THREE.Vector3().setFromMatrixColumn(thigh, 0).normalize();
+  const length = up.clone().add(low).normalize(), ahead = new THREE.Vector3().crossVectors(across, length).normalize();
+  const reach = 0.25 * size, point = new THREE.Vector3();
+  const corners = [thigh, shin].flatMap((m) => Array.from({ length: position.count }, (_, i) => point.fromBufferAttribute(position, i).applyMatrix4(m).sub(at).clone()));
+  let most = 0;
+  for (const [axis, turn] of [[across, 0], [across, -0.5], [across, 0.5], [length, -0.6], [length, 0.6]]) {
+    const view = ahead.clone().applyAxisAngle(axis, turn), side = across.clone().addScaledVector(view, -across.dot(view)).normalize();
+    const along = new THREE.Vector3().crossVectors(view, side);
+    const [x, y] = [side, along].map((way) => corners.map((corner) => corner.dot(way)));
+    for (const offset of [-0.08, -0.04, 0.003, 0.04, 0.08]) {
+      const line = offset * size, pieces = [];
+      for (const first of [0, position.count]) for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [first + index.getX(i), first + index.getX(i + 1), first + index.getX(i + 2)];
+        if ((x[b] - x[a]) * (y[c] - y[a]) - (y[b] - y[a]) * (x[c] - x[a]) <= 0) continue;
+        let [from, to] = [Infinity, -Infinity];
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+          if ((x[p] - line) * (x[q] - line) >= 0) continue;
+          const cut = y[p] + ((y[q] - y[p]) * (line - x[p])) / (x[q] - x[p]);
+          [from, to] = [Math.min(from, cut), Math.max(to, cut)];
+        }
+        if (to > from) pieces.push([from, to]);
+      }
+      pieces.sort((a, b) => a[0] - b[0]);
+      let [end, open] = [-reach, 0];
+      for (const [from, to] of [...pieces, [reach, reach]]) {
+        if (from > end) open += Math.min(from, reach) - end;
+        end = Math.min(reach, Math.max(end, to));
+      }
+      most = Math.max(most, open);
+    }
+  }
+  return { open: most, bend };
+}
+
+/**
+ * Measure each person with feet, at one moment. All lengths are in amos of a person of size 1. Two negative controls change what is drawn first:
+ * `shift` moves the feet ahead, and `lap` ends both lengths of a trouser leg so far past the knee, whatever its bend.
+ */
+function measureFeet(life, { shift = 0, lap = null } = {}) {
   const layers = {};
-  life.group.traverse((o) => { const name = /^har-habayis(-far)?: (\w+)$/.exec(o.name); if (o.isInstancedMesh && name && o.count) (layers[name[2]] ??= []).push(o); });
+  const take = (o) => { const name = /^har-habayis(-far)?: (\w+)$/.exec(o.name); if (o.isInstancedMesh && name && o.count) (layers[name[2]] ??= []).push(o); };
+  life.group.traverse(take);
+  for (const mesh of farSources) if (!mesh.parent) take(mesh);
   const bodies = BODIES.flatMap((kind) => (layers[kind] ?? []).flatMap((mesh) => Array.from({ length: mesh.count }, (_, i) => {
     const matrix = new THREE.Matrix4();
     mesh.getMatrixAt(i, matrix);
-    return { kind, mesh, matrix, at: new THREE.Vector3().setFromMatrixPosition(matrix), legs: [], feet: [] };
+    return { kind, mesh, matrix, isFar: mesh.name.startsWith('har-habayis-far'), at: new THREE.Vector3().setFromMatrixPosition(matrix), legs: [], feet: [] };
   }).filter((body) => body.matrix.elements[5])));
   const nearest = (list, x, y, z, reach) => {
     let best = null, least = reach;
@@ -153,6 +217,7 @@ function measureFeet(life, shift = 0) {
     assert.ok(body && !body.legs.length, `trouser legs at ${mid.toArray().map((n) => n.toFixed(1))} belong to nobody`);
     body.legs = legs;
     body.tube = tubeOf(mesh.geometry);
+    body.legMesh = mesh;
   }
   const people = [];
   const [v, inverse, foot] = [new THREE.Vector3(), new THREE.Matrix4(), new THREE.Matrix4()];
@@ -173,7 +238,7 @@ function measureFeet(life, shift = 0) {
       assert.ok(body, `two feet at ${mid.map((n) => n.toFixed(1))} belong to nobody`);
       assert.ok(!body.feet.length, `the ${body.kind} at ${body.at.toArray().map((n) => n.toFixed(1))} has four feet`);
       body.feet = pair;
-      const person = { kind: body.kind, at: body.at, trousers: body.legs.length > 0, rise: Math.abs(pair[0].elements[13] - pair[1].elements[13]), out: -9, peek: -9, bare: -9, ankle: 0, knee: 0, colour: null };
+      const person = { kind: body.kind, at: body.at, isFar: body.isFar, tall: body.matrix.elements[5], trousers: body.legs.length > 0, rise: Math.abs(pair[0].elements[13] - pair[1].elements[13]), out: -9, peek: -9, bare: -9, ankle: 0, knee: 0, bend: 0, colour: null };
       if (mesh.instanceColor) person.colour = new THREE.Color().fromBufferAttribute(mesh.instanceColor, i);
       const size = Math.hypot(body.matrix.elements[4], body.matrix.elements[5], body.matrix.elements[6]);
       inverse.copy(body.matrix).invert();
@@ -207,10 +272,18 @@ function measureFeet(life, shift = 0) {
           const seat = v.copy(ankle).applyMatrix4(each).applyMatrix4(inverse.copy(shin).invert());
           // Across the tube 1 is the cloth, and along it 0 is the cuff and 1 is the knee.
           person.ankle = Math.max(person.ankle, Math.hypot(seat.x, seat.z) / r0, seat.y < y0 + 0.02 ? 9 : 0);
-          const [kneeUp, kneeDown] = [new THREE.Vector3(0, y1, 0).applyMatrix4(shin), new THREE.Vector3(0, y0, 0).applyMatrix4(thigh)];
-          // They overlap: the end of each is past the start of the other.
-          const along = kneeUp.clone().sub(new THREE.Vector3(0, y0, 0).applyMatrix4(shin)).normalize();
-          person.knee = Math.max(person.knee, kneeUp.distanceTo(kneeDown) / size, kneeUp.clone().sub(kneeDown).dot(along) < 0 ? 9 : 0);
+          if (lap !== null) {
+            const { at } = kneeOf(thigh, shin, body.tube);
+            for (const [part, stays, ends] of [[thigh, y1, y0], [shin, y0, y1]]) {
+              const fixed = new THREE.Vector3(0, stays, 0).applyMatrix4(part), long = new THREE.Vector3(0, ends, 0).applyMatrix4(part).distanceTo(fixed);
+              const column = new THREE.Vector3().setFromMatrixColumn(part, 1).multiplyScalar((at.distanceTo(fixed) + lap * size) / long);
+              fixed.addScaledVector(column, -stays);
+              for (const [k, axis] of ['x', 'y', 'z'].entries()) [part.elements[4 + k], part.elements[12 + k]] = [column[axis], fixed[axis]];
+            }
+          }
+          const { open, bend } = kneeOpening(body.legMesh.geometry, thigh, shin, body.tube, size);
+          person.knee = Math.max(person.knee, open / size);
+          person.bend = Math.max(person.bend, bend);
           const hip = new THREE.Vector3(0, y1, 0).applyMatrix4(thigh).applyMatrix4(inverse.copy(body.matrix).invert());
           person.hip = Math.max(person.hip ?? -9, Math.hypot(hip.x, hip.z) - clothAt(outlineOf(body.mesh.geometry), hip.x, hip.y, hip.z));
         }
@@ -222,13 +295,17 @@ function measureFeet(life, shift = 0) {
 }
 
 /** In amos of a person of size 1. A foot is 27 cm long. Of the toes of a man 9 cm may show in front of his hem, and of those of a woman 7 cm. */
-const LIMIT = { out: 0.02, peekMan: 0.18, peekWoman: 0.15, bare: 0.06, ankle: 0.6, knee: 0.16, hip: -0.02 };
+const LIMIT = { out: 0.02, peekMan: 0.18, peekWoman: 0.15, bare: 0.06, ankle: 0.6, knee: 1e-4, hip: -0.02 };
+/** Dark cloth, which is hardly more red than blue. The skin of a bare foot is at least three times as red as blue, however dark it is. */
+const isStocking = ({ r, g, b }) => 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12 && r < b * 2.4;
 const faultOf = (p) => {
   const cm = (n) => `${(n * 48).toFixed(0)} cm`;
+  // P2 (AGENTS.md): on Har HaBayis the men are barefoot. Dark stockings belong to a woman or a girl, who wears a long dress without a sash or tzitzis.
+  if (p.kind !== 'womanDress' && p.colour && isStocking(p.colour)) return `a ${p.tall < 0.8 ? 'girl' : 'woman'} in a ${p.kind}, not in a dress`;
   if (p.trousers) {
     if (p.kind === 'womanDress') return 'a woman in trousers';
     if (p.ankle > LIMIT.ankle) return `the ankle is outside of the cuff (${p.ankle.toFixed(2)} of its width)`;
-    if (p.knee > LIMIT.knee) return `the shin and the thigh are ${cm(p.knee)} apart`;
+    if (p.knee > LIMIT.knee) return `the trouser leg is ${(p.knee * 480).toFixed(1)} mm open at the front of the knee, which bends by ${((p.bend * 180) / Math.PI).toFixed(0)} degrees`;
     return p.hip > LIMIT.hip ? `the thigh starts ${cm(p.hip)} outside of the coat` : null;
   }
   if (p.kind === 'shirt') return 'a shirt with bare feet and no trousers';
@@ -236,10 +313,42 @@ const faultOf = (p) => {
   const peek = p.kind === 'womanDress' ? LIMIT.peekWoman : LIMIT.peekMan;
   if (p.peek > peek) return `the foot is ${cm(p.peek)} in front of the hem`;
   if (p.bare > LIMIT.bare) return `the hem hangs ${cm(p.bare)} above the sole`;
-  // P2 (AGENTS.md): dark stockings and shoes, never a bare foot.
-  if (p.kind === 'womanDress' && p.colour && 0.2126 * p.colour.r + 0.7152 * p.colour.g + 0.0722 * p.colour.b > 0.12) return 'the stockings of a woman are not dark';
+  if (p.kind === 'womanDress' && p.colour && !isStocking(p.colour)) return 'the stockings of a woman are not dark';
   return null;
 };
+
+/**
+ * People far off are not drawn by the meshes that say where their parts are, and those meshes are not in the scene. The app writes all of them
+ * into two meshes. Count the feet and the bodies of the far tier, and the parts of which a corner is missing from what these two meshes draw.
+ * Beyond 160 m a person is one small shape without feet, which has to reach the ground.
+ */
+function farDrawing(life) {
+  const drawn = new Set(), v = new THREE.Vector3(), place = new THREE.Matrix4(), key = ({ x, y, z }) => [x, y, z].map(Math.fround).join();
+  const parts = farSources.flatMap((mesh) => {
+    const [, tier, name] = /^har-habayis-(far|tiny): (\w+)$/.exec(mesh.name);
+    return mesh.count && (tier === 'tiny' || ['foot', 'leg', ...BODIES].includes(name)) ? [{ mesh, tier, name }] : [];
+  });
+  life.group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.name.startsWith('har-habayis-far: ') || !stands(o)) return;
+    const { index, attributes: { position }, drawRange: { start, count } } = o.geometry;
+    for (let i = start; i < start + count; i++) drawn.add(key(v.fromBufferAttribute(position, index.getX(i))));
+  });
+  const found = { feet: 0, bodies: 0, lost: 0, floating: 0 };
+  for (const { mesh, tier, name } of parts) {
+    const { index, attributes: { position } } = mesh.geometry;
+    let low = Infinity;
+    for (let k = 0; k < index.count; k++) low = Math.min(low, position.getY(index.getX(k)));
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, place);
+      if (!place.elements[5] && !place.elements[4]) continue;
+      if (name === 'foot') found.feet++;
+      else if (name !== 'leg') found.bodies++;
+      if (tier === 'tiny' && low > 0.2) found.floating++;
+      for (let k = 0; k < index.count; k++) if (!drawn.has(key(v.fromBufferAttribute(position, index.getX(k)).applyMatrix4(place)))) { found.lost++; break; }
+    }
+  }
+  return found;
+}
 
 async function guardFeet() {
   console.log('\n=== 1. The feet of the crowd stay in its clothes ===');
@@ -248,29 +357,42 @@ async function guardFeet() {
   const { HAR_HABAYIS_STATIONS, HAR_HABAYIS_VIEWS } = await vite.ssrLoadModule('/src/data/harHabayisLife.ts');
   const paint = new THREE.MeshStandardMaterial();
   paint.userData.tileMeters = [1, 1];
+  // Every instanced mesh sets its matrices when it is made, so this finds also those that never come into the scene.
+  const made = new Set(), { setMatrixAt } = THREE.InstancedMesh.prototype;
+  THREE.InstancedMesh.prototype.setMatrixAt = function (...at) { made.add(this); return setMatrixAt.apply(this, at); };
   const life = buildHarHabayisLife(new Proxy({}, { get: () => paint }));
+  THREE.InstancedMesh.prototype.setMatrixAt = setMatrixAt;
+  farSources = [...made].filter(({ name }) => /^har-habayis-(far|tiny): \w+$/.test(name));
+  assert.ok(farSources.some(({ name }) => name === 'har-habayis-far: foot'), 'the feet of the far tier have another name now');
   /** The Metzora sets his right foot over the threshold of the Azarah on purpose (Negaim 14:8). He is the only one, and he stands still. */
   const isMetzora = (p, era) => {
     const [x, , z] = HAR_HABAYIS_VIEWS[era]?.har_metzora_nikanor?.target ?? HAR_HABAYIS_STATIONS.find(({ id }) => id === 'har_metzora_nikanor').anchorAmos;
     return p.kind !== 'womanDress' && Math.hypot(p.at.x - x, p.at.z - z) < 2.5;
   };
   const place = (p) => `${p.kind} at ${p.at.toArray().map((n) => n.toFixed(1)).join(', ')}`;
-  const farCamera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 5000);
-  farCamera.position.set(300, 90, 160);
-  farCamera.lookAt(0, 0, 0);
-  farCamera.updateMatrixWorld();
-  const everywhere = Object.assign(new THREE.Frustum(), { intersectsSphere: () => true, intersectsBox: () => true, containsPoint: () => true });
+  // From four sides, 130 m away, everybody comes at one time or another into the band from 70 to 160 m, where the far tier has legs and feet.
+  const farViews = [[130, 45, 0], [0, 45, 130], [-130, 45, 0], [0, 45, -130]].map((pos) => {
+    const camera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 5000);
+    camera.position.set(...pos);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    // The app takes the distance of a person from the near plane. For the rest this camera sees everybody, also beside and behind it.
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return { camera, frustum: Object.assign(frustum, { intersectsSphere: () => true, intersectsBox: () => true, containsPoint: () => true }) };
+  });
   try {
-    for (const era of ['bayis_shlishi', 'bayis_sheni', 'bayis_rishon', 'bayis_sheni_ezra', 'shiloh', 'mishkan', 'givon']) {
+    for (const era of ERAS ?? ['bayis_shlishi', 'bayis_sheni', 'bayis_rishon', 'bayis_sheni_ezra', 'shiloh', 'mishkan', 'givon']) {
       await check(`${era}: no foot leaves its garment, at four qualities, over whole steps and on stairs`, async () => {
         life.setEra(era);
         const seen = new Map(), faults = new Map();
-        let onStairs = 0, far = 0;
-        const look = (when, isFar = false) => {
+        let onStairs = 0, far = 0, farFeet = 0, farBodies = 0, knees = 0, deepest = 0, girls = 0;
+        const look = (when) => {
           for (const p of measureFeet(life).people) {
             const key = p.kind + (p.trousers ? ' in trousers' : '');
             seen.set(key, (seen.get(key) ?? 0) + 1);
-            if (isFar) far++;
+            if (p.isFar) far++;
+            if (p.trousers) { knees += 2; deepest = Math.max(deepest, p.bend); }
+            if (p.kind === 'womanDress' && p.tall < 0.8) girls++;
             if (p.rise > 0.3) onStairs++;
             const fault = isMetzora(p, era) ? null : faultOf(p);
             if (fault && !faults.has(fault)) faults.set(fault, `${place(p)}, ${when}: ${fault}`);
@@ -282,20 +404,43 @@ async function guardFeet() {
           // A whole step takes about a second, so the first moments show every phase of it. The later ones bring everyone to every part of his way.
           for (let i = 0; i < dense; i++) { life.update(20 + i * 0.03); look(`${quality}, step ${i}`); }
           for (let i = 0; i < dense * 5; i++) { life.update(i * 1.37); look(`${quality}, second ${(i * 1.37).toFixed(1)}`); }
-          for (let i = 0; i < 4; i++) { life.updateForView(i * 9.1, everywhere, farCamera, 844, farCamera.position); look(`${quality}, far off`, true); }
+          // The same from far off: whole steps, and everyone in every part of his way.
+          for (let i = 0; i < dense; i++) {
+            const at = i % 2 ? 20 + i * 0.05 : i * 6.1, { camera, frustum } = farViews[(i >> 1) % 4];
+            life.updateForView(at, frustum, camera, 844, camera.position);
+            const when = `${quality}, second ${at.toFixed(1)}, 130 m away`;
+            look(when);
+            const { feet, bodies, lost, floating } = farDrawing(life);
+            [farFeet, farBodies] = [farFeet + feet, farBodies + bodies];
+            assert.equal(lost, 0, `${when}: ${lost} feet, legs or bodies are not in what is drawn`);
+            assert.equal(floating, 0, `${when}: ${floating} small bodies end above the ground`);
+          }
         }
         assert.equal(faults.size, 0, [...faults.values()].join('\n'));
         const modern = era === 'bayis_shlishi';
         assert.equal([...seen.keys()].some((key) => key.endsWith('in trousers')), modern, modern ? 'nobody wears trousers' : 'someone wears trousers in an ancient era');
         assert.ok(seen.get('womanDress') > 0, 'there are no women to check');
+        assert.ok(far > 100 && farFeet >= far * 2 && farBodies > far, `only ${far} views of somebody far off, with ${farFeet} feet and ${farBodies} bodies`);
         if (era === 'bayis_sheni' || modern) assert.ok(onStairs >= 10, `only ${onStairs} views of somebody on stairs`);
         // The fault that the visitors saw: a stride of 0.56 amah on both sides under a garment that did not follow.
         life.setQuality('low');
         let caught = 0, walkers = 0;
         life.update(20);
-        for (const p of measureFeet(life, 0.56).people) { walkers++; if (faultOf(p)) caught++; }
+        for (const p of measureFeet(life, { shift: 0.56 }).people) { walkers++; if (faultOf(p)) caught++; }
         assert.ok(caught > walkers * 0.9, `negative control: only ${caught} of ${walkers} people with detached feet were found`);
-        return `${[...seen].map(([key, n]) => `${n} ${key}`).join(', ')}; ${onStairs} on stairs, ${far} in the far tier; negative control found ${caught} of ${walkers}`;
+        let gaps = '';
+        if (modern) {
+          assert.ok(deepest > 0.8, `no knee bends by more than ${((deepest * 180) / Math.PI).toFixed(0)} degrees`);
+          // The fault of the first repair: both lengths of the leg ended 0.06 amah past the knee, and a knee that bent by more than 38 degrees came open.
+          let widest = 0, open = 0;
+          for (let i = 0; i < 30; i++) {
+            life.update(20 + i * 0.033);
+            for (const p of measureFeet(life, { lap: 0.06 }).people) if (p.trousers) { widest = Math.max(widest, p.knee); if (/open at the front of the knee/.test(faultOf(p) ?? '')) open++; }
+          }
+          assert.ok(open > 20 && widest * 0.48 > 0.01, `negative control: only ${open} open knees were found, up to ${(widest * 480).toFixed(1)} mm`);
+          gaps = `; ${knees} knees without a gap, bent by up to ${((deepest * 180) / Math.PI).toFixed(0)} degrees, and the control found ${open} open ones, up to ${(widest * 480).toFixed(1)} mm`;
+        }
+        return `${[...seen].map(([key, n]) => `${n} ${key}`).join(', ')}; ${girls} girls, ${onStairs} on stairs, ${far} in the far tier with ${farFeet} feet in what is drawn; negative control found ${caught} of ${walkers}${gaps}`;
       });
     }
   } finally {
@@ -315,6 +460,7 @@ function plainStock() {
   const library = new Proxy({}, {
     get: (_, name) => {
       if (typeof name !== 'string') return undefined;
+      if (name === 'createLinkedVariant') return (source, options = {}) => ({ material: Object.assign(library[source].clone(), { name: options.name ?? source }), dispose() {} });
       if (!stock.has(name)) stock.set(name, Object.assign(new THREE.MeshStandardMaterial({ name, map: plain() }), { userData: { tileMeters: [1, 1] } }));
       return stock.get(name);
     },
@@ -484,7 +630,7 @@ async function guardRites() {
     };
     let totals;
 
-    for (const era of ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'mishkan', 'shiloh', 'givon']) await check(`${era}: tamid, Yom Kippur and all korbanos keep their people, animals and vessels at five qualities`, async () => {
+    for (const era of ERAS ?? ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'mishkan', 'shiloh', 'givon']) await check(`${era}: tamid, Yom Kippur and all korbanos keep their people, animals and vessels at five qualities`, async () => {
       sight.set.setEra(era);
       totals = { looks: 0, most: 0, phone: 0, full: 0 };
       const faults = new Map(), beings = {};
@@ -508,6 +654,44 @@ async function guardRites() {
       assert.equal(faults.size, 0, `${[...faults.values()].slice(0, 12).join('\n')}\n${faults.size} faults`);
       assert.ok(totals.full > totals.phone * 0.7, `the budget was full in only ${totals.full} of ${totals.phone} views on a phone`);
       return `${stages} stages, ${totals.looks} views, up to ${Math.round(totals.most / 1000)}k triangles wanted; over the cap in ${totals.full} of ${totals.phone} views on a phone; ${Object.entries(beings).map(([kind, n]) => `${n} ${kind}`).join(', ')}`;
+    });
+
+    await check('the soot, the fire and all vessels are drawn at the same distances in WebGL and in WebGPU', async () => {
+      const { buildSacredVessels } = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
+      const { createAltarFireSystem } = await vite.ssrLoadModule('/src/materials/shaders.ts');
+      /** What of the vessels is drawn from each distance, when the renderer has added `suffix` to the name of each material. */
+      const drawnWith = (suffix) => {
+        const { group } = buildSacredVessels(library), { object: fire } = createAltarFireSystem(1.9), names = [];
+        // It burns on the Mizbeach, as in main.ts.
+        fire.position.set(-9, 5, 0);
+        group.add(fire);
+        const renamed = new Map(), rename = (material) => {
+          if (!renamed.has(material)) renamed.set(material, Object.assign(material.clone(), { name: `${material.name}${suffix}` }));
+          return renamed.get(material);
+        };
+        group.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(rename) : rename(o.material); });
+        const { set, look } = crowdedSight(VisibilitySet, [{ root: group }]);
+        set.setEra('bayis_shlishi');
+        set.setTriangleBudget('low', false);
+        for (const away of [15, 60, 120, 200, 259, 262, 300, 450, 860]) {
+          look([away * 0.6 - 9, 9 + away * 0.35, away * 0.72], [-9, 9, 0]);
+          names.push([away, new Map([...drawnParts([group]).parts].map((part) => {
+            const mesh = part.userData.detailErrors ? part.children.find(isDrawn) : part;
+            return [part.id - group.id, `${pathOf(part)} · ${[mesh.material].flat()[0].name.replace(suffix, '')} · ${trianglesOf(mesh)}`];
+          }))]);
+        }
+        return names;
+      };
+      const difference = (one, two) => one.flatMap(([away, parts], i) => {
+        const [mine, other] = [[...parts.values()].sort(), [...two[i][1].values()].sort()];
+        return mine.join('\n') === other.join('\n') ? [] : [`${away} m: ${[...mine.filter((part) => !other.includes(part)), ...other.filter((part) => !mine.includes(part))].slice(0, 3).join(', ')}`];
+      });
+      const plain = drawnWith('');
+      for (const [away, parts] of plain) for (const part of ['Makom HaMa’arachah soot', 'altar-fire']) assert.ok([...parts.values()].some((name) => name.includes(part)), `${part} is not drawn from ${away} m`);
+      assert.deepEqual(difference(plain, drawnWith(' [TSL]')), [], 'WebGPU draws other parts than WebGL');
+      // A name that the engine does not know changes what is drawn, and the comparison finds it.
+      assert.ok(difference(plain, drawnWith(' [other]')).some((text) => /soot/.test(text)), 'negative control: a soot with an unknown name was not missed');
+      return `${plain.length} distances from ${plain[0][0]} to ${plain.at(-1)[0]} m, ${plain[0][1].size} parts near by and ${plain.at(-1)[1].size} from the last one`;
     });
 
     await check('negative controls: a hidden copy, and a budget that may leave out anything, are both found', () => {
@@ -642,6 +826,44 @@ async function guardCity() {
       return notes.join('\n        ');
     });
 
+    await check('the city keeps its share of the budget, however its parts are cut, and takes no part that it could spare', () => {
+      const quad = [-1, -1, 0, 1, -1, 0, 1, 1, 0].flatMap((n) => n * 12), paint = new THREE.MeshBasicMaterial();
+      /** A city with parts of so many triangles, each at so many metres, behind a Temple that fills the budget alone. */
+      const cityOf = (tier, sizes) => {
+        const root = Object.assign(new THREE.Group(), { name: 'jerusalem-city' });
+        for (const [i, [triangles, away]] of sizes.entries()) {
+          const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(quad, 3)).setIndex(new THREE.BufferAttribute(new Uint32Array(triangles * 3).map((_, k) => k % 3), 1));
+          const part = Object.assign(new THREE.Mesh(geometry, paint), { name: `city-part-${i}` });
+          part.position.set((i % 5 - 2) * 9, 0, -away);
+          root.add(part);
+        }
+        const { set, look } = crowdedSight(VisibilitySet, [{ root }], 330_000);
+        set.setTriangleBudget(tier, false);
+        // The set found the wall of the Temple at the origin, so the camera has to look at that place.
+        look([0, 0, 20], [0, 0, -100], 60);
+        return root.children.filter(isDrawn).map(trianglesOf);
+      };
+      let seed = 7;
+      const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let cases = 0, spared = 0;
+      for (const tier of ['ultra_low', 'low']) {
+        const share = Math.round(TRIANGLE_BUDGETS[tier] * SKYLINE_SHARE);
+        const parts = (...sizes) => sizes.map((size, i) => [Math.round(size * share), 250 + 90 * i]);
+        // The review of the first rule found the first of these: it dropped the two big parts and kept 2000 triangles.
+        const cities = [parts(0.04, 0.96, 1.19), parts(1.19, 0.96, 0.04), parts(0.5, 0.5, 0.5), parts(1.9, 0.2), parts(0.2, 1.9), parts(0.3, 0.3), parts(1, 1, 1)];
+        for (let i = 0; i < 40; i++) cities.push(Array.from({ length: 2 + Math.floor(chance() * 9) }, () => [Math.round((0.02 + chance() ** 2 * 1.9) * share), 220 + chance() * 700]));
+        for (const city of cities) {
+          const all = city.reduce((sum, [triangles]) => sum + triangles, 0), kept = cityOf(tier, city), sum = kept.reduce((a, b) => a + b, 0);
+          const told = `${tier}, a city of ${city.map(([triangles, away]) => `${triangles} at ${Math.round(away)} m`).join(', ')}`;
+          assert.ok(sum >= Math.min(all, share), `${told}: only ${sum} triangles are drawn, and its share is ${share}`);
+          for (const triangles of kept) assert.ok(sum - triangles < share, `${told}: it draws parts of ${kept.join(', ')} triangles, and one of ${triangles} more than its share of ${share} needs`);
+          cases++;
+          spared += all - sum;
+        }
+      }
+      return `${cases} cities; ${Math.round(spared / cases / 1000)}k triangles beyond the share were left out on average`;
+    });
+
     await check('near by, the city keeps its full shapes, and a tap finds the same source from any distance', async () => {
       await visit('bayis_sheni', 'low');
       const parts = [];
@@ -678,11 +900,16 @@ async function guardCity() {
       assert.deepEqual(tap(), before);
       const met = before.filter(Boolean), sources = new Set(met.map((hit) => hit.split(' ')[1]));
       assert.ok(met.length > taps.length * 0.8 && sources.size > 1, `only ${met.length} of ${taps.length} taps met the city, with ${sources.size} sources`);
+      // From the middle of the mount only tops rise over the walls, so the coarse shapes start at half the way.
+      const weight = (shapes) => [...shapes].reduce((sum, [mesh, { index }]) => sum + (index.count / 3) * (mesh.isInstancedMesh ? mesh.count : 1), 0);
+      const [mount, above] = [[9, 20, 13], [9, 60, 13]].map((pos) => weight(shapesFrom(pos)));
+      assert.ok(mount < above * 0.8, `from the mount the city has ${mount} triangles, and ${above} from 40 m higher`);
+      // A desktop draws from afar the same shapes that a phone draws from the place itself.
+      const there = coarser.map((mesh) => shapesFrom(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()).toArray()).get(mesh).index.count);
       city.setQuality('high');
-      shapesFrom([60, 420, 820]);
-      const full = shapesFrom([-300, 40, 100]);
-      for (const mesh of coarser) assert.equal(mesh.geometry, full.get(mesh));
-      return `${coarser.length} parts have a coarse shape; ${met.length} taps gave the same answer, from ${sources.size} sources`;
+      const desktop = shapesFrom([60, 420, 820]);
+      for (const [i, mesh] of coarser.entries()) assert.equal(desktop.get(mesh).index.count, there[i], `${mesh.name}: a desktop draws a coarse shape from afar`);
+      return `${coarser.length} parts have a coarse shape; ${met.length} taps gave the same answer, from ${sources.size} sources; ${Math.round(mount / 1000)}k triangles from the mount instead of ${Math.round(above / 1000)}k`;
     });
 
     await check('negative control: a budget without a share for the city is found', async () => {
@@ -703,32 +930,71 @@ async function guardCity() {
   }
 }
 
-/** The text of a file with a patch, made in a folder of its own. If the patch does not fit (the tree may have it already), `reason` tells why. */
-function patchedCopy(patch, name) {
-  const folder = mkdtempSync(path.join(tmpdir(), 'guard-patch-'));
+/** Fixes in files that belong to other changes. As long as one waits, the page runs with it; as soon as the tree has it, the page runs the tree. */
+const PATCHES = ['ultra-low-city-load', 'altar-soot-firelight', 'ezras-nashim-gallery-railings'];
+const patchFile = (name) => path.join(ROOT, `.task/${name}.patch`);
+/**
+ * The files of the patches that are not in the tree yet, with the patches in them. They are made in a folder of their own. A patch that does not
+ * fit is left out: the tree may have it already. `plugin` gives these files to Vite in place of those of the tree.
+ */
+function waitingPatches(names = PATCHES) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'guard-patch-')), waiting = [], sources = new Map(), reasons = [];
   try {
-    const file = path.join(folder, name);
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, readFileSync(path.join(ROOT, name)));
-    // There is no repository round the folder, and `git apply` must not find another one.
-    execFileSync('git', ['apply', `--include=${name}`, patch], { cwd: folder, stdio: 'pipe', env: { ...process.env, GIT_DIR: path.join(folder, 'none') } });
-    return readFileSync(file, 'utf8');
-  } catch (error) {
-    return { reason: String(error.stderr ?? error).trim().split('\n')[0] };
+    for (const name of names) {
+      if (!existsSync(patchFile(name))) continue;
+      const files = [...readFileSync(patchFile(name), 'utf8').matchAll(/^\+\+\+ b\/(\S+)/gm)].map(([, file]) => file);
+      for (const file of files) if (!sources.has(file)) {
+        mkdirSync(path.join(folder, path.dirname(file)), { recursive: true });
+        writeFileSync(path.join(folder, file), readFileSync(path.join(ROOT, file)));
+      }
+      try {
+        // There is no repository round the folder, and `git apply` must not find another one.
+        execFileSync('git', ['apply', patchFile(name)], { cwd: folder, stdio: 'pipe', env: { ...process.env, GIT_DIR: path.join(folder, 'none') } });
+      } catch (error) {
+        reasons.push(`${name}: ${String(error.stderr ?? error).trim().split('\n')[0]}`);
+        continue;
+      }
+      waiting.push(name);
+      for (const file of files) sources.set(file, readFileSync(path.join(folder, file), 'utf8'));
+    }
   } finally {
     rmSync(folder, { recursive: true });
   }
+  return { names: waiting, reasons, plugin: { name: 'waiting-patches', enforce: 'pre', load: (id) => [...sources].find(([file]) => id.endsWith(`/${file}`))?.[1] ?? null } };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Railings of the Ezras Nashim gallery
 // ---------------------------------------------------------------------------------------------------------------------
 
-const GALLERY_PATCH = path.join(ROOT, '.task/ezras-nashim-gallery-railings.patch');
+const GALLERY_PATCH = 'ezras-nashim-gallery-railings';
 /** Ten tefachim, in amos (Devarim 22:8; Rotzeiach 11:3): a drop of that height needs a railing of that height. */
 const TEN_TEFACHIM = 10 / 6;
 /** The size of a cell of the map of the floor. No gap may be wider. */
 const CELL = 0.2;
+/** A little less than half the width of a walker at his shoulders, in amos. */
+const BODY = 0.2;
+
+/** Every triangle that is drawn in a box, in amos, with its own box. */
+function trianglesIn(root, AMAH, reach, visit) {
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], place = new THREE.Matrix4(), world = new THREE.Matrix4(), box = new THREE.Box3();
+  const add = (geometry, matrix) => {
+    const { index, attributes: { position } } = geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (!box.copy(geometry.boundingBox).applyMatrix4(matrix).intersectsBox(reach)) return;
+    for (let t = 0; t < (index ?? position).count; t += 3) {
+      for (let k = 0; k < 3; k++) corners[k].fromBufferAttribute(position, index ? index.getX(t + k) : t + k).applyMatrix4(matrix);
+      if (reach.intersectsBox(box.setFromPoints(corners))) visit(...corners, box);
+    }
+  };
+  const toAmos = new THREE.Matrix4().makeScale(1 / AMAH, 1 / AMAH, 1 / AMAH);
+  root.traverse((o) => {
+    if (!o.isMesh || !stands(o) || o.userData.shadowOnly || o.parent.userData.detailErrors && o.parent.children[0] !== o) return;
+    world.multiplyMatrices(toAmos, o.matrixWorld);
+    if (!o.isInstancedMesh) add(o.geometry, world);
+    else for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, place); add(o.geometry, place.premultiply(world)); }
+  });
+}
 
 /**
  * Look for places on the gallery from where one could fall. The map comes from the drawn triangles alone: every level place that is wide enough
@@ -738,41 +1004,24 @@ function openEdges(root, { x: [west, east], half, top, AMAH, without = null }) {
   const columns = Math.round((east - west) / CELL), rows = Math.round((2 * half) / CELL);
   const surfaces = Array.from({ length: columns * rows }, () => []);
   const walls = Array.from({ length: columns * rows }, () => []);
-  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], side = new THREE.Vector3(), up = new THREE.Vector3();
-  const place = new THREE.Matrix4(), world = new THREE.Matrix4(), box = new THREE.Box3();
+  const side = new THREE.Vector3(), other = new THREE.Vector3(), up = new THREE.Vector3();
   const reach = new THREE.Box3(new THREE.Vector3(west - 1, top - 15, -half - 1), new THREE.Vector3(east + 1, top + 8, half + 1));
-  const add = (geometry, matrix) => {
-    const { index, attributes: { position } } = geometry;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    if (!box.copy(geometry.boundingBox).applyMatrix4(matrix).intersectsBox(reach)) return;
-    for (let t = 0; t < (index ?? position).count; t += 3) {
-      for (let k = 0; k < 3; k++) corners[k].fromBufferAttribute(position, index ? index.getX(t + k) : t + k).applyMatrix4(matrix);
-      const [a, b, c] = corners;
-      if (!reach.intersectsBox(box.setFromPoints(corners))) continue;
-      up.crossVectors(side.subVectors(b, a), new THREE.Vector3().subVectors(c, a));
-      const size = up.length();
-      if (size < 1e-9) continue;
-      if (without && corners.every(({ y }) => without(y))) continue;
-      const level = up.y / size;
-      const [i0, i1] = [box.min.x, box.max.x].map((x) => Math.floor((x - west) / CELL));
-      const [j0, j1] = [box.min.z, box.max.z].map((z) => Math.floor((z + half) / CELL));
-      const triangle = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
-      for (let i = Math.max(0, i0); i <= Math.min(columns - 1, i1); i++) for (let j = Math.max(0, j0); j <= Math.min(rows - 1, j1); j++) {
-        if (Math.abs(level) < 0.9) walls[i * rows + j].push(triangle);
-        if (level <= 0.7) continue;
-        const [x, z] = [west + (i + 0.5) * CELL, -half + (j + 0.5) * CELL];
-        const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
-        const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
-        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) surfaces[i * rows + j].push(a.y + u * (b.y - a.y) + v * (c.y - a.y));
-      }
+  trianglesIn(root, AMAH, reach, (a, b, c, box) => {
+    up.crossVectors(side.subVectors(b, a), other.subVectors(c, a));
+    const size = up.length();
+    if (size < 1e-9 || without && [a, b, c].every(({ y }) => without(y))) return;
+    const level = up.y / size;
+    const [i0, i1] = [box.min.x, box.max.x].map((x) => Math.floor((x - west) / CELL));
+    const [j0, j1] = [box.min.z, box.max.z].map((z) => Math.floor((z + half) / CELL));
+    const triangle = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
+    for (let i = Math.max(0, i0); i <= Math.min(columns - 1, i1); i++) for (let j = Math.max(0, j0); j <= Math.min(rows - 1, j1); j++) {
+      if (Math.abs(level) < 0.9) walls[i * rows + j].push(triangle);
+      if (level <= 0.7) continue;
+      const [x, z] = [west + (i + 0.5) * CELL, -half + (j + 0.5) * CELL];
+      const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+      const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) surfaces[i * rows + j].push(a.y + u * (b.y - a.y) + v * (c.y - a.y));
     }
-  };
-  const toAmos = new THREE.Matrix4().makeScale(1 / AMAH, 1 / AMAH, 1 / AMAH);
-  root.traverse((o) => {
-    if (!o.isMesh || !stands(o) || o.userData.shadowOnly || o.parent.userData.detailErrors && o.parent.children[0] !== o) return;
-    world.multiplyMatrices(toAmos, o.matrixWorld);
-    if (!o.isInstancedMesh) add(o.geometry, world);
-    else for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, place); add(o.geometry, place.premultiply(world)); }
   });
   // A floor or a seat of the gallery: level for at least three cells each way. The top of a rail is narrower.
   const at = (i, j) => (i < 0 || j < 0 || i >= columns || j >= rows ? [] : surfaces[i * rows + j]);
@@ -801,19 +1050,29 @@ function openEdges(root, { x: [west, east], half, top, AMAH, without = null }) {
     }
     return false;
   };
-  const open = [];
-  let edges = 0, floor = 0;
+  /** Whether something that is drawn stands less than `BODY` from the middle of a walker whose feet are at (x, y, z). */
+  const piece = new THREE.Triangle(), point = new THREE.Vector3(), near = new THREE.Vector3();
+  const touches = (x, y, z) => {
+    const [i, j] = [Math.floor((x - west) / CELL), Math.floor((z + half) / CELL)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of walls[(i + di) * rows + j + dj] ?? []) {
+      if (Math.max(ay, by, cy) < y + 0.3) continue;
+      piece.a.set(ax, ay, az); piece.b.set(bx, by, bz); piece.c.set(cx, cy, cz);
+      for (const up of [0.4, 0.9, 1.3, TEN_TEFACHIM - 0.1]) if (piece.closestPointToPoint(point.set(x, y + up, z), near).distanceTo(point) < BODY) return true;
+    }
+    return false;
+  };
+  const open = [], edges = [], floor = [];
   for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) for (const h of at(i, j)) {
     if (h < top - 0.1 || h > top + 1.95 || !isFloor(i, j, h)) continue;
-    floor++;
+    floor.push({ x: west + (i + 0.5) * CELL, y: h, z: -half + (j + 0.5) * CELL });
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       // A foot is on the last whole cell of the floor. What lies two cells farther on?
       if (isFloor(i + dx, j + dz, h)) continue;
       let drop = Infinity;
       for (const n of [3, 4]) drop = Math.min(drop, h - Math.max(-99, ...at(i + dx * n, j + dz * n).filter((y) => y < h + 0.5)));
       if (drop <= TEN_TEFACHIM + 0.02) continue;
-      edges++;
       const [x, z] = [west + (i + 0.5) * CELL, -half + (j + 0.5) * CELL];
+      edges.push({ x, y: h, z, dx, dz });
       if (!meets(x, h + TEN_TEFACHIM - 0.06, z, dx, dz, 1.1)) open.push({ x, z, h, dx, dz, drop: Math.min(drop, 14) });
     }
   }
@@ -824,18 +1083,45 @@ function openEdges(root, { x: [west, east], half, top, AMAH, without = null }) {
     if (gap) gap.cells.push(edge);
     else gaps.push({ ...edge, cells: [edge] });
   }
-  return { floor, edges, gaps: gaps.map(({ h, dx, dz, drop, cells }) => ({
+  return { floor, edges, touches, gaps: gaps.map(({ h, dx, dz, drop, cells }) => ({
     long: cells.length * CELL, h: h - top, drop,
     text: `${(cells.length * CELL).toFixed(1)} amos at x ${Math.min(...cells.map(({ x }) => x)).toFixed(1)}..${Math.max(...cells.map(({ x }) => x)).toFixed(1)}, z ${Math.min(...cells.map(({ z }) => z)).toFixed(1)}..${Math.max(...cells.map(({ z }) => z)).toFixed(1)}, ${(h - top).toFixed(1)} above the floor, open to the ${dx > 0 ? 'east' : dx < 0 ? 'west' : dz > 0 ? 'south' : 'north'}, drop ${drop.toFixed(1)}`,
   })) };
 }
 
+/**
+ * Places where two parts of the railings end at the same height, one inside of the other: there the picture flickers. Every top is measured at
+ * points 0.04 amah apart, between the seats and the handrail of the highest seat.
+ */
+function doubledTops(root, { x: [west, east], half, top, AMAH }) {
+  const STEP = 0.04, tops = new Map(), side = new THREE.Vector3(), other = new THREE.Vector3(), up = new THREE.Vector3(), doubled = [];
+  const reach = new THREE.Box3(new THREE.Vector3(west, top + 1.2, -half), new THREE.Vector3(east, top + 1.95 + 2 * TEN_TEFACHIM, half));
+  let points = 0;
+  trianglesIn(root, AMAH, reach, (a, b, c, box) => {
+    up.crossVectors(side.subVectors(b, a), other.subVectors(c, a));
+    if (up.y < up.length() * 0.999 || up.y < 1e-9 || Math.max(box.max.x - box.min.x, box.max.z - box.min.z) > 80) return;
+    const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+    for (let i = Math.ceil((box.min.x - west) / STEP - 0.4); (i + 0.4) * STEP + west < box.max.x; i++) for (let j = Math.ceil((box.min.z + half) / STEP - 0.4); (j + 0.4) * STEP - half < box.max.z; j++) {
+      const [x, z] = [west + (i + 0.4) * STEP, -half + (j + 0.4) * STEP];
+      const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+      // A point on the seam between two triangles of one top belongs to neither.
+      if (u < 1e-4 || v < 1e-4 || u + v > 1 - 1e-4) continue;
+      const key = i * 1e5 + j, seen = tops.get(key);
+      points++;
+      if (!seen) tops.set(key, [a.y]);
+      else if (seen.some((y) => Math.abs(y - a.y) < 0.004)) doubled.push([x, a.y, z]);
+      else seen.push(a.y);
+    }
+  });
+  return { points, doubled };
+}
+
 async function guardGallery() {
   const patched = flag('patched-gallery');
   console.log(patched ? '      With .task/ezras-nashim-gallery-railings.patch:' : '\n=== 4. Every edge of the Ezras Nashim gallery has a railing ===');
-  const source = patched ? patchedCopy(GALLERY_PATCH, 'src/builders/templeEras.ts') : null;
-  if (source?.reason) throw new Error(`The railing patch does not fit src/builders/templeEras.ts: ${source.reason}`);
-  const vite = await moduleServer(source ? [{ name: 'gallery-patch', enforce: 'pre', load: (id) => (id.endsWith('/src/builders/templeEras.ts') ? source : null) }] : []);
+  const { names: [patch], reasons, plugin } = waitingPatches([GALLERY_PATCH]);
+  if (patched && !patch) throw new Error(`The railing patch does not fit the tree: ${reasons}`);
+  const vite = await moduleServer(patched ? [plugin] : []);
   const { warn } = console;
   console.warn = () => {};
   try {
@@ -844,7 +1130,8 @@ async function guardGallery() {
     const { createMaterialLibrary } = await load('materials/textures');
     const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
     const { ERA_LAYOUT } = await load('data/eraLayout');
-    const { ezrasNashimGallery } = await load('cinematic/flythrough');
+    const { ezrasNashimGallery, WalkGround, GALLERY } = await load('cinematic/flythrough');
+    const { AMAH_STANDARDS } = await load('data/units');
     const { AMAH } = await load('data/dimensions');
     const { buildTempleArchitecture } = await load('builders/templeArchitecture');
     const { buildSacredVessels } = await load('builders/sacredVessels');
@@ -863,20 +1150,101 @@ async function guardGallery() {
     const SHAPES = { three_sides: 'on three sides', four_sides: 'on four sides' };
     const found = {};
     for (const [shape, name] of Object.entries(SHAPES)) {
-      found[shape] = survey(shape);
-      assert.ok(found[shape].edges > 600, `only ${found[shape].edges} edges of the gallery ${name} were found`);
+      found[shape] = { ...survey(shape), ...doubledTops(eras.group, site) };
+      assert.ok(found[shape].edges.length > 600, `only ${found[shape].edges.length} edges of the gallery ${name} were found`);
     }
     const wide = (shape) => found[shape].gaps.filter(({ long }) => long > CELL + 1e-6);
     const listed = (shape) => wide(shape).map(({ text }) => `  ${text}`).join('\n');
     const open = Object.keys(SHAPES).filter((shape) => wide(shape).length);
-    const waiting = !patched && existsSync(GALLERY_PATCH) && !patchedCopy(GALLERY_PATCH, 'src/builders/templeEras.ts').reason;
+    const waiting = !patched && Boolean(patch);
     if (open.length && waiting) {
       // The patch belongs to another change. Until it is in the tree, show what it closes, and check the tree with it.
       for (const shape of open) console.log(`  OPEN  the gallery ${SHAPES[shape]} has ${wide(shape).length} edges without a railing:\n${listed(shape)}`);
     } else for (const [shape, name] of Object.entries(SHAPES)) await check(`the gallery ${name} has a railing of ten tefachim at every edge`, () => {
       assert.equal(wide(shape).length, 0, `${wide(shape).length} edges without a railing:\n${listed(shape)}`);
-      return `${found[shape].edges} places along the edges of ${Math.round(found[shape].floor * CELL * CELL)} square amos of floor and seats`;
+      return `${found[shape].edges.length} places along the edges of ${Math.round(found[shape].floor.length * CELL * CELL)} square amos of floor and seats`;
     });
+    if (!open.length) {
+      await check('no two parts of the railings end at the same height, one inside of the other', () => {
+        const twice = [];
+        for (const [shape, name] of Object.entries(SHAPES)) {
+          const { points, doubled } = found[shape], spots = new Set(doubled.map(([x, y, z]) => `${x.toFixed(0)}, ${(y - top).toFixed(2)}, ${z.toFixed(0)}`));
+          assert.ok(points > 20_000, `only ${points} points of the railings ${name} were measured`);
+          if (doubled.length) twice.push(`${name}: ${doubled.length} points, at x, height, z ${[...spots].slice(0, 40).join('; ')}`);
+        }
+        assert.deepEqual(twice, []);
+        return `${Object.keys(SHAPES).map((shape) => found[shape].points).join(' and ')} points of the tops`;
+      });
+      /**
+       * Walk from the four doors to everywhere that steps of half an amah lead to. Where the way ends, go on in small steps as far as possible, and
+       * tell where the body of the walker gets into something that is drawn.
+       */
+      const wander = (walk, { touches }) => {
+        const seen = new Map(), key = (x, z) => `${Math.round(x * 2)},${Math.round(z * 2)}`, todo = [], hits = [];
+        let ends = 0;
+        for (const s of [-1, 1]) for (const e of [-1, 1]) todo.push([(x0 + x1) / 2 + e * GALLERY.doorOffset, top, s * (halfWidth - 5.5)]);
+        while (todo.length) {
+          const at = todo.pop(), k = key(at[0], at[2]);
+          if (seen.has(k)) continue;
+          seen.set(k, at);
+          for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+            let to = [...walk.step([...at], dx, dz)];
+            if (Math.hypot(to[0] - at[0] - dx, to[2] - at[2] - dz) < 0.05) {
+              if (to[1] > top - 0.5) todo.push(to);
+              continue;
+            }
+            to = at;
+            for (let n = 0; n < 6; n++) to = [...walk.step([...to], dx / 6, dz / 6)];
+            if (Math.abs(to[0]) > x1 || Math.abs(to[2]) > halfWidth - 0.5) continue; // In a door, on the way to the stairs.
+            ends++;
+            if (touches(...to)) hits.push(to.map((n) => n.toFixed(1)).join());
+          }
+        }
+        return { seen, ends, hits };
+      };
+      const ground = (amah, shape) => {
+        const walk = new WalkGround();
+        walk.setEra('bayis_sheni');
+        walk.setAmahStandard(amah);
+        for (const next of [].concat(shape)) walk.setShittah({ ...DEFAULT_SHITTAH, ezrasNashimGallery: next });
+        return walk;
+      };
+      // Where the drawn gallery has an edge, nobody can walk over it, his body does not get into a railing, and where it has a floor, he can get there.
+      // The three sizes of the amah, and both shapes, one after the other and back again.
+      await check('whoever walks on the gallery stops in front of every railing, and gets to every open part of the floor', () => {
+        const notes = [];
+        for (const amah of Object.keys(AMAH_STANDARDS)) for (const shapes of [['three_sides'], ['three_sides', 'four_sides'], ['four_sides', 'three_sides']]) {
+          const walk = ground(amah, shapes), shape = shapes.at(-1);
+          const { edges, floor } = found[shape], over = [];
+          for (const { x, y, z, dx, dz } of edges) {
+            // Four doors lead out of the gallery to its stairs.
+            if (dz * z > 0 && Math.abs(Math.abs(x - (x0 + x1) / 2) - GALLERY.doorOffset) < GALLERY.doorHalf && Math.abs(z) > halfWidth - 1) continue;
+            const to = walk.step([x, y, z], dx * 1.5, dz * 1.5);
+            if ((to[0] - x) * dx + (to[2] - z) * dz > 1 || to[1] < y - TEN_TEFACHIM) over.push(`${[x, y, z].map((n) => n.toFixed(1))} to ${to.map((n) => n.toFixed(1))}`);
+          }
+          assert.equal(over.length, 0, `${amah}, ${shape}: ${over.length} of ${edges.length} steps went over the railing: ${over.slice(0, 5).join('; ')}`);
+          const { seen, ends, hits } = wander(walk, found[shape]);
+          assert.equal(hits.length, 0, `${amah}, ${shape}: at ${hits.length} of ${ends} places where the way ends, the walker is in a railing: ${hits.filter((_, i) => i % Math.ceil(hits.length / 8) === 0).join('; ')}`);
+          // The floor in front of the seats, without the last 0.8 amah before a rail, a wall or a seat.
+          const level = new Set(floor.filter(({ y }) => y < top + 0.1).map(({ x, z }) => `${Math.round(x / CELL)},${Math.round(z / CELL)}`));
+          const clear = floor.filter(({ x, y, z }) => y < top + 0.1 && [-4, 0, 4].every((i) => [-4, 0, 4].every((j) => level.has(`${Math.round(x / CELL) + i},${Math.round(z / CELL) + j}`))));
+          const missed = clear.filter(({ x, z }) => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => seen.has(`${Math.round(x * 2) + i},${Math.round(z * 2) + j}`))));
+          assert.ok(clear.length > 1000 && ends > 300, `only ${clear.length} places of the floor are clear, and the way ends at ${ends}`);
+          assert.equal(missed.length, 0, `${amah}, ${shape}: nobody gets to ${missed.length} of ${clear.length} places of the floor, as at ${missed.slice(0, 4).map(({ x, z }) => `${x.toFixed(1)}, ${z.toFixed(1)}`).join('; ')}`);
+          notes.push(`${edges.length} edges, ${ends} ends of the way, ${clear.length} places of the floor`);
+        }
+        return `${notes.length} walks; ${[...new Set(notes)].join('; ')}`;
+      });
+      await check('negative control: a railing without a solid in the ground under the walker is found', () => {
+        const walk = ground('rav_chaim_naeh', 'four_sides'), kept = new Map();
+        // The rails are the thin solids that stand on the floor of the gallery.
+        for (const solid of walk.solids) if (solid.noFloor && Math.abs(solid.base - top + 0.2) < 1e-6 && Math.min(solid.x[1] - solid.x[0], solid.z[1] - solid.z[0]) < 0.4) { kept.set(solid, solid.base); solid.base = 1e6; }
+        const { hits } = wander(walk, found.four_sides);
+        for (const [solid, base] of kept) solid.base = base;
+        assert.ok(kept.size >= 20 && hits.length > 100, `${kept.size} solids were taken away, and the walker was in a railing at ${hits.length} places`);
+        return `${kept.size} solids were taken away, and the walker was in a railing at ${hits.length} places`;
+      });
+    }
     if (waiting && (open.length || flag('check-gallery-patch'))) await check('with the railing patch, every edge has a railing', () => {
       try {
         console.log(execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--only=gallery', '--patched-gallery'], { cwd: ROOT, encoding: 'utf8' }).trimEnd());
@@ -903,18 +1271,6 @@ async function guardGallery() {
 // ---------------------------------------------------------------------------------------------------------------------
 
 const PHONE = { width: 390, height: 844 };
-/** Fixes in files that belong to other changes. As long as one waits, the page runs with it; as soon as the tree has it, the page runs the tree. */
-const PATCHES = { 'ultra-low-city-load': 'src/main.ts', 'altar-soot-firelight': 'src/builders/sacredVessels.ts', 'ezras-nashim-gallery-railings': 'src/builders/templeEras.ts' };
-function waitingPatches() {
-  const sources = new Map();
-  for (const [name, file] of Object.entries(PATCHES)) {
-    const patch = path.join(ROOT, `.task/${name}.patch`), source = existsSync(patch) ? patchedCopy(patch, file) : null;
-    if (typeof source === 'string') sources.set(file, { name, source });
-  }
-  const names = [...sources.values()].map(({ name }) => name);
-  return { names, plugin: { name: 'waiting-patches', enforce: 'pre', load: (id) => [...sources].find(([file]) => id.endsWith(`/${file}`))?.[1].source ?? null } };
-}
-
 async function loadPlaywright() {
   try {
     return await import('playwright');
@@ -1008,6 +1364,33 @@ function installProbe() {
         }
       }
       return { missing, kinds, horns };
+    },
+    /** The crowd of Har HaBayis that is drawn: its triangles, and the places of its torches. */
+    crowd() {
+      const { THREE, scene } = view(), at = new THREE.Matrix4(), found = { triangles: 0, torches: [] };
+      scene.traverse((o) => {
+        if (!o.isMesh || !/^har-habayis/.test(o.name) || !stands(o) || !isDrawn(o)) return;
+        found.triangles += count(o);
+        if (/: torchHead$/.test(o.name)) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, at); found.torches.push(new THREE.Vector3().setFromMatrixPosition(at.premultiply(o.matrixWorld)).toArray()); }
+      });
+      return found;
+    },
+    /** How tall the drawn clothes are within a metre of a torch. Near by each garment has its own place; from afar all are in one mesh. */
+    clothesBy([x, y, z]) {
+      const { THREE, scene } = view(), at = new THREE.Vector3(), place = new THREE.Matrix4(), tall = new THREE.Box3();
+      scene.traverse((o) => {
+        if (!o.isMesh || !/^har-habayis(: \w*[rR]obe|-far: cloth)$/.test(o.name) || !stands(o) || !isDrawn(o)) return;
+        const { index, attributes: { position }, drawRange } = o.geometry, corners = Math.min((index ?? position).count, drawRange.count);
+        for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
+          if (o.isInstancedMesh) o.getMatrixAt(i, place); else place.identity();
+          place.premultiply(o.matrixWorld);
+          for (let k = 0; k < corners; k++) {
+            at.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(place);
+            if (Math.hypot(at.x - x, at.z - z) < 1 && Math.abs(at.y - y) < 3) tall.expandByPoint(at);
+          }
+        }
+      });
+      return tall.isEmpty() ? 0 : tall.max.y - tall.min.y;
     },
     /** Triangles of the city that are drawn, by the names of its parts. */
     city() {
@@ -1120,6 +1503,19 @@ const picture = async (page, name) => {
 /** Bayis Sheni, in metres. The first two are the places of the two pictures that a visitor sent. */
 const ALTAR_NEAR = { pos: [9, 20, 13], target: [-9, 11, -3] };
 const ALTAR_BACK = { pos: [24, 27, 7], target: [-9, 9.5, -1] };
+/** Three views of Bayis Sheni at night, and one through the Ulam at an angle to the carved doors. */
+const BUDGET_VIEWS = {
+  'near the Mizbeach': ALTAR_NEAR, 'farther back': ALTAR_BACK, 'from the air': { pos: [480, 430, 560], target: [0, -10, 30], fov: 55 },
+  'at an angle to the doors': { pos: [6, 24, -18.2], target: [-33, 14, 0], fov: 40 },
+};
+/**
+ * The most triangles that these views may take: 2 to 5 % above what they take now. `72760f3f`, which drew also what is out of sight, is over each of
+ * these limits. If other work adds to the Temple itself, raise them; if the rules for what may be left out get wider, find out why.
+ */
+const MOST_TRIANGLES = {
+  low: { 'near the Mizbeach': 562_000, 'farther back': 585_000, 'from the air': 459_000 },
+  ultra_low: { 'near the Mizbeach': 429_000, 'farther back': 440_000, 'from the air': 341_000 },
+};
 const between = (a, b, f) => a.map((n, i) => n + (b[i] - n) * f);
 
 async function guardLive() {
@@ -1182,6 +1578,25 @@ async function guardTier(tier) {
       return note;
     });
 
+    if (tier === 'ultra_low') await check(`${tier}: the night watch has guards with torches at all 24 posts, and by day the crowd stays out`, async () => {
+      const crowd = () => page.evaluate(() => window.__GUARD__.crowd());
+      await stage('tamid', 0);
+      // The crowd loads on its own.
+      await page.waitForFunction(() => window.__GUARD__.crowd().torches.length > 0, null, { timeout: 60_000, polling: 1000 }).catch(() => {});
+      const { torches, triangles } = await crowd();
+      assert.ok(torches.length >= 24, `there are only ${torches.length} torches`);
+      assert.ok(triangles < 35_000, `the guards take ${triangles} triangles`);
+      for (const [x, y, z] of torches) {
+        // From farther out than the torch. Nearer to the middle this camera can be inside the House, where the app switches off the whole crowd.
+        await look([x * 1.12, y + 9, z * 1.12], [x, y, z], 55);
+        const tall = await page.evaluate((at) => window.__GUARD__.clothesBy(at), [x, y, z]);
+        assert.ok(tall > 0.9, `the clothes by the torch at ${[x, y, z].map((n) => n.toFixed(1))} are ${tall.toFixed(2)} m tall`);
+      }
+      await page.evaluate(() => { const a = window.__TEMPLE_APP__; a.exitSequence(); a.setSolarHour(10.5); });
+      await look([60, 60, 90], [0, 0, 0], 70);
+      assert.deepEqual(await crowd(), { triangles: 0, torches: [] }, 'the crowd stays after the night watch');
+      return `${torches.length} torches, each with a guard; ${Math.round(triangles / 1000)}k triangles`;
+    });
     await page.evaluate(() => { const a = window.__TEMPLE_APP__; a.exitSequence(); a.setSolarHour(10.5); });
     // At `ultra_low` the app leaves the crowd out.
     if (tier !== 'ultra_low') await check(`${tier}: people walk on Har HaBayis with their legs down to their feet`, async () => {
@@ -1255,6 +1670,31 @@ async function guardTier(tier) {
     await look([30, 36, 12], [-8, 6, 1], 58);
     await picture(page, `08-sheni-night-watch-mizbeach-mobile${tier === 'low' ? '' : '-ultralow'}`);
 
+    await check(`${tier}: what the budget leaves out indoors and at the foot of the mount is out of sight`, async () => {
+      const notes = [];
+      for (const [name, { pos, target, fov = 50 }] of Object.entries(BUDGET_VIEWS)) {
+        await look(pos, target, fov);
+        const { trimmed, full, points, size } = await page.evaluate(async ([pos, target, fov]) => {
+          const { VisibilitySet: { prototype } } = await import('/src/engine/visibility.ts');
+          const guard = window.__GUARD__, rule = prototype.maySpare, triangles = () => window.__TEMPLE_APP__.getStats().triangles;
+          guard.keep();
+          const trimmed = triangles();
+          prototype.maySpare = function (item) { return !/^(hidden|street)$/.test(item.budgetRole) && rule.call(this, item); };
+          await guard.look(pos, target, fov);
+          const full = triangles(), points = guard.changed(), size = guard.read().length / 4;
+          prototype.maySpare = rule;
+          await guard.look(pos, target, fov);
+          return { trimmed, full, points, size };
+        }, [pos, target, fov]);
+        assert.ok(points < size / 2000, `${name}: ${points} of ${size} points change without these parts`);
+        const most = MOST_TRIANGLES[tier][name];
+        if (most) assert.ok(trimmed <= most, `${name}: ${trimmed} triangles are drawn, and the limit is ${most}`);
+        notes.push(`${name}: ${trimmed} triangles instead of ${full}, ${points} points of ${size} differ`);
+      }
+      assert.ok(notes.some((note) => { const [, trimmed, full] = /: (\d+) triangles instead of (\d+)/.exec(note).map(Number); return full - trimmed > 20_000; }), `the budget leaves nothing out there: ${notes.join('; ')}`);
+      return notes.join('\n        ');
+    });
+
     await page.evaluate(() => { const a = window.__TEMPLE_APP__; a.setSolarHour(10); });
     await check(`${tier}: Yerushalayim is in the view from the air`, async () => {
       const notes = [];
@@ -1303,6 +1743,9 @@ async function guardPhoneStart() {
       await page.waitForFunction(() => window.__GUARD__.beings().length >= 3, null, { timeout: 60_000, polling: 1000 });
       const beings = await page.evaluate(() => window.__GUARD__.beings());
       for (const { name, triangles } of beings) assert.ok(triangles > 60, `${tier}: ${name} has no body`);
+      // The people of the stage come first. The guards at the gates belong to the crowd, which loads after them.
+      await page.waitForFunction(() => window.__GUARD__.crowd().torches.length >= 24, null, { timeout: 90_000, polling: 1000 })
+        .catch(() => { throw new Error(`${tier}: the guards at the 24 posts did not come in a minute and a half`); });
       return `tier ${tier}: ${Object.keys(drawn).length} parts of the city, ${beings.length} watchmen`;
     } finally {
       await app.close();
@@ -1319,9 +1762,14 @@ else {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), `--only=${name}`, ...rest, ...process.argv.slice(2)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (piece) => { text += piece; });
-    child.on('close', (code) => {
+    child.on('error', (error) => { text += `\n${error}`; });
+    child.on('close', (code, signal) => {
       console.log(text.trimEnd());
-      if (code) failures.push(part);
+      // A child that is killed has no code at all, only a signal.
+      if (code !== 0 || signal) {
+        console.log(`  FAIL  ${part} ended ${signal ? `by ${signal}` : `with code ${code}`}`);
+        failures.push(part);
+      }
       done();
     });
   });

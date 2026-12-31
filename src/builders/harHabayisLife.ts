@@ -2172,8 +2172,10 @@ function span(m: Matrices, slot: number, a: Spot, b: Spot, wide: number): void {
 const hip: Spot = new Float64Array(3);
 const knee: Spot = new Float64Array(3);
 const ankle: Spot = new Float64Array(3);
-/** Half the width of a trouser leg at the top of the thigh and at the top of the shin, and how far one runs past the other at the knee. */
-const [THIGH, SHIN, KNEE_LAP] = [0.184, 0.162, 0.06];
+/** Half the width of a trouser leg at the top of the thigh and at the top of the shin, and how far one runs past the other at a straight knee. */
+const [THIGH, SHIN, KNEE_LAP] = [0.184, 0.162, 0.02];
+/** How far the front of a trouser leg is from its middle at the knee, for the lower end of the thigh and the upper end of the shin, whichever is more. */
+const KNEECAP = 0.175;
 /** A length of trouser leg from `a` up to `b`, and past them by `under` and `over`. Its crease stays in front, because it does not turn about its own length. */
 function limb(m: Matrices, slot: number, a: Spot, b: Spot, wide: number, under: number, over: number): void {
   const f = frame;
@@ -2972,10 +2974,9 @@ class Stage {
     const hairRgb: RGB = options.hairColor ?? hairRangeForHeritage(heritage, ageGroup, idx);
 
     if (child) {
-      // In today's dress a `robe` is a suit with trousers, so a girl has the dress of a woman and hair without a kippah.
-      const girlToday = this.era === 'bayis_shlishi' && woman;
-      face = girlToday ? 'womanSheitel' : 'childHead';
-      kind = girlToday ? 'womanDress' : this.era === 'bayis_shlishi' && groupStyle % 2 === 0 ? 'shirt' : 'robe';
+      // A girl wears the long dress of a woman in every era. A `robe` has a knotted sash and tzitzis, and today it is a suit with trousers.
+      face = !woman ? 'childHead' : this.era === 'bayis_shlishi' ? 'womanSheitel' : 'womanVeil';
+      kind = woman ? 'womanDress' : this.era === 'bayis_shlishi' && groupStyle % 2 === 0 ? 'shirt' : 'robe';
       if (this.era === 'bayis_shlishi') {
         dye = woman ? DYES_WOMEN_MODERN[idx % DYES_WOMEN_MODERN.length]! : (kind === 'shirt' ? DYES_SHIRTS[idx % DYES_SHIRTS.length]! : DYES_MODERN[idx % DYES_MODERN.length]!);
       } else {
@@ -7307,8 +7308,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         knee[0] = f.x + c * kx + s * kz; knee[1] = f.y + ky; knee[2] = f.z - s * kx + c * kz;
         ankle[0] = f.x + c * x + s * az; ankle[1] = f.y + ay; ankle[2] = f.z - s * x + c * az;
         const j = firstLeg + i * 2;
-        limb(legBucket.matrices, j, knee, hip, THIGH, KNEE_LAP, KNEE_LAP);
-        limb(legBucket.matrices, j + 1, ankle, knee, SHIN, 0, KNEE_LAP);
+        // Both lengths run on past the knee until their front edges meet, as in a mitre. The more the knee bends, the longer that way is.
+        const lap = KNEE_LAP + KNEECAP * bend / max(0.5 * reach, 0.5 * half);
+        limb(legBucket.matrices, j, knee, hip, THIGH, lap, KNEE_LAP);
+        limb(legBucket.matrices, j + 1, ankle, knee, SHIN, 0, lap);
         if (nearFire) for (let n = j; n < j + 2; n++) firelight.part(legBucket.mesh.geometry, legBucket.matrices, n, legBucket.mesh.instanceColor, nearFire);
       }
       // The feet do not lean with the body.

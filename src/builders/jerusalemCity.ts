@@ -3309,6 +3309,8 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
 const FAR_CELLS = [1.2, 2.6] as const;
 /** Metres from which a phone draws the first and the second coarse shape. On a desktop the city keeps its full shapes. */
 const FAR_FROM: Partial<Record<QualityPreset, readonly [number, number]>> = { ultra_low: [200, 360], low: [260, 440], medium: [420, 760] };
+/** Who stands on Har HaBayis, or up to 40 m above it, sees of the city only the tops that rise over the walls. In metres. */
+const ON_THE_MOUNT = new THREE.Box3(new THREE.Vector3(-120, -2, -120), new THREE.Vector3(120, 40, 120));
 /** Below this count of triangles a coarse shape saves less than it costs. */
 const FAR_SHAPE_MIN = 1200;
 /** Houses of the quarters, and the merged masonry of walls, palaces, streets and pools. Unit boxes that are stretched to size stay out. */
@@ -3358,15 +3360,15 @@ class FarShapes {
     }
   }
 
-  /** Give each part the shape for its distance. If the parts are too many for their share of the budget, the coarse shapes start nearer by. */
+  /** Give each part the shape for its distance. The coarse shapes start nearer by for who is on the mount, and if the parts are too many for their share of the budget. */
   update(eye: THREE.Vector3, quality: QualityPreset): void {
     // A step of less than a metre changes nothing.
-    if (quality === this.quality && eye.distanceToSquared(this.from) < 1) return;
+    if (quality === this.quality && this.from.distanceToSquared(eye) < 1) return;
     this.quality = quality;
     this.from.copy(eye);
     const from = FAR_FROM[quality];
     const share = from ? TRIANGLE_BUDGETS[quality] * SKYLINE_SHARE : Infinity;
-    for (const nearer of [1, 0.75, 0.5]) {
+    for (const nearer of ON_THE_MOUNT.containsPoint(eye) ? [0.5] : [1, 0.75, 0.5]) {
       let total = 0;
       for (const { mesh, full, coarse } of this.parts) {
         const instanced = mesh as THREE.InstancedMesh;

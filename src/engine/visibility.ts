@@ -2111,9 +2111,10 @@ export class VisibilitySet {
   }
 
   /** Whether the budget may leave this item out of the frame. */
-  private maySpare({ budgetRole, moving, box }: Item): boolean {
-    if (moving || !(budgetRole === 'clutter' || (budgetRole === 'interior' && !this.enclosed))) return false;
-    return box.distanceToPoint(this.eye) > SHED_DISTANCE;
+  private maySpare({ budgetRole, box }: Item): boolean {
+    // From the middle of the mount its western wall covers the street at the foot of that wall.
+    if (budgetRole === 'street') return this.eye.length() < 70;
+    return (budgetRole === 'clutter' || !this.enclosed) && box.distanceToPoint(this.eye) > (SPARE_FROM[budgetRole] ?? Infinity);
   }
 
   private trimItemsToBudget(budget: number, skylineShare: number): number {
@@ -2143,7 +2144,7 @@ export class VisibilitySet {
         // Batches of the outer city (`skyline` and `clutter`) clamp their AABB radius so a 600 m city shell never
         // outscores the Beis HaMikdash itself; outdoor distant interior filigree sheds first.
         const role = it.budgetRole;
-        const isInteriorDetail = role === 'interior' && !this.enclosed && dist > 40;
+        const isInteriorDetail = (role === 'interior' || role === 'hidden') && !this.enclosed && dist > 40;
         const isSanctuaryHero = role === 'sacred';
         this.itemOrder[visCount] = i;
         if (isSanctuaryHero) {
@@ -2188,16 +2189,18 @@ export class VisibilitySet {
     // phone this pass once took the horns and the fire of the Mizbeach, the bodies of the watchmen, the korban and all of Yerushalayim.
     let skyline = 0;
     for (let k = 0; k < visCount; k++) if (items[this.itemOrder[k]!]!.budgetRole === 'skyline') skyline += this.itemTris[this.itemOrder[k]!]!;
-    for (let k = visCount - 1; k >= 0 && total > budget; k--) {
-      const idx = this.itemOrder[k]!;
+    for (let k = 2 * visCount - 1; k >= 0 && total > budget; k--) {
+      const idx = this.itemOrder[k % visCount]!;
       const it = items[idx]!;
       const curTris = this.itemTris[idx]!;
       if (it.seen === NONE || curTris <= 0) continue;
+      // The first round is for a single part of the city that takes more than twice the share of all of it. Nothing else can make room for that.
+      const huge = k >= visCount;
       if (it.budgetRole === 'skyline') {
-        // The city keeps its share of the cap. Only what it has beyond that may go, the farthest first.
-        if (skyline <= skylineShare) continue;
+        // The city keeps its share of the cap. Of what it has beyond that the farthest goes first, but never a part that the share needs.
+        if (huge ? curTris <= 2 * skylineShare || skyline <= skylineShare : skyline - curTris < skylineShare) continue;
         skyline -= curTris;
-      } else if (!this.maySpare(it)) continue;
+      } else if (huge || !this.maySpare(it)) continue;
       it.seen = NONE;
       total -= curTris;
       this.itemTris[idx] = 0;
@@ -2571,83 +2574,42 @@ const SANCTUARY_VESSEL_SECTIONS = new Set([
   'Karnos and hearth',
 ]);
 
-const FAR_SHADOW_NAMES = new Set([
-  'Ulam: inSatin',
-  'Ulam: inCarved',
-  'Ulam: limestone',
-  'ulam_steps_12: shish',
-  'Tapuach ash',
-  'Makom HaMa’arachah soot',
-]);
+const FAR_SHADOW_NAMES = /^(Ulam: (inSatin|inCarved|limestone)|ulam_steps_12: shish|Tapuach ash|Makom HaMa’arachah soot|altarWhitewash|logs)$|ketores|silverVessel/;
 
-const FAR_SHADOW_SECTIONS = new Set([
-  'ulam_steps_12',
-  'Yesod',
-  'Sovev and Makom HaMa’arachah',
-  'Kevesh',
-  'Kano',
-  'Kiyor',
-  'Tapuach',
-]);
+const FAR_SHADOW_SECTIONS = /^(ulam_steps_12|Yesod|Sovev and Makom HaMa’arachah|Kevesh|Kano|Kiyor|Tapuach)$/;
 
-const FAR_OVERVIEW_NAMES = new Set([
-  'era-shadow-far_ws',
-  'era-shadow-far_es',
-  'era-shadow-far_wn',
-  'era-shadow-far_en',
-  'era-shadow-outer',
-  'era-shadow-south',
-  'era-shadow-span',
-  'era-shadow-interior',
-  'era-shadow-sheet-interior',
-  'era-pureGold',
-  'era-lebanonCedar-core',
-  'era-altar hearth-core',
-  'era-era-embers-core',
-  // Under the platform of Har HaBayis, or on the inner side of the curtain.
-  'se-herodian-vaults-masonry',
-  'se-herodian-vaults-piers',
-  'cistern-8-great-sea-rock',
-  'era-parochesBackTapestry',
-]);
+/** Shadow shells, and parts under the platform of Har HaBayis or on the inner side of the curtain. */
+const FAR_OVERVIEW_NAMES = /^era-(shadow-(far|outer|south|span|interior|sheet-interior)|pureGold$|lebanonCedar-core$|altar hearth-core$|era-embers-core$|parochesBack)|^se-herodian-vaults|^cistern-8-great-sea-rock/;
 
 const sizeScratch = new THREE.Vector3();
 
-/** Cull tiny sub-pixel spouts, incense, small silver vessels, and the rock-cut tunnel beyond 160 m (333 amos). */
+/** The name of the material of a mesh. The WebGPU bridge adds ` [TSL]` to it, and both renderers have to make the same choices. */
+const materialName = (object: THREE.Object3D): string => ((object as THREE.Mesh).material as THREE.Material | undefined)?.name?.replace(' [TSL]', '') ?? '';
+
+/** Whether the object, or a group that holds it, has a name of this kind. */
+function isWithin(object: THREE.Object3D | null, name: RegExp): boolean {
+  for (let at = object; at; at = at.parent) if (name.test(at.name)) return true;
+  return false;
+}
+
+/** Cull tiny sub-pixel spouts, incense, small silver vessels, and the rock-cut tunnel under Ir David beyond 160 m (333 amos). */
 function classifyFarCullDist(object: THREE.Object3D): number | undefined {
-  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
-  if (matName.includes('ketores') || matName.includes('silverVessel')) return 160;
-  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
-    if (at.name === 'Dadim' || at.name === 'copy: Dadim' || at.name === 'ketores-coals' || at.name.startsWith('ketores')) return 160;
-    if (at.name.includes('Dadim')) return 160;
-    // The tunnel winds under Ir David: no one sees a part of it from 160 m away, inside or outside.
-    if (at.name === 'Chizkiyahu’s Tunnel') return 160;
-  }
-  return undefined;
+  return /ketores|silverVessel/.test(materialName(object)) || isWithin(object, /Dadim|^ketores|^Chizkiyahu’s Tunnel$/) ? 160 : undefined;
 }
 
 /** Skip individual small/interior shadow depth draws during distant exterior overviews (> 220 m). */
 function classifyFarShadowCull(object: THREE.Object3D): boolean {
-  const name = object.name;
-  if (FAR_SHADOW_NAMES.has(name)) return true;
-  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
-  if (matName === 'altarWhitewash' || matName === 'Makom HaMa’arachah soot' || matName === 'Tapuach ash'
-    || matName === 'logs' || matName.includes('ketores') || matName.includes('silverVessel')) return true;
-  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
-    if (FAR_SHADOW_SECTIONS.has(at.name)) return true;
-  }
-  return false;
+  return FAR_SHADOW_NAMES.test(object.name) || FAR_SHADOW_NAMES.test(materialName(object)) || isWithin(object, FAR_SHADOW_SECTIONS);
 }
 
 /** Skip occluded interior / far-bucket shadow / sub-pixel surface draws during wide aerial overviews (> 260 m from center). */
 function classifyFarOverviewCull(object: THREE.Object3D, box: THREE.Box3): boolean {
   const name = object.name;
-  if (FAR_OVERVIEW_NAMES.has(name)) return true;
-  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
+  if (FAR_OVERVIEW_NAMES.test(name)) return true;
+  const matName = materialName(object);
   // The fire of the Mizbeach and its scorched bed are 15 m wide. Without them the top of the Mizbeach turns from black to tan as the camera draws back.
-  if (matName === 'Makom HaMa’arachah soot') return false;
-  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at.name === 'altar-fire') return false;
-  if (matName.includes('soot') || matName.includes('flames') || name.includes('flames') || name === 'soot') return true;
+  if (matName === 'Makom HaMa’arachah soot' || isWithin(object, /^altar-fire$/)) return false;
+  if (/soot|flames/.test(matName) || /flames|^soot$/.test(name)) return true;
   if (name === 'era-surface' && !box.isEmpty()) {
     box.getSize(sizeScratch);
     if (Math.max(sizeScratch.x, sizeScratch.z) < 40) return true;
@@ -2656,13 +2618,7 @@ function classifyFarOverviewCull(object: THREE.Object3D, box: THREE.Box3): boole
 }
 
 function classifySanctuaryInterior(object: THREE.Object3D): boolean {
-  const name = object.name;
-  if (name === 'Ulam: inGold' || name === 'Ulam: inBronze' || name === 'paroches' || name.endsWith(': paroches')) {
-    for (let at: THREE.Object3D | null = object.parent; at; at = at.parent) {
-      if (at.name === 'Ulam' || at.name === 'Kodesh HaKodashim' || at.name.startsWith('Kodesh HaKodashim:')) return true;
-    }
-    return false;
-  }
+  if (/^Ulam: in(Gold|Bronze)$|^paroches$|: paroches$/.test(object.name)) return isWithin(object.parent, /^Ulam$|^Kodesh HaKodashim(:|$)/);
   let inVesselSection = false;
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
     if (SANCTUARY_VESSEL_SECTIONS.has(at.name)) inVesselSection = true;
@@ -2672,47 +2628,48 @@ function classifySanctuaryInterior(object: THREE.Object3D): boolean {
 }
 
 /**
- * What the triangle budget may do with an item. It may draw a coarser copy of any item. It may leave out only two kinds, and only from afar:
- * `clutter` (crowds, stalls and lamps of the city) and `interior` (gold trim behind the walls). The `skyline` (the walls and houses of
- * Yerushalayim) keeps `SKYLINE_SHARE` of the cap. All else stays in view, whatever the count: `sacred` (the Temple) and `normal`
- * (vessels, flames, people, animals and any new item).
+ * What the triangle budget may do with an item. It may draw a coarser copy of any item. It may leave out only what nobody misses from where the
+ * camera is: `clutter` (crowds, stalls and lamps of the city) and `interior` (gold trim behind the walls) from afar, `street` (at the foot of the
+ * western wall) from the middle of the mount, and `hidden` parts from anywhere outdoors but near by. The `skyline` (the walls and houses of
+ * Yerushalayim) keeps `SKYLINE_SHARE` of the cap. All else stays in view, whatever the count: `sacred` (the Temple) and `normal` (the vessels of
+ * the Azarah, flames, people, animals and any new item).
  */
-type BudgetRole = 'sacred' | 'skyline' | 'clutter' | 'interior' | 'normal';
+type BudgetRole = 'sacred' | 'skyline' | 'clutter' | 'street' | 'interior' | 'hidden' | 'normal';
 /**
- * Metres beyond which these may go. A person of the crowd is then less than 11 px tall on a phone. From the Mizbeach, 40 m away, the golden
- * vine and the doors of the Heichal are in plain view through the Ulam.
+ * Metres beyond which these may go. A person of the crowd is less than 11 px tall on a phone from 140 m. From the Mizbeach, 40 m away, the golden
+ * vine and the doors of the Heichal are in plain view through the Ulam, but walls, doors and the platform cover a `hidden` part from there.
  */
-const SHED_DISTANCE = 140;
+const SPARE_FROM: Partial<Record<BudgetRole, number>> = { clutter: 140, interior: 140, hidden: 40 };
+/**
+ * The fittings of the closed chambers, the carving on the inner doors, the vaults and cisterns under the platform,
+ * and the vessels of the Heichal. Through the open doors less than one point in a thousand of the picture shows any of them from 40 m.
+ */
+const HIDDEN = /(boss|rosette|palm|ring)In$|Chalifos|ketores-coals|^(copy: )?(Shulchan|Mizbeach HaZahav)$|moked-([emrt]|shaded)|-vaults-|^cistern/;
 const CITY_CLUTTER = /aliyah-laregel|pilgrim(?!-courts)|mikvaos-merged|tabernae|two-hole-covers|lamp|wick|stall|roses/i;
 
-function isCityClutter(object: THREE.Object3D, city: THREE.Object3D): boolean {
-  for (let at: THREE.Object3D | null = object; at && at !== city; at = at.parent) if (CITY_CLUTTER.test(at.name)) return true;
-  return false;
-}
-
 function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): BudgetRole {
-  const name = object.name || '';
-  if (/(?:inGold|inCarved|inCedar|inFloor)/i.test(name)) return 'interior';
+  const name = object.name;
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
-    const n = at.name || '';
+    const n = at.name;
+    if (HIDDEN.test(n)) return 'hidden';
     if (
-      /^(?:jerusalem-city|herodian-outer-city|herodian-city-landmarks|modern-jerusalem|city-expansion-|city-estimated-)/i.test(n)
+      /^(jerusalem-city|herodian-(outer-city|city-landmarks)|modern-jerusalem|city-(expansion|estimated)-)/i.test(n)
       || at.userData?.cityLayer
     ) {
-      return isCityClutter(object, at) ? 'clutter' : 'skyline';
+      return isWithin(object, CITY_CLUTTER) ? 'clutter' : 'skyline';
     }
     if (n === 'Surveyed archaeology') return 'clutter';
   }
-  if (/^(?:the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls|existing-herodian-)/i.test(name)) {
+  if (/inGold|inCarved|inCedar|inFloor/i.test(name)) return 'interior';
+  if (/^(the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls|existing-herodian-)/i.test(name)) {
     return 'sacred';
   }
   if (earlier) {
-    if (/(?:distant-era-figures|lamp flames|lamps|glow of the lamps|soot|flames|fire|smoke)/i.test(name)) return 'normal';
-    if (/^era-/i.test(name)) return 'sacred';
-    for (let at: THREE.Object3D | null = object; at; at = at.parent) {
-      const n = at.name || '';
-      if (n.startsWith('sanctuary-roof of ') || n.endsWith(' solids') || n === 'present_day') return 'sacred';
-    }
+    if (/distant-era-figures|lamps|soot|flames|fire|smoke/i.test(name)) return 'normal';
+    if (/^era-great-street/.test(name)) return 'street';
+    // The beams under the flat roof of Bayis Sheni, and the gold behind the folds of the double Paroches. The cloth itself is in view through the doors.
+    if (/^era-/i.test(name)) return /^sanctuary-roof of Bayis Sheni.*Cedar|traksin.*pureGold/.test(object.parent?.name + name) ? 'hidden' : 'sacred';
+    if (isWithin(object, /^sanctuary-roof of | solids$|^present_day$/)) return 'sacred';
   }
   return 'normal';
 }
