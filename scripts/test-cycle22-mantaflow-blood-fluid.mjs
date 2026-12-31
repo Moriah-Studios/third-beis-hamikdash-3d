@@ -947,6 +947,7 @@ await check('stage: every rite of the Korbanos: where the amah is larger, each h
       }
     }
   }
+  stage.dispose();
   assert.ok(stages > 300 && hands > 2000 && shapes > 300, `${stages} stages, ${hands} hands, ${shapes} shapes`);
   return `${stages} stages, ${things} things, among them ${hands} hands and grips, and ${shapes} shapes of blood`;
 });
@@ -1013,6 +1014,7 @@ for (const [name, rite, wanted, count] of [
     worst = Math.max(worst, most);
     measured++;
   }
+  avodah.dispose();
   assert.equal(measured, ERAS.length * SIZES.length * (rite === 'yom_kippur' ? 2 : 1), 'not every place was measured');
   assert.ok(flown > 0.3, `the blood goes only ${flown.toFixed(2)} m`);
   return `${measured} places, ${count} sprinklings at each, at most ${(worst * 1000).toFixed(2)} mm from the tip of the finger in their first picture`;
