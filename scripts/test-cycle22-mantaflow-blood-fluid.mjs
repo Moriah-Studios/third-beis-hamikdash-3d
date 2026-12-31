@@ -5,6 +5,7 @@
  *   files      the three caches: licence, size, 16-bit indices, closed skins, finite numbers, and a shape that parts and joins as a liquid does
  *   stage      what is drawn: the blood leaves at the lip, goes round the edge of the altar on both walls, stays below the red line and out of the stone,
  *              the Karkov, the staves and the rings, in all eras and at the three sizes of the amah
+ *              There too: the hands of the Kohanim, simple and sculpted, hold the bowl at each size, and nothing on the stage moves when the amah grows
  *   life       asked for only when a rite needs it, the same picture for the same moment, everything freed, and the old strands when a file does not come
  *   engine     one-sided, indexed, no lamps, no fallback on WebGPU, and the constants of both shaders are the same objects
  *   dist       (when dist/ is there) not part of the start, and listed for offline use
@@ -365,10 +366,19 @@ globalThis.document ??= { createElement: () => ({ width: 1, height: 1, getContex
 const warn = console.warn;
 console.warn = (...words) => { if (!/did not load|parameter 'map' has value of undefined|aerial/i.test(String(words[0]))) warn(...words); };
 
-/** The network: only the caches come over it. `mode` can break it. */
+// The sculpted people come as GLB files, and Node has neither an image decoder nor requests for local paths. Nobody looks at their cloth here.
+globalThis.ProgressEvent ??= class extends Event { constructor(type, init = {}) { super(type); Object.assign(this, { lengthComputable: false, loaded: 0, total: 0 }, init); } };
+globalThis.ImageBitmap ??= class { constructor() { this.width = this.height = 4; } close() {} };
+globalThis.createImageBitmap ??= async () => new ImageBitmap();
+globalThis.window ??= {};
+const NodeRequest = globalThis.Request;
+globalThis.Request = class extends NodeRequest { constructor(input, init) { super(typeof input === 'string' && input.startsWith('/') ? `https://mikdash.app${input}` : input, init); } };
+
+/** The network: only the caches and the sculpts come over it. `mode` can break the caches. */
 const net = { asked: [], mode: 'ok' };
 globalThis.fetch = async (request) => {
   const { pathname } = new URL(typeof request === 'string' ? request : request.url, 'https://mikdash.app');
+  if (/^\/models\/(?:lite|hd)\/[\w-]+\.glb$/.test(pathname) && existsSync(join(ROOT, 'public', pathname))) return new Response(readFileSync(join(ROOT, 'public', pathname)), { status: 200 });
   net.asked.push(pathname);
   if (!/^\/models\/fluid\/korbanos_\w+_flip\.bin$/.test(pathname)) return new Response('', { status: 404 });
   if (net.mode === 'offline') throw new TypeError('Failed to fetch');
@@ -424,6 +434,38 @@ const holds = (mesh, samples, where) => {
   const { x, y, z } = box.getSize(new THREE.Vector3());
   assert.ok(Math.max(x, y, z) < 5, `${where}: that box is ${Math.max(x, y, z).toFixed(1)} m wide`);
 };
+/**
+ * How far the nearest of these corners is from the nearest of these triangles, in the world: three and nine numbers each. The corners come in the order of
+ * how far they are from the box of all triangles, so that it can stop early, and a ball about each triangle lets most of the triangles pass.
+ */
+function nearest(corners, triangles) {
+  const t = new THREE.Triangle(), p = new THREE.Vector3(), at = new THREE.Vector3(), balls = new Float64Array((triangles.length / 9) * 4);
+  for (let i = 0, o = 0; i < triangles.length; i += 9, o += 4) {
+    for (let k = 0; k < 3; k++) balls[o + k] = (triangles[i + k] + triangles[i + k + 3] + triangles[i + k + 6]) / 3;
+    for (let j = 0; j < 9; j += 3) balls[o + 3] = Math.max(balls[o + 3], Math.hypot(triangles[i + j] - balls[o], triangles[i + j + 1] - balls[o + 1], triangles[i + j + 2] - balls[o + 2]));
+  }
+  const box = boxOf(triangles), order = Array.from({ length: corners.length / 3 }, (_, i) => [i * 3, box.distanceToPoint(p.fromArray(corners, i * 3))]).sort((a, b) => a[1] - b[1]);
+  let best = Infinity;
+  for (const [i, least] of order) {
+    if (least >= best) break;
+    const [x, y, z] = [corners[i], corners[i + 1], corners[i + 2]];
+    for (let o = 0; o < balls.length; o += 4) {
+      const most = best + balls[o + 3];
+      if ((x - balls[o]) ** 2 + (y - balls[o + 1]) ** 2 + (z - balls[o + 2]) ** 2 >= most * most) continue;
+      const j = (o / 4) * 9;
+      t.a.fromArray(triangles, j); t.b.fromArray(triangles, j + 3); t.c.fromArray(triangles, j + 6);
+      best = Math.min(best, t.closestPointToPoint(p.fromArray(corners, i), at).distanceTo(p));
+    }
+  }
+  return best;
+}
+/** How far the nearest of these corners is from the nearest of those. */
+function cornerToCorner(some, others) {
+  const box = boxOf(others).expandByScalar(0.03), p = new THREE.Vector3();
+  let best = Infinity;
+  for (let i = 0; i < some.length; i += 3) if (box.containsPoint(p.fromArray(some, i))) for (let j = 0; j < others.length; j += 3) best = Math.min(best, (p.x - others[j]) ** 2 + (p.y - others[j + 1]) ** 2 + (p.z - others[j + 2]) ** 2);
+  return Math.sqrt(best);
+}
 const boxOf = (list) => {
   const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (let i = 0; i < list.length; i++) { const x = list[i], k = i % 3; if (x < low[k]) low[k] = x; if (x > high[k]) high[k] = x; }
@@ -459,7 +501,7 @@ function crossings(a, b) {
 
 const { createMaterialLibrary } = await load('materials/textures');
 const { buildKorbanosStage } = await load('builders/korbanosStage');
-const { DEFAULT_SEQUENCE_STATE, getSequenceForEra } = await load('data/sequences');
+const { DEFAULT_SEQUENCE_STATE, INDIVIDUAL_KORBAN_SEQUENCE_IDS, getSequenceForEra } = await load('data/sequences');
 const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
 const { ERA_LAYOUT } = await load('data/eraLayout');
 const { MIZBEACH_HAOLAH } = await load('data/dimensions');
@@ -545,9 +587,15 @@ function onTriangles(list, at) {
 // the blood above from that below as well (Zevachim 53a, 59b): 1.5 amos by the reading of three amos, and 5 by that of ten.
 const redLine = (era, height) => (height ? (height === 'r_yose_10' ? 5 : 1.5) : era === 'bayis_rishon' ? 5 : ERA_LAYOUT[era].altar[1] + (MIZBEACH_HAOLAH.chutHasikra.y - MIZBEACH_HAOLAH.position[1]));
 const low = (era) => era === 'mishkan' || era === 'shiloh' || era === 'givon';
+/** How long the bowl pours, in seconds of the cache. */
+const POURS = 0.17;
+/** What holds or touches a thing may be this far from its surface: 3 mm of the world, and not more where the amah is larger. */
+const TOUCH = 0.003;
+/** The same at the rim of the bowl from corner to corner, as the review measured it. The corners of the bowl lie some millimetres apart, so this is always more. */
+const CORNERS = 0.010;
 
 for (const era of ERAS) await check(`stage: ${era}: the throw stays on the lip while the bowl pours, and covers both walls of the edge where they can be seen, below the red line, and never enters the stone (3 sizes of the amah)`, async () => {
-  const notes = [], launch = { most: 0, jump: 0, least: Infinity };
+  const notes = [], launch = { most: 0, jump: 0, least: Infinity, looked: 0, coarse: 0 };
   let corners = 0;
   for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
     const scale = amah / AMAH, root = (await altars()).show(era, scale, height ? { mishkanAltarHeight: height } : {});
@@ -648,30 +696,36 @@ for (const era of ERAS) await check(`stage: ${era}: the throw stays on the lip w
       // Where it leaves the bowl: the place of the forward rim, measured on the bowl that is drawn.
       const bowls = meshes(stage.group, (o) => o.isMesh && seen(o) && /zerikah-mizrak/.test(o.parent?.name ?? '') && !/blood/.test(o.name));
       assert.ok(bowls.length > 0, 'no bowl');
-      // The throw begins where the liquid is small again, close to the bowl. From there on, each picture at 60 a second.
-      const gapAt = (t) => {
-        at(t);
-        if (!seen(mesh)) return null;
-        const blood = cornersOf(mesh), rims = bowls.flatMap(cornersOf);
-        let gap = Infinity;
-        for (let i = 0; i < blood.length; i += 3) for (let j = 0; j < rims.length; j += 3) gap = Math.min(gap, (blood[i] - rims[j]) ** 2 + (blood[i + 1] - rims[j + 1]) ** 2 + (blood[i + 2] - rims[j + 2]) ** 2);
-        return { gap: Math.sqrt(gap), size: boxOf(blood).getSize(new THREE.Vector3()).length() };
-      };
+      const gap = () => (seen(mesh) ? nearest(cornersOf(mesh), bowls.flatMap((bowl) => drawn(bowl))) : Infinity);
+      // The bowl pours for 0.17 s of the cache (`pours` in the recipe of the bake), and the last frame of that time stays in view until the next one comes. Which
+      // frame is drawn can be read from its number of triangles. So this is the whole time from the first picture of the throw to the last one with the bowl.
+      const { times, tris } = files.zerikah.clips.find((clip) => clip.name === 'corner'), pours = times.filter((time) => time <= POURS).length;
+      assert.ok(pours >= 5 && new Set(tris.slice(0, pours + 1)).size === pours + 1, 'the frames cannot be told apart');
+      const frameAt = (t) => { at(t); return seen(mesh) ? tris.indexOf(mesh.geometry.drawRange.count / 3) : -1; };
       let began = 520;
-      for (let last = gapAt(began); began < 523; began += 1 / 60) { const now = gapAt(began); if (now && now.size < 0.35 * scale && now.gap < 0.05 * scale && !(last && last.size < 0.35 * scale)) break; last = now; }
-      assert.ok(began < 523, `${where}: the throw does not begin at the bowl`);
-      const gaps = [];
-      for (let i = 0; i < 40 && !(gaps.at(-1) > 0.3 * scale); i++) gaps.push(gapAt(began + i / 60).gap);
-      // As long as the bowl pours, the sheet hangs on its rim. Then it goes, once and for all.
-      const goes = gaps.findIndex((x) => x > 0.012 * scale), held = gaps.slice(0, goes), most = Math.max(...held), jump = Math.max(0, ...held.slice(1).map((x, i) => Math.abs(x - held[i])));
-      // `clip.pours` seconds of the cache, on the clock of this throw.
-      assert.ok(goes >= 4, `${where}: the blood leaves the rim of the bowl after ${goes} pictures: ${gaps.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
-      for (let i = goes + 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1], `${where}: the sheet comes back to the bowl: ${gaps.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
-      launch.most = Math.max(launch.most, most / scale); launch.jump = Math.max(launch.jump, jump / scale); launch.least = Math.min(launch.least, goes);
+      while (frameAt(began) !== 0) { began += 0.002; assert.ok(began < 523, `${where}: the throw does not begin`); }
+      // Back to its very first picture, to a tenth of a millisecond.
+      while (frameAt(began - 0.0001) === 0) began -= 0.0001;
+      const gaps = [], shown = new Set();
+      // A thousand pictures in a second: at whatever moments a screen shows its pictures, it shows none that is not within half a millisecond of one of these.
+      for (let t = began, frame; (frame = frameAt(t)) >= 0 && frame < pours; t += 0.001) {
+        gaps.push(gap());
+        shown.add(frame);
+        const coarse = cornerToCorner(cornersOf(mesh), bowls.flatMap(cornersOf));
+        assert.ok(coarse <= CORNERS, `${where}: ${gaps.length - 1} ms after the throw began the nearest corners of the blood and of the bowl are ${(coarse * 1000).toFixed(2)} mm apart`);
+        launch.coarse = Math.max(launch.coarse, coarse);
+      }
+      const most = Math.max(...gaps), jump = Math.max(...gaps.slice(1).map((x, i) => Math.abs(x - gaps[i])));
+      assert.ok(shown.size === pours && gaps.length > 60, `${where}: only ${shown.size} of ${pours} frames in ${gaps.length} ms`);
+      assert.ok(most <= TOUCH, `${where}: ${gaps.indexOf(most)} ms after the throw began the blood is ${(most * 1000).toFixed(2)} mm from the rim of the bowl, while it pours for ${gaps.length} ms`);
+      // Then it goes, once and for all: 60 pictures a second.
+      const after = Array.from({ length: 12 }, (_, i) => { at(began + gaps.length / 1000 + i / 60); return gap(); }), gone = after.findIndex((x) => x > TOUCH);
+      assert.ok(gone >= 0 && after.slice(gone).every((x, i, all) => x > (all[i - 1] ?? 0)), `${where}: the sheet comes back to the bowl: ${after.map((x) => (x * 1000).toFixed(1)).join(', ')} mm`);
+      launch.most = Math.max(launch.most, most); launch.jump = Math.max(launch.jump, jump); launch.least = Math.min(launch.least, gaps.length); launch.looked += gaps.length;
     }
     stage.dispose();
   }
-  notes.push(`${corners} corners; at 60 pictures a second the sheet hangs on the rim for ${launch.least} pictures or more, at most ${(launch.most * 1000).toFixed(1)} mm away, and no step is larger than ${(launch.jump * 1000).toFixed(1)} mm`);
+  notes.push(`${corners} corners; the bowl pours for ${launch.least} ms or more, and in each of these ${launch.looked} ms the sheet hangs on the rim: at most ${(launch.most * 1000).toFixed(2)} mm away (${(launch.coarse * 1000).toFixed(2)} mm from corner to corner), and in a millisecond that changes by at most ${(launch.jump * 1000).toFixed(2)} mm`);
   return notes.join('; ');
 });
 /** The height in the middle of what touches the walls. */
@@ -756,17 +810,147 @@ await check('stage: the flick leaves the finger and comes to where the strands o
 });
 
 /** The rites with their Kohen Gadol, as the app builds them (`buildAvodahSequences`). His finest skin is laid over his joints. */
-let rites = null;
-const withKohenGadol = async () => {
-  if (rites) return rites;
+const riteScenes = async () => {
   const { buildAvodahSequences } = await load('builders/avodahSequences'), { MEIL_HEMS } = await load('builders/kohanim');
   const plain = () => new THREE.DataTexture(new Uint8Array(4), 1, 1), cloth = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
   const named = (name, ...children) => { const g = new THREE.Group().add(...children); g.name = name; return g; };
   const kohanim = named('', named('gadol', named('body', ...Object.values(MEIL_HEMS).map((name) => named(name, new THREE.Group())))));
   const avodah = buildAvodahSequences(library, cloth, { kohanim }), root = new THREE.Group().add(avodah.group, avodah.eraGroup);
   new THREE.Scene().add(root);
-  return (rites = { avodah, root });
+  return { avodah, root };
 };
+let rites = null;
+const withKohenGadol = async () => (rites ??= await riteScenes());
+/** Which corners of a skin the bone `name` carries. The files are read once, so this is found once. */
+const carried = new WeakMap();
+function cornersOn(o, name) {
+  const known = carried.get(o.geometry) ?? carried.set(o.geometry, {}).get(o.geometry);
+  return (known[name] ??= (() => {
+    const { position, skinIndex, skinWeight } = o.geometry.attributes, bone = o.skeleton.bones.findIndex((b) => b.name === name);
+    return Array.from({ length: position.count }, (_, i) => i).filter((i) => [0, 1, 2, 3].reduce((n, k) => n + (skinIndex.getComponent(i, k) === bone ? skinWeight.getComponent(i, k) : 0), 0) > 0.6);
+  })());
+}
+/** The corners of a hand that is drawn, in the world: of the simple one, or of the skin that the bone of the hand carries. */
+function handOf(man, side) {
+  const simple = man.children.find((o) => o.name.endsWith(`:hand${side}`));
+  if (seen(simple)) return cornersOf(simple);
+  const out = [], p = new THREE.Vector3();
+  for (const o of meshes(man, (x) => x.isSkinnedMesh && x.name.endsWith('_skin') && seen(x))) {
+    o.skeleton.update();
+    for (const i of cornersOn(o, `hand${side}`)) { o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld); out.push(p.x, p.y, p.z); }
+  }
+  return out;
+}
+const isSculpt = (o) => o.name.startsWith('sculpted-human-');
+// The simple people are those of the lower qualities, and the sculpts those of the high one.
+for (const hands of ['simple', 'sculpted']) await check(`stage: Zerikah: the ${hands} hands of both Kohanim hold the Mizrak from its two sides through the whole throw, in every era and at both heights of the altar of bronze`, async () => {
+  const { avodah, root } = await riteScenes(), high = new THREE.Group();
+  // The stage asks the scene which altar of bronze is shown (Zevachim 59b). Of that altar only the name is needed here.
+  high.name = 'mishkan-altar-10';
+  root.add(high);
+  if (hands === 'sculpted') avodah.setQuality('high');
+  let [worst, throws, looked, clock, named] = [0, 0, 0, 40, ''];
+  for (const era of ERAS) for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
+    const scale = amah / AMAH, stages = getSequenceForEra('korban_olah', era).stages, stageIndex = stages.findIndex((s) => s.id === 'olah_2_zerikah');
+    high.visible = height === 'r_yose_10';
+    root.scale.setScalar(scale);
+    root.updateMatrixWorld(true);
+    avodah.apply({ ...DEFAULT_SEQUENCE_STATE, ...stages[stageIndex].sceneState, active: true, sequenceId: 'korban_olah', stageIndex, realism: 'realistic' }, era);
+    const at = (t) => { clock = t; avodah.update(t); root.updateMatrixWorld(true); };
+    at(clock + 0.1);
+    const bowls = meshes(root, (o) => !o.isMesh && /:zerikah-mizrak$/.test(o.name) && seen(o));
+    assert.equal(bowls.length, 2, `${era} ${amah}: ${bowls.length} bowls`);
+    assert.equal(bowls.every((o) => /-10$/.test(o.parent.name)), high.visible, `${era} ${amah}: the throw is not that of the altar that is shown`);
+    // The Kohen who stands nearest to a bowl throws it.
+    const place = (o) => o.getWorldPosition(new THREE.Vector3()).setY(0), men = meshes(root, (o) => /:gripR$/.test(o.name) && seen(o)).map((o) => o.parent);
+    const throwers = bowls.map((bowl) => men.reduce((best, man) => (place(man).distanceTo(place(bowl)) < place(best).distanceTo(place(bowl)) ? man : best)));
+    assert.notEqual(throwers[0], throwers[1]);
+    const liquids = () => meshes(root, (o) => /:fluid-zerikah$/.test(o.name) && seen(o.parent));
+    await until(() => { at(clock + 1 / 2000); return liquids().length === 2 && (hands === 'simple' || throwers.every((man) => man.children.some(isSculpt))); }, 60);
+    assert.ok(throwers.every((man) => man.children.some((o) => isSculpt(o) && seen(o)) === (hands === 'sculpted') && seen(man.children.find((o) => o.name.endsWith(':handR'))) === (hands === 'simple')), `${era} ${amah}: these are not the ${hands} people`);
+    const { tris } = files.zerikah.clips.find((clip) => clip.name === 'corner');
+    // They stand before the north-eastern and before the south-western corner. North is -z, and east is +x.
+    const [ax, , az] = ERA_LAYOUT[era].altar.map((x) => x * amah), southWest = bowls.map((bowl) => { const { x, z } = place(bowl); return x < ax && z > az; });
+    assert.ok(southWest[0] !== southWest[1] && bowls.every((bowl, k) => { const { x, z } = place(bowl); return southWest[k] || (x > ax && z < az); }), `${era} ${amah}: the bowls are not at these two corners`);
+    for (const [k, bowl] of bowls.entries()) {
+      const where = `${era} ${amah}${height ? ` ${height}` : ''} ${southWest[k] ? 'south-west' : 'north-east'}`, man = throwers[k], middle = place(bowl);
+      const mine = liquids().sort((a, b) => boxOf(drawn(a)).getCenter(new THREE.Vector3()).setY(0).distanceTo(middle) - boxOf(drawn(b)).getCenter(new THREE.Vector3()).setY(0).distanceTo(middle))[0];
+      // The throw begins with the first frame of the cache. The first look is 140 ms after that, and then there is one each 50 ms, until the next throw.
+      const first = () => seen(mine) && mine.geometry.drawRange.count === 3 * tris[0];
+      const end = clock + 6;
+      while (first()) at(clock + 0.004);
+      while (!first()) { at(clock + 0.004); assert.ok(clock < end, `${where}: the throw does not begin`); }
+      const launch = clock;
+      for (let i = 1; i < 28; i++) at(launch + i * 0.005);
+      for (let ms = 140; ms < 2740; ms += 50) {
+        at(launch + ms / 1000);
+        const metal = meshes(bowl, (o) => o.isMesh && !/blood/.test(o.name)).flatMap((o) => drawn(o)), inBowl = bowl.matrixWorld.clone().invert(), p = new THREE.Vector3();
+        for (const [side, sign] of [['R', -1], ['L', 1]]) {
+          const hand = handOf(man, side), gap = nearest(hand, metal);
+          assert.ok(hand.length > 60, `${where}: the hand ${side} has no skin`);
+          assert.ok(gap <= TOUCH, `${where}: ${ms} ms after the throw began the ${hands} hand ${side} is ${(gap * 1000).toFixed(1)} mm from the Mizrak`);
+          // The bowl is 24 cm wide and looks to its own +z: the right hand lies at its right side, and the left hand at its left.
+          boxOf(hand).getCenter(p).applyMatrix4(inBowl);
+          assert.ok(p.x * sign > 0.06 && p.x * sign < 0.18 && Math.abs(p.z) < 0.09 && p.y > -0.06 && p.y < 0.14, `${where}: ${ms} ms after the throw began the hand ${side} is at ${p.toArray().map((x) => x.toFixed(3))} of the bowl`);
+          worst = Math.max(worst, gap);
+          if (ms === 140 && era === 'mishkan' && high.visible && southWest[k]) named += ` ${side} ${(gap * 1000).toFixed(2)} mm`;
+          looked++;
+        }
+      }
+      throws++;
+    }
+  }
+  avodah.dispose();
+  assert.equal(throws, 20 * SIZES.length);
+  return `${throws} throws, ${looked} hands, at most ${(worst * 1000).toFixed(2)} mm from the metal; at the tall altar of the Mishkan, south-west, 140 ms after the throw began:${named}`;
+});
+
+await check('stage: every rite of the Korbanos: where the amah is larger, each hand, grip, vessel and drop of blood keeps its place on the stage', async () => {
+  const stage = buildKorbanosStage(library, null), high = new THREE.Group(), inverse = new THREE.Matrix4(), m = new THREE.Matrix4();
+  opened.push(stage);
+  high.name = 'mishkan-altar-10';
+  const own = new THREE.Scene().add(high, stage.group);
+  /** The place of each thing in metres of the stage, and of each corner of what changes its shape. */
+  const places = (t, scale) => {
+    stage.group.scale.setScalar(scale);
+    own.updateMatrixWorld(true);
+    stage.update(t);
+    own.updateMatrixWorld(true);
+    inverse.copy(stage.group.matrixWorld).invert();
+    const out = [];
+    stage.group.traverse((o) => {
+      if (o === stage.group) return;
+      const position = o.geometry?.attributes.position;
+      out.push({ o, at: m.multiplyMatrices(inverse, o.matrixWorld).toArray(), shape: position?.usage === THREE.DynamicDrawUsage && seen(o) ? position.array.slice() : null });
+    });
+    return out;
+  };
+  let [stages, things, hands, shapes] = [0, 0, 0, 0];
+  for (const era of ERAS) for (const shown of low(era) ? [false, true] : [false]) for (const rite of [...INDIVIDUAL_KORBAN_SEQUENCE_IDS, 'tamid', 'yom_kippur']) for (const [stageIndex, { id, sceneState }] of getSequenceForEra(rite, era).stages.entries()) {
+    high.visible = shown;
+    stage.apply({ ...DEFAULT_SEQUENCE_STATE, ...sceneState, active: true, sequenceId: rite, stageIndex, realism: 'realistic' }, era, 'realistic');
+    stages++;
+    for (const t of [3.21, 7.77]) {
+      const before = places(t, 1);
+      for (const amah of SIZES) {
+        const now = places(t, amah / AMAH);
+        assert.equal(now.length, before.length);
+        for (const [i, { o, at, shape }] of now.entries()) {
+          const was = before[i], where = () => `${era} ${amah} ${id} at ${t} s: ${o.name || o.parent.name}`;
+          assert.equal(o, was.o);
+          for (let k = 0; k < 16; k++) assert.ok(Math.abs(at[k] - was.at[k]) < 1e-5, `${where()} is moved by ${(1000 * Math.hypot(at[12] - was.at[12], at[13] - was.at[13], at[14] - was.at[14])).toFixed(1)} mm`);
+          assert.equal(Boolean(shape), Boolean(was.shape), where());
+          if (shape) { shapes++; for (let k = 0; k < shape.length; k++) if (!(Math.abs(shape[k] - was.shape[k]) < 1e-5)) assert.fail(`${where()} has another shape: ${shape[k]} and not ${was.shape[k]}`); }
+          if (/:(hand|grip)[RL]$/.test(o.name)) hands++;
+          things++;
+        }
+      }
+    }
+  }
+  assert.ok(stages > 300 && hands > 2000 && shapes > 300, `${stages} stages, ${hands} hands, ${shapes} shapes`);
+  return `${stages} stages, ${things} things, among them ${hands} hands and grips, and ${shapes} shapes of blood`;
+});
+
 /** The tip of the right forefinger of `him`, on the skin that is drawn: the corner of his right hand that lies farthest before its joint. */
 function forefinger(him) {
   let best = null;

@@ -1535,7 +1535,7 @@ function mizrak(c: Ctx, b: Bake, p: THREE.Vector3, o: { yaw?: number; tilt?: num
 interface PersonOpts {
   at: THREE.Vector3
   yaw: number
-  /** Where the hands are, in the world, in metres. */
+  /** Where the hands are, in metres of the stage. */
   handR?: THREE.Vector3
   handL?: THREE.Vector3
   kohen?: boolean
@@ -1553,12 +1553,12 @@ interface PersonOpts {
   palm?: HumanPalm
   /** The beast on whose head both palms press. */
   handsOn?: THREE.Object3D
-  /** How far from `at` a sculpt stands, whose robe is wider, in the world. */
+  /** How far from `at` a sculpt stands, whose robe is wider, in metres of the stage. */
   sculptAside?: THREE.Vector3
-  /** Height of the ground at a place of the world, for one who stands on a slope. */
+  /** Height of the ground at a place of the stage, for one who stands on a slope. */
   slope?: (x: number, z: number) => number
 }
-interface Person { group: THREE.Group; hand: (side: 'r' | 'l') => THREE.Vector3; pose: HeroHumanPose; body: Set<THREE.Object3D>; look: THREE.Vector3 }
+interface Person { group: THREE.Group; pose: HeroHumanPose; body: Set<THREE.Object3D>; look: THREE.Vector3 }
 
 /** The ground of `slope` about the feet of `group`, for a sculpt in it. `pose.lift` is how far the simple man is off the ground, as in the bob of his walk. */
 const groundAbout = (group: THREE.Group, slope: (x: number, z: number) => number, pose: HeroHumanPose): HumanGround => (x, z) => {
@@ -1759,7 +1759,7 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   if (o.palm === 'down') lookAtHands(look, hands.r, hands.l)
   // On Yom Tov of the third House the owners wear the dress of our time, which the sculpts do not have.
   if (!modernOwner) c.beasts?.human?.({ group, kohen: Boolean(o.kohen), body, pose, look, ownHandR: Boolean(o.ownHandR), ...(o.slope ? { ground: groundAbout(group, o.slope, pose) } : {}), ...(o.handsOn ? { handsOn: o.handsOn } : {}), ...(o.sculptAside ? { sculptAt: o.sculptAside.clone().applyAxisAngle(_u, -o.yaw).toArray() } : {}) })
-  return { group, hand: (side) => hands[side].clone().applyMatrix4(group.matrixWorld), pose, body, look }
+  return { group, pose, body, look }
 }
 
 /** A person who faces `to`. */
@@ -2071,7 +2071,8 @@ interface AnimatedKohen {
   group: THREE.Group
   rightGrip: THREE.Group
   leftGrip: THREE.Group
-  setPose: (worldHandR: THREE.Vector3, worldHandL: THREE.Vector3, leanDelta?: number, yawOverride?: number) => void
+  /** The places of his hands, in the space of the group in which he stands: metres of the stage, and not of the world, which grows with the amah. */
+  setPose: (handR: THREE.Vector3, handL: THREE.Vector3, leanDelta?: number, yawOverride?: number) => void
 }
 
 const WAIST = 0.95
@@ -2099,7 +2100,7 @@ function bendAtWaist(man: THREE.Group, angle: number): void {
 
 /**
  * A standing Kohen with live two-bone IK arms, wrist bridges, hands, and grip sockets that follow
- * arbitrary world-space targets every frame (used for Bedikas HaSakin, Shechitah, Kabbalah, Hefsheit,
+ * arbitrary targets in the space of `into` every frame (used for Bedikas HaSakin, Shechitah, Kabbalah, Hefsheit,
  * Nituach, Hadachah, Melichah, and tending the Ma'arachah). `bend` bends him forward from the waist, for work low before him.
  */
 function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' | 'carry'> & { baseLean?: number; yaw?: number; bend?: number }, into: THREE.Group): AnimatedKohen {
@@ -2131,13 +2132,15 @@ function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' 
   }))
   for (const arm of armParts) for (const part of [arm.shoulderBall, arm.upper, arm.elbowBall, arm.fore, arm.wrist, arm.hand]) body.add(part)
 
-  const setPose = (worldHandR: THREE.Vector3, worldHandL: THREE.Vector3, leanDelta = 0, yawOverride?: number): void => {
+  const setPose = (handR: THREE.Vector3, handL: THREE.Vector3, leanDelta = 0, yawOverride?: number): void => {
     group.rotation.set(baseLean + leanDelta, yawOverride ?? baseYaw, 0, 'YXZ')
     pose.tilt = pose.lean = baseLean + leanDelta
     group.updateMatrixWorld(true)
-    _ikInv.copy(group.matrixWorld).invert()
+    // From the group in which he stands into his own frame. Through the world it would be the same way and back, since both hang below one root. The targets
+    // are no places of the world: that is larger by 54 : 48 or 57.6 : 48 where the visitor chose a larger amah.
+    _ikInv.copy(group.matrix).invert()
     for (const arm of armParts) {
-      _ikHand.copy(arm.sx < 0 ? worldHandR : worldHandL).applyMatrix4(_ikInv)
+      _ikHand.copy(arm.sx < 0 ? handR : handL).applyMatrix4(_ikInv)
       _ikShoulder.copy(arm.shoulder)
       // Strictly clamp total arm reach so arms never stretch unnaturally toward low tables or the floor.
       const reachVec = _ikHand.clone().sub(_ikShoulder)

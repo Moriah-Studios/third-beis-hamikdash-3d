@@ -18,6 +18,11 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Along `sw → bend` (Western Wall), `-c` is WEST (outward toward Kotel Plaza / Robinson's Arch) and `+c` is EAST (inward).
   - *Past bug avoided:* Placing Huldah exit stair hoods on `+c` instead of `-c` pointed the stone hoods backward; checking segment bearing fixed orientation cleanly.
 
+### Metres of the stage are not metres of the world
+- The visitor can choose an *amah* of `0.48`, `0.54` or `0.576 m`, and then the root of the scene is scaled by `1`, `1.125` or `1.2`. Only at `0.48 m` are the two kinds of metres the same, so a mix of them is invisible there.
+- **The hands of a Kohen (`setPose` of `animatedKohen` in `korbanosStage.ts`) take places of the group in which he stands**, and never the result of `localToWorld` or `matrixWorld`. The solver once undid the scale of the world on places that never had it, and at `0.576 m` the hands were up to a metre from the *Mizrak*.
+- Compare the whole stage at each size with that at `0.48 m`: every matrix, brought back into the space of the stage, must be the same. `scripts/test-cycle22-mantaflow-blood-fluid.mjs` does this for every rite in every era.
+
 ---
 
 ## 2. Floor Offsets, Elevations & Avoiding Buried Geometry
@@ -233,7 +238,8 @@ The thrown, poured and sprinkled blood of the *Korbanos* is baked with Blender 5
 - **Give a moving mesh a fixed box.** The engine measures each mesh once and later hides what lies outside the view by that box. Blood that was measured before its first drop stayed hidden for the rest of the rite. `playFluid` takes a box that holds the whole clip.
 - **Give the solver room above the flight.** The ceiling of its space is a wall. The first throw touched it at the top of its arc and was pressed into a flat slab. Compare the highest point of each frame with the domain before you change the shape of the source.
 - **Make a sheet thinner about its own middle.** The solver draws nothing thinner than some three cells, so blood in the air is drawn half as thick. Done about the arc of the flight, this also took away half of the hollow, and the sheet looked flat. `slimmed()` in the packer now finds the middle of the sheet at each corner.
-- **What hangs on something must not move with its own speed.** Between two frames the player moved the sheet 2.5 cm off the lip of the *Mizrak* and put it back with the next frame. While the bowl pours, the stored speed now grows from nothing at the lip. Look at such a join at 60 pictures a second, and take the largest gap, not the smallest.
+- **What hangs on something must not move with its own speed.** Between two frames the player moved the sheet 2.5 cm off the lip of the *Mizrak* and put it back with the next frame. While the bowl pours, the stored speed now grows from nothing at the lip. Look at such a join in steps of one millisecond, and take the largest gap, not the smallest. At 60 pictures a second a gap of 12 mm that lasted 2 ms was missed.
+- **An arc begins at the lip.** The first drop of a throw still lies in the bowl, behind the lip. When the warp carried the arc backward past the lip, a throw that goes down lifted that drop 39 mm above the rim. Behind the lip the blood keeps the place that the solver gave it.
 - **The solver leaves an empty cell in the corner between a wall and a floor.** Blood that runs down a wall then hangs above its own pool. `meniscus()` in the Blender script fills that corner with a hollow bead before the surface is reduced. The bead must go on beside the film too, where a low ridge of blood lies along the wall and the pool begins a little before it. Count the bodies in every frame, then look into the corner along slanted lines for any dry place that blood encloses: one body can still have an open slit.
 - **Look for flat triangles after the numbers are rounded.** On the grid of 0.2 mm a thin triangle can lose its area. The packer takes such triangles out and checks that the skin is still closed.
 - **Blood leaves a hand that moves.** Take the starting place from the finger of the figure that is drawn, at the moment at which the hand stops, and drive both by one clock (`SPRINKLING` in `kohanim.ts`). Two loops of different length drift apart, however well each of them looks.

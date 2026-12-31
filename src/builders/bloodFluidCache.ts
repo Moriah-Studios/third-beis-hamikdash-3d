@@ -333,7 +333,8 @@ export function throwWarp(clip: Pick<FluidClip, 'from' | 'rise'>, o: FluidThrow)
     // In the air: along the arc from the lip to the stone.
     const s = (x + z) * HALF
     const l = (x - z) * HALF
-    const u = 1 - s / reach0
+    // Behind the lip the blood is still in the bowl, and no arc bends it there: carried on backward, the arc of a throw that goes down would lift it out.
+    const u = Math.max(0, 1 - s / reach0)
     const arc0 = y0 * (1 - u) + rise0 * 4 * u * (1 - u)
     const arc1 = y1 * (1 - u) + o.rise * 4 * u * (1 - u)
     air.copy(o.apex).addScaledVector(way, (s * reach1) / reach0).addScaledVector(wayLeft, l * o.stream)
