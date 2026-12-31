@@ -16115,7 +16115,7 @@ async function checkPass117LanguageReview(vite) {
       email,
       name,
       sv,
-      iat: nowSec - 10,
+      iat: nowSec,
       exp: nowSec + 3600,
     }, sessionSecret);
     return `__Host-mikdash_session=${val}`;
@@ -22645,7 +22645,7 @@ async function checkOpusReviewFixes(vite) {
   sqlite.prepare(
     "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('google', 'adm-1', 'admin@mikdash.app', 'Admin', 'admin', 1, 1)",
   ).run();
-  const adminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'adm-1', email: 'admin@mikdash.app', name: 'Admin', authProvider: 'google_oidc', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  const adminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'adm-1', email: 'admin@mikdash.app', name: 'Admin', authProvider: 'google_oidc', sv: 1, iat: nowSec, exp: nowSec + 3600 }, sessionSecret)}`;
 
   // SEC-1: Self-registered unverified password account gets NO language or admin rights even if assigned/listed.
   const squatReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
@@ -22670,7 +22670,7 @@ async function checkOpusReviewFixes(vite) {
   sqlite.prepare(
     "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('password', 'future-admin@example.org', 'future-admin@example.org', 'Future', 'user', 1, 0)",
   ).run();
-  const futureAdminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'future-admin@example.org', email: 'future-admin@example.org', name: 'Future', authProvider: 'password', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  const futureAdminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'future-admin@example.org', email: 'future-admin@example.org', name: 'Future', authProvider: 'password', sv: 1, iat: Math.floor(Date.now() / 1000), exp: nowSec + 3600 }, sessionSecret)}`;
   const futureAdminMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: futureAdminCookie } }), env)).json();
   assert.equal(futureAdminMe.reviewer.isAdmin, false, 'Unverified account must not gain admin rights when added to REVIEW_ADMIN_EMAILS');
 
@@ -22694,6 +22694,7 @@ async function checkOpusReviewFixes(vite) {
   assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: squatCookie } }), env)).status, 401, 'Invite redemption must revoke squatter session');
   const ownerMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: ownerCookie } }), env)).json();
   assert.equal(ownerMe.emailVerified, true);
+  assert.equal(JSON.parse(Buffer.from(ownerCookie.split('=')[1].split('.')[0], 'base64url')).uid, (await acceptResp.json()).user.id, 'An accepted invite must put the id of the account into the cookie');
   assert.deepEqual(ownerMe.reviewer.allowedLangs, ['fr']);
   const reuseResp = await worker.fetch(new Request('https://mikdash.app/auth/invite/accept', {
     method: 'POST',
@@ -25108,7 +25109,12 @@ async function checkAccountTourUxFixes(vite) {
   for (const m of touchRules) assert.ok(m[1].includes('.hud-account-btn'), 'The account button must be in every 44px touch rule');
 
   // 8. /auth/me says whether the account has a password, whatever this session signed in with (ACCT-UX-12).
-  const me = async (cookie) => (await send('GET', '/auth/me', { cookie })).json();
+  const me = async (cookie) => {
+    const who = await (await send('GET', '/auth/me', { cookie })).json();
+    const session = /__Host-mikdash_session=([^.;]+)/.exec(cookie ?? '')?.[1];
+    if (who.signedIn) assert.equal(JSON.parse(Buffer.from(session, 'base64url')).uid, who.user.id, 'Every sign-in must put the id of the account into the cookie');
+    return who;
+  };
   assert.equal((await me(dina)).hasPassword, true);
 
   // 9. Google sign-in: a returning user keeps the name they chose. Cancelling leads back home (ACCT-UX-12, 23, 25).
@@ -27050,6 +27056,7 @@ async function checkAdminUsersDashboard(vite) {
   //     + notification email to info@mikdash.app via Cloudflare Email Service
   const ghCalls = [];
   const notifyEmails = [];
+  const ownerCopies = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const u = typeof input === 'string' ? input : input.url;
@@ -27069,7 +27076,8 @@ async function checkAdminUsersDashboard(vite) {
       GITHUB_TOKEN: 'gh-test-token',
       GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
       EMAIL_FROM: 'noreply@mikdash.app',
-      EMAIL: { async send(msg) { notifyEmails.push(msg); } },
+      // The administrator gets a copy of each notification. `ownerCopies` keeps those apart from the ones to FEEDBACK_NOTIFY_EMAIL.
+      EMAIL: { async send(msg) { (msg.to === 'owner@example.com' ? ownerCopies : notifyEmails).push(msg); } },
     };
     // (a) Anonymous feedback with personal info
     const anonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
@@ -27178,6 +27186,7 @@ async function checkAdminUsersDashboard(vite) {
     }), { ...fbEnv, FEEDBACK_NOTIFY_EMAIL: 'off' });
     assert.equal(offFb.status, 200);
     assert.equal(notifyEmails.length, 3, 'FEEDBACK_NOTIFY_EMAIL=off must skip notification email');
+    assert.equal(ownerCopies.length, 3, 'FEEDBACK_NOTIFY_EMAIL=off must also skip the administrators');
 
     const customFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
       method: 'POST',
@@ -27192,6 +27201,7 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(customFb.status, 200);
     assert.equal(notifyEmails.length, 4);
     assert.equal(notifyEmails[3].to, 'custom@mikdash.app');
+    assert.deepEqual(ownerCopies.map((m) => m.subject), notifyEmails.map((m) => m.subject), 'The administrator must get the same notifications');
 
     await withGlobals({ caches: { default: { async match() {}, async put() {} } } }, () =>
       checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, ghCalls, notifyEmails, userCookie, adminCookie }));

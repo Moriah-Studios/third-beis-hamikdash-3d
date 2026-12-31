@@ -71,11 +71,15 @@ export interface NativeAuthDeps {
 
 /** What a session says about its user. The website keeps it in a cookie, the app in a token. */
 interface SessionClaims {
+  /** `users.id`. Sessions that began before this field existed do not have it. */
+  readonly uid?: number;
   readonly sub: string;
   readonly email: string;
   readonly name: string;
   readonly authProvider: string;
   readonly sv: number;
+  /** When the user signed in or the session was last renewed. Without `uid`, only this shows that the account is a newer one. */
+  readonly iat: number;
   readonly exp: number;
 }
 
@@ -89,9 +93,9 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 
 function claimsOf(payload: Record<string, unknown> | null): SessionClaims | null {
   if (!payload) return null;
-  const { sub, email, name, authProvider, sv, exp } = payload;
-  if (!text(sub) || !text(email) || typeof sv !== 'number' || typeof exp !== 'number') return null;
-  return { sub: text(sub), email: text(email), name: text(name), authProvider: text(authProvider), sv, exp };
+  const { uid, sub, email, name, authProvider, sv, iat, exp } = payload;
+  if (!text(sub) || !text(email) || typeof sv !== 'number' || typeof iat !== 'number' || typeof exp !== 'number') return null;
+  return { ...(typeof uid === 'number' ? { uid } : {}), sub: text(sub), email: text(email), name: text(name), authProvider: text(authProvider), sv, iat, exp };
 }
 
 export async function withNativeClients(
@@ -167,10 +171,9 @@ async function answerApp(
   for (const name of ['Authorization', 'X-Mikdash-Native', 'Sec-Fetch-Site', 'Sec-Fetch-Mode', 'Sec-Fetch-Dest', 'Referer']) headers.delete(name);
   headers.set('Origin', url.origin);
   if (session && secret) {
-    const { sub, email, name, authProvider, sv, exp } = session;
-    const iat = nowSeconds();
+    const { uid, sub, email, name, authProvider, sv, iat, exp } = session;
     const cookie = await deps.signCookiePayload(
-      { v: 1, sub, email, name, authProvider, sv, iat, exp: Math.min(exp, iat + INTERNAL_SESSION_SECONDS) }, secret,
+      { v: 1, uid, sub, email, name, authProvider, sv, iat, exp: Math.min(exp, nowSeconds() + INTERNAL_SESSION_SECONDS) }, secret,
     );
     headers.set('Cookie', `${names.session}=${cookie}`);
   }
@@ -205,10 +208,10 @@ async function newSessionOf(answer: Response, cookieName: string, secret: string
 }
 
 async function tokenOf(session: NativeSession, secret: string, deps: NativeAuthDeps): Promise<{ token: string; expiresAt: string }> {
-  const { nid, sub, email, name, authProvider, sv, exp } = session;
+  const { nid, uid, sub, email, name, authProvider, sv, iat, exp } = session;
   return {
     // A different version than a cookie, so neither can take the place of the other.
-    token: await deps.signCookiePayload({ v: TOKEN_VERSION, nid, sub, email, name, authProvider, sv, iat: nowSeconds(), exp }, secret),
+    token: await deps.signCookiePayload({ v: TOKEN_VERSION, nid, uid, sub, email, name, authProvider, sv, iat, exp }, secret),
     expiresAt: new Date(exp * 1000).toISOString(),
   };
 }
@@ -381,7 +384,7 @@ async function redeemCode(request: Request, env: NativeAuthEnv, secret: string |
     const name = user.display_name || email.split('@')[0]!;
     const sub = user.provider === 'google' && user.provider_sub ? user.provider_sub : email;
     const session: NativeSession = {
-      nid: deps.randomBase64Url(16), sub, email, name, authProvider: 'google_oidc', sv: Number(user.session_version), exp: now + deps.sessionTtlSeconds,
+      nid: deps.randomBase64Url(16), uid: user.id, sub, email, name, authProvider: 'google_oidc', sv: Number(user.session_version), iat: now, exp: now + deps.sessionTtlSeconds,
     };
     return deps.json({ ok: true, ...(await tokenOf(session, secret, deps)), user: { id: user.id, sub, email, name, role: user.role } }, 200, {});
   } catch (error) {

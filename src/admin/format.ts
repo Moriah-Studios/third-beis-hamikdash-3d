@@ -32,6 +32,31 @@ export function utcTitle(raw: string): string {
   return date ? `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC` : raw;
 }
 
+export interface FeedbackSyncResponse {
+  ok: boolean;
+  error?: string;
+  /** What GitHub answered, or 0 when it did not answer. */
+  githubStatus?: number;
+  imported?: number;
+  updated?: number;
+  skipped?: number;
+  warnings?: string[];
+}
+
+export function syncSummary({ imported = 0, updated = 0, skipped = 0, warnings = [] }: FeedbackSyncResponse): string {
+  return [`Synced GitHub feedback: ${imported} imported, ${updated} updated, ${skipped} already in portal.`, ...warnings].join(' ');
+}
+
+export function syncErrorText(body: FeedbackSyncResponse | null, status: number): string {
+  if (body?.error === 'github_unavailable') {
+    return `Could not read the feedback issues from GitHub (${body.githubStatus ? `HTTP ${body.githubStatus}` : 'no answer'}). Nothing was changed. Try again later.`;
+  }
+  if (body?.error === 'private_sync_incomplete') {
+    return `Could not read all of the private contact details from GitHub (${body.githubStatus ? `HTTP ${body.githubStatus}` : 'no answer'}). Nothing was changed, so that no report is imported without its sender. Try again later.`;
+  }
+  return `Could not sync GitHub feedback (${body?.error ?? `HTTP ${status}`}).`;
+}
+
 export function replyErrorText(code: string | undefined, status: number): string {
   if (code === 'email_not_configured') {
     return 'Email sending is not enabled on this Cloudflare Worker yet. Use "Open in Mail App" below, or enable Email Sending in Wrangler.';

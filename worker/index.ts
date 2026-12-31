@@ -1,17 +1,20 @@
 /**
  * Cloudflare Worker: serves the static site and takes feedback silently.
  *
- * `POST /api/feedback` files the public report (title, details, Torah source, 3D context)
- * as an issue in the public repository, using a server-side token. The visitor only ever
- * learns that it worked. The address of the issue is never sent back.
+ * `POST /api/feedback` saves every report in D1 first, for `/admin`. It then files the public part
+ * (title, details, Torah source, 3D context) as an issue in the public repository, using a
+ * server-side token. A report that D1 has is safe, so trouble at GitHub is only logged. The request
+ * fails when neither of the two has it. The visitor only ever learns that it worked. The address of
+ * the issue is never sent back.
  *
- * Optional `name` and `email` fields are NEVER included in the public issue. When provided,
- * they are delivered separately to `PRIVATE_GITHUB_REPO` (linked to the public issue number
+ * Optional `name` and `email` fields are NEVER included in the public issue. They stay in D1, in the
+ * notification email, and in `PRIVATE_GITHUB_REPO` when that is set (linked to the public issue number
  * and URL) using `PRIVATE_GITHUB_TOKEN` (falling back to `GITHUB_TOKEN` when scoped to both).
  *
  * Secrets (never in the repository): npx wrangler secret put GITHUB_TOKEN
  *                                    npx wrangler secret put PRIVATE_GITHUB_TOKEN (optional if GITHUB_TOKEN covers both repos)
- * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN
+ *                                    npx wrangler secret put REVIEW_ADMIN_EMAILS (these people also get an email per report)
+ * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN, FEEDBACK_NOTIFY_EMAIL
  *
  * ALLOWED_ORIGIN lists the sites that may send feedback, separated by commas. It replaces the
  * defaults (https://mikdash.app and the transitional host), so a preview host or local
@@ -34,7 +37,19 @@ import {
   isAdminApiPath,
   isAdminPagePath,
   recordFeedbackContact,
+  updateFeedbackPublicIssue,
 } from './adminApi';
+import {
+  canonicalEmail,
+  contactRepo,
+  FEEDBACK_CATEGORIES as CATEGORIES,
+  feedbackExcerpt,
+  FORM_HEADINGS,
+  GITHUB_USER_AGENT,
+  repoName,
+  type FeedbackCategory as Category,
+  type FeedbackGitHubConfig,
+} from './feedbackGithub';
 import {
   isEmailConfigured,
   sendAdminFeedbackReplyEmail,
@@ -73,6 +88,11 @@ export interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
   exec(query: string): Promise<{ count: number; duration: number }>;
+}
+
+/** Keeps the Worker running for work that outlasts the response. */
+export interface Background {
+  waitUntil(task: Promise<void>): void;
 }
 
 export interface Env {
@@ -206,8 +226,6 @@ export interface ReviewValidationIssue {
   message: string;
 }
 
-type Category = 'torah' | 'visual' | 'bug' | 'suggestion';
-
 interface Context {
   shareUrl?: string;
   era?: string;
@@ -255,18 +273,18 @@ const DEFAULT_FEEDBACK_NOTIFY_EMAIL = 'info@mikdash.app';
 const DEFAULT_ORIGIN = 'https://mikdash.app';
 const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
 
-const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; badge: string }>> = {
-  torah: { prefix: 'Torah accuracy', label: 'torah-accuracy', badge: '📜 Torah / Halachic Accuracy' },
-  visual: { prefix: 'Visual', label: 'visual-realism', badge: '🎨 3D Visual / Realism' },
-  bug: { prefix: 'Bug', label: 'bug', badge: '🐞 Bug / Performance' },
-  suggestion: { prefix: 'Suggestion', label: 'enhancement', badge: '💡 Feature Suggestion' },
-};
-
 const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, name: 120, email: 254, field: 400, link: 1500 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** `maxDegraded` applies when the edge cache fails and only the memory of this instance can count. */
 const RATE_LIMIT = { max: 6, maxDegraded: 2, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
+/**
+ * After D1 come the public issue, its link in D1, and then the private note together with the emails. The form gives up after 15
+ * seconds (`SEND_TIMEOUT_MS` in `feedbackModal.ts`) and the visitor would send a saved report again, so these waits add up to 8.
+ */
+const GITHUB_TIMEOUT_MS = 3_500;
+const LINK_TIMEOUT_MS = 1_000;
+const EMAIL_TIMEOUT_MS = 3_500;
 
 const AUTH_PREFIX = '/auth/';
 const AUTH_LOGIN_PATH = '/auth/login';
@@ -293,6 +311,8 @@ const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const GOOGLE_CERTS_TTL_MS = 10 * 60 * 1000;
 const OAUTH_TX_TTL_SECONDS = 600;
 const SESSION_TTL_SECONDS = 7 * 24 * 3600;
+/** How much later than a session its account may seem to begin: the clocks of the Worker and of D1 differ a little. */
+const SESSION_BEFORE_ACCOUNT_SECONDS = 2;
 const MIN_SESSION_SECRET_LEN = 32;
 const PBKDF2_ITERATIONS = 100_000;
 const MIN_PASSWORD_LEN = 10;
@@ -372,7 +392,7 @@ class Rejected extends Error {
 }
 
 const site = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
     const url = new URL(request.url);
     // Existing registrations still need a same-origin script update.
     if (
@@ -414,6 +434,7 @@ const site = {
         readBody,
         sendFeedbackReply: (opts) => sendAdminFeedbackReplyEmail(env, opts),
         isEmailConfigured: () => isEmailConfigured(env),
+        feedbackGitHub: feedbackGitHub(env, url),
         json,
       });
     }
@@ -448,7 +469,7 @@ const site = {
     if (!originOk) return json({ ok: false, error: 'origin_not_allowed' }, 403, cors);
 
     try {
-      return json(await handleFeedback(request, env, url, origins), 200, cors);
+      return json(await handleFeedback(request, env, url, origins, ctx), 200, cors);
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, cors);
       console.error('feedback: unexpected error', error);
@@ -477,7 +498,7 @@ function withStagingNoIndex(response: Response): Response {
 
 /** Requests of the Android, iOS and desktop apps go through `nativeAuth.ts` first. */
 export default {
-  async fetch(request: Request, env: Env, ctx?: { waitUntil(task: Promise<void>): void }): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
     const url = new URL(request.url);
     const stagingHost = isStagingOrPreviewHost(url, env);
     if (stagingHost && url.pathname === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -493,7 +514,7 @@ export default {
     }
     // Anonymous counters bypass all account, native auth and feedback handling.
     if (url.pathname === '/api/t') return handleVisitorAnalytics(request, env, readBody, ctx);
-    const res = await withNativeClients(request, env, (inner) => site.fetch(inner, env), {
+    const res = await withNativeClients(request, env, (inner) => site.fetch(inner, env, ctx), {
       json,
       readBody,
       getSessionSecret,
@@ -517,6 +538,7 @@ async function handleFeedback(
   env: Env,
   url: URL,
   origins: ReadonlySet<string>,
+  ctx: Background | undefined,
 ): Promise<{ ok: true; contactDelivered?: boolean; attachmentsDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
@@ -551,158 +573,235 @@ async function handleFeedback(
     screenshotData = decoded;
   }
 
-  if (!env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
-
-  const repo = /^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPO ?? '') ? env.GITHUB_REPO! : DEFAULT_REPO;
-  const meta = CATEGORIES[report.category];
-  let upstream: Response;
-  try {
-    upstream = await fetch(`https://api.github.com/repos/${repo}/issues`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'third-beis-hamikdash-feedback-worker',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ title: `[${meta.prefix}] ${report.title}`, body: markdown(report), labels: [meta.label] }),
-    });
-  } catch (error) {
-    console.error('feedback: upstream request failed', error);
-    throw new Rejected(502, 'upstream_failed');
-  }
-  if (upstream.status !== 201) {
-    console.error('feedback: upstream answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 500));
-    throw new Rejected(502, 'upstream_failed');
-  }
+  if (!env.DB && !env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
 
   // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
-  let signedInIdentity: BaseIdentity | null = null;
+  let signedInIdentity: Awaited<ReturnType<typeof resolveRequestIdentity>> = null;
+  let unconfirmed: { userId: number; email: string; name: string; sessionVersion: number | null } | null = null;
   try {
-    signedInIdentity = await resolveRequestIdentity(request, env, url);
+    // Without D1, a cookie from before `uid` names only an address, which a deleted account and a later one can share. A sync could
+    // not tell whose details to leave out, so such a report has only what the sender typed. The same goes for the cookie below.
+    const identity = await resolveRequestIdentity(request, env, url);
+    if (identity?.userId || identity?.authProvider === 'local_dev') signedInIdentity = identity;
   } catch {
-    signedInIdentity = null;
+    // D1 did not answer. The cookie is signed, so it still tells whose report this is. The private note must name the account: only
+    // then does a later sync leave the details out if that account is deleted. A session that D1 refuses does not get here.
+    const session = await readSessionCookie(request, env, url);
+    if (session?.userId) unconfirmed = { ...session, userId: session.userId };
   }
 
-  let publicNumber: number | undefined;
-  let publicUrl = '';
-  try {
-    const created = (await upstream.json()) as { number?: unknown; html_url?: unknown };
-    if (typeof created.number === 'number') publicNumber = created.number;
-    if (typeof created.html_url === 'string') publicUrl = created.html_url;
-  } catch {
-    // Proceed even if response JSON could not be parsed.
-  }
-
-  // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console.
+  // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console,
+  // before GitHub is asked, so that no trouble there can lose a report.
   // Personal info (name, email, signed-in account email) is NEVER included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
-  const accountEmail = signedInIdentity?.email ?? '';
-  const effectiveName = report.name || signedInIdentity?.name || '';
-  const effectiveEmail = report.email || accountEmail;
-  let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
-
-  let attachmentsDelivered = false;
+  const sender = signedInIdentity ?? unconfirmed;
+  const account = { id: sender?.userId ?? null, email: canonicalEmail(sender?.email ?? '') };
+  const effectiveName = report.name || sender?.name || '';
+  const effectiveEmail = report.email || account.email;
+  let saved: { saved: boolean; id: number | null } = { saved: false, id: null };
   if (env.DB) {
-    let userId: number | null = null;
-    if (accountEmail) {
-      try {
-        const row = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-          .bind(accountEmail)
-          .first<{ id: number }>();
-        if (row && typeof row.id === 'number') userId = row.id;
-      } catch {
-        userId = null;
-      }
-    }
-    const saved = await recordFeedbackContact(env.DB, {
-      userId,
+    saved = await recordFeedbackContact(env.DB, {
+      // From the session check. If the account is deleted before this write, D1 refuses the record, so that no contact details of an
+      // erased person are saved. GitHub then has the report, and the private note names the account, so a sync leaves them out too.
+      userId: signedInIdentity?.userId ?? null,
+      ...(unconfirmed ? { unconfirmed } : {}),
       screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
       email: effectiveEmail,
-      accountEmail,
+      accountEmail: account.email,
       category: report.category,
       title: report.title,
-      excerpt: report.details,
-      publicIssueNumber: publicNumber ?? null,
-      publicIssueUrl: publicUrl,
+      excerpt: feedbackExcerpt(report.details, report.torahSource),
+      publicIssueNumber: null,
+      publicIssueUrl: '',
       sourceId: report.context.sourceId || '',
       era: report.context.era || report.context.eraId || '',
-      pageUrl: report.context.pageUrl || '',
+      pageUrl: report.context.pageUrl || report.context.shareUrl || '',
     });
-    attachmentsDelivered = saved;
-    if (saved && contactRequested) contactDelivered = true;
   }
+  const attachmentsDelivered = saved.saved;
+  let contactDelivered: boolean | undefined = contactRequested ? saved.saved : undefined;
 
-  // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured and contact/account info exists.
-  if (contactRequested || accountEmail) {
-    const configuredPrivateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
-      ? env.PRIVATE_GITHUB_REPO!
-      : '';
-    const privateToken = env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN;
-    if (configuredPrivateRepo && configuredPrivateRepo !== repo && privateToken) {
-      const refPrefix = publicNumber ? `#${publicNumber}: ` : '';
-      const privateReport: Report = {
-        ...report,
-        name: effectiveName,
-        email: effectiveEmail,
-      };
-      try {
-        const priv = await fetch(`https://api.github.com/repos/${configuredPrivateRepo}/issues`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${privateToken}`,
-            Accept: 'application/vnd.github+json',
-            'User-Agent': 'third-beis-hamikdash-feedback-worker',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            title: `[Contact] ${refPrefix}${report.title}`,
-            body: privateMarkdown(privateReport, { number: publicNumber, url: publicUrl }),
-            labels: ['private-contact', meta.label],
-          }),
-        });
-        if (priv.status === 201) {
-          if (contactRequested) contactDelivered = true;
-        } else {
-          console.error('feedback: private contact delivery answered', priv.status, (await priv.text().catch(() => '')).slice(0, 500));
-        }
-      } catch (error) {
-        console.error('feedback: private contact delivery failed', error);
-      }
-    }
-  }
-
-  // Notify info@mikdash.app (or FEEDBACK_NOTIFY_EMAIL override) for every non-honeypot submission.
-  const notifyRaw = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
-  if (notifyRaw && !/^(off|none|false|disabled)$/i.test(notifyRaw) && notifyRaw.includes('@')) {
-    const notifyResult = await sendFeedbackNotificationEmail(env, {
-      to: notifyRaw,
-      categoryBadge: meta.badge,
-      categoryPrefix: meta.prefix,
-      title: report.title,
-      details: report.details,
-      torahSource: report.torahSource,
-      senderName: effectiveName,
-      senderEmail: effectiveEmail,
-      accountEmail,
-      publicIssueNumber: publicNumber,
-      publicIssueUrl: publicUrl,
-      era: report.context.era || report.context.eraId || '',
-      location: report.context.location || '',
-      sourceId: report.context.sourceId || '',
-      sourceTitle: report.context.sourceTitle || '',
-      pageUrl: report.context.pageUrl || '',
-      shareUrl: report.context.shareUrl || '',
-      adminUrl: `${url.origin}/admin`,
-    });
-    if (notifyResult.sent && contactRequested) contactDelivered = true;
+  // The report can no longer get lost, so the visitor does not have to wait for GitHub and the emails. Without `ctx` (in tests) the
+  // rest is awaited, with the same limits. Without a record in D1, the visitor may see success only when GitHub has the report.
+  const delivery = deliverFeedback(env, url, ctx, saved, { ...report, name: effectiveName, email: effectiveEmail }, account);
+  if (saved.saved && ctx) {
+    ctx.waitUntil(delivery.then(() => undefined, (error) => console.error('feedback: delivery failed', error)));
+  } else {
+    const { filed, contact } = await delivery;
+    if (!saved.saved && !filed) throw new Rejected(502, 'upstream_failed');
+    contactDelivered ||= contact;
   }
 
   return {
     ok: true,
     ...(contactRequested ? { contactDelivered } : {}),
     ...(screenshotData || consoleLogs ? { attachmentsDelivered } : {}),
+  };
+}
+
+/** What `work` gives, or `late` after `ms`. Work that takes longer goes on in the background where the platform allows that. */
+async function within<T>(ms: number, work: Promise<T>, late: T, ctx: Background | undefined): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<T>((done) => {
+    timer = setTimeout(() => {
+      console.error(`feedback: a step took longer than ${ms} ms`);
+      ctx?.waitUntil(work.then(() => undefined, () => undefined));
+      done(late);
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Files the public issue, then the private note and the emails, which name that issue, at the same time. No step here can take
+ * longer than its limit, so all of it ends well before the form gives up.
+ *
+ * `report` has the contact details of the sender. The public issue must not: `markdown()` leaves them out.
+ */
+async function deliverFeedback(
+  env: Env,
+  url: URL,
+  ctx: Background | undefined,
+  saved: { saved: boolean; id: number | null },
+  report: Report,
+  account: ReportAccount,
+): Promise<{ filed: boolean; contact: boolean }> {
+  const meta = CATEGORIES[report.category];
+  const github = feedbackGitHub(env, url);
+  const issue = env.GITHUB_TOKEN ? await filePublicIssue(github.repo, env.GITHUB_TOKEN, report) : null;
+  if (!saved.saved && !issue) return { filed: false, contact: false };
+  const publicNumber = issue?.number;
+  const publicUrl = issue?.url ?? '';
+  if (env.DB && saved.id !== null && publicNumber !== undefined) {
+    await within(LINK_TIMEOUT_MS, updateFeedbackPublicIssue(env.DB, saved.id, publicNumber, publicUrl), false, ctx);
+  }
+
+  const notes = [
+    ...(env.GITHUB_TOKEN && !issue
+      ? [`GitHub did not take the public issue for this report, so it is only in the Admin Console. Check that GITHUB_TOKEN may write issues in ${github.repo}.`]
+      : []),
+    ...(env.DB && !saved.saved
+      ? ['This report could not be saved in the database, so the Admin Console does not show it yet. "Sync GitHub" there adds its public part.']
+      : []),
+  ];
+  // One email each, so that nobody sees the address of another, and one that fails does not stop the rest.
+  const emails = feedbackRecipients(env).map((to) => within(EMAIL_TIMEOUT_MS, sendFeedbackNotificationEmail(env, {
+    to,
+    categoryBadge: meta.badge,
+    categoryPrefix: meta.prefix,
+    title: report.title,
+    details: report.details,
+    torahSource: report.torahSource,
+    senderName: report.name,
+    senderEmail: report.email,
+    accountEmail: account.email,
+    publicIssueNumber: publicNumber,
+    publicIssueUrl: publicUrl,
+    era: report.context.era || report.context.eraId || '',
+    location: report.context.location || '',
+    sourceId: report.context.sourceId || '',
+    sourceTitle: report.context.sourceTitle || '',
+    pageUrl: report.context.pageUrl || '',
+    shareUrl: report.context.shareUrl || '',
+    adminUrl: `${url.origin}${ADMIN_PATH}?tab=feedback`,
+    notes,
+  }).then(({ sent }) => sent), false, ctx));
+  const results = await Promise.allSettled([
+    filePrivateNote(contactRepo(github), report, account, { number: publicNumber, url: publicUrl }),
+    ...emails,
+  ]);
+  return { filed: issue !== null, contact: results.some((result) => result.status === 'fulfilled' && result.value) };
+}
+
+/** Sends the contact details, if there are any, to the private repository. False when they did not get there. */
+async function filePrivateNote(
+  to: ReturnType<typeof contactRepo>,
+  report: Report,
+  account: ReportAccount,
+  publicIssue: { number?: number; url: string },
+): Promise<boolean> {
+  if (!report.name && !report.email) return false;
+  if (to.repo === undefined) {
+    if (to.problem) console.error('feedback: no private note.', to.problem);
+    return false;
+  }
+  try {
+    const answer = await postIssue(to.repo, to.token, {
+      title: `[Contact] ${publicIssue.number ? `#${publicIssue.number}: ` : ''}${report.title}`,
+      body: privateMarkdown(report, account, publicIssue),
+      labels: ['private-contact', CATEGORIES[report.category].label],
+    });
+    if (answer.status === 201) return true;
+    console.error('feedback: private contact delivery answered', answer.status, (await answer.text().catch(() => '')).slice(0, 500));
+  } catch (error) {
+    console.error('feedback: private contact delivery failed', error);
+  }
+  return false;
+}
+
+/**
+ * Everybody who gets an email about new feedback, each address once: those in FEEDBACK_NOTIFY_EMAIL (separated by commas or
+ * semicolons) and those in REVIEW_ADMIN_EMAILS. `off` stops all of them.
+ *
+ * These emails contain the sender's name and address, so they go only to people who may open `/admin`, which REVIEW_ADMIN_EMAILS
+ * decides. `users.role` in D1 is a copy that a former administrator can still have, so it must not be used here.
+ */
+function feedbackRecipients(env: Env): string[] {
+  const listed = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
+  if (/^(off|none|false|disabled)$/i.test(listed)) return [];
+  return [...new Set([...parseAdminEmails(listed.replace(/;/g, ',')), ...parseAdminEmails(env.REVIEW_ADMIN_EMAILS)])];
+}
+
+/** Where feedback goes on GitHub, and where `/admin` reads it back from. The private repository goes through `contactRepo`. */
+function feedbackGitHub(env: Env, url: URL): FeedbackGitHubConfig {
+  return {
+    repo: repoName(env.GITHUB_REPO) ?? DEFAULT_REPO,
+    token: env.GITHUB_TOKEN,
+    privateRepo: env.PRIVATE_GITHUB_REPO,
+    privateToken: env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN,
+    isStaging: isStagingOrPreviewHost(url, env),
+    siteOrigins: new Set([DEFAULT_ORIGIN, LEGACY_ORIGIN, ...allowedOrigins(env)]),
+  };
+}
+
+function postIssue(repo: string, token: string, issue: { title: string; body: string; labels: string[] }): Promise<Response> {
+  return fetch(`https://api.github.com/repos/${repo}/issues`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': GITHUB_USER_AGENT,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(issue),
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+  });
+}
+
+/** The public issue for a report, or null (with the reason in the log) when GitHub did not take it. */
+async function filePublicIssue(repo: string, token: string, report: Report): Promise<{ number?: number; url: string } | null> {
+  const meta = CATEGORIES[report.category];
+  let upstream: Response;
+  try {
+    upstream = await postIssue(repo, token, { title: `[${meta.prefix}] ${report.title}`, body: markdown(report), labels: [meta.label] });
+  } catch (error) {
+    console.error('feedback: upstream request failed', error);
+    return null;
+  }
+  if (upstream.status !== 201) {
+    console.error('feedback: upstream answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 500));
+    return null;
+  }
+  // The issue exists even if this answer cannot be read.
+  const created = (await upstream.json().catch(() => null)) as { number?: unknown; html_url?: unknown } | null;
+  return {
+    ...(typeof created?.number === 'number' ? { number: created.number } : {}),
+    url: typeof created?.html_url === 'string' ? created.html_url : '',
   };
 }
 
@@ -761,7 +860,7 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
   const name = oneLine(input.name, LIMITS.name + 1);
   if (name.length > LIMITS.name) throw new Rejected(400, 'invalid_name');
 
-  const email = oneLine(input.email, LIMITS.email + 1);
+  const email = canonicalEmail(oneLine(input.email, Infinity));
   if (email && (email.length > LIMITS.email || !EMAIL_RE.test(email))) throw new Rejected(400, 'invalid_email');
 
   const c = isRecord(input.context) ? input.context : {};
@@ -805,7 +904,8 @@ function siteLink(value: unknown, origins: ReadonlySet<string>): string {
     if (url.origin !== DEFAULT_ORIGIN && !origins.has(url.origin)) return '';
     url.username = '';
     url.password = '';
-    return url.href;
+    // As the issue shows it, so that the record and the issue have the same address.
+    return linkTarget(url.href);
   } catch {
     return '';
   }
@@ -819,8 +919,11 @@ function siteLink(value: unknown, origins: ReadonlySet<string>): string {
 const linkTarget = (url: string): string =>
   url.replace(/[()[\]<>`\\\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 
-/** Inline code that cannot be broken out of. */
-const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
+/** Inline code that shows the text exactly and cannot be broken out of: the marks around it are longer than any row of backticks in it. */
+const code = (text: string): string => {
+  const marks = '`'.repeat(1 + Math.max(0, ...(text.match(/`+/g) ?? []).map((row) => row.length)));
+  return /^`|`$/.test(text) ? `${marks} ${text} ${marks}` : `${marks}${text}${marks}`;
+};
 
 /**
  * Visitor text that keeps its words but cannot act on GitHub: no raw HTML and no notifications.
@@ -830,12 +933,14 @@ const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
 const plain = (text: string): string =>
   text.replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/@/g, '@\u200B');
 
-/** Longer text: the visitor's own Markdown stays, without embedded images. */
-const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[');
+/** Longer text: the visitor's own Markdown stays, without embedded images and without the headings that the form itself writes. */
+const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[')
+  .replace(/^### .*$/gm, (line) => (FORM_HEADINGS.includes(line.trimEnd()) ? `\\${line}` : line));
 
-/** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it. */
-const inertLine = (text: string): string => plain(text.replace(/`/g, "'").replace(/[\\[\]]/g, '\\$&'));
+/** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it, and it is never a heading. */
+const inertLine = (text: string): string => plain(text.replace(/[\\[\]`]|^#/g, '\\$&'));
 
+/** `parseFeedbackIssue` and `parsePrivateContact` in `feedbackGithub.ts` read these two layouts back. */
 function markdown(report: Report): string {
   const { context: c } = report;
   const lines: string[] = [
@@ -889,8 +994,14 @@ function markdown(report: Report): string {
   return lines.join('\n');
 }
 
+/** The account that a report was sent with. The id is null for a sender who is not signed in, and for a cookie without one. */
+interface ReportAccount {
+  id: number | null;
+  email: string;
+}
+
 /** Private owner-only note linking optional submitter contact details to the public issue. */
-function privateMarkdown(report: Report, publicIssue: { number?: number; url: string }): string {
+function privateMarkdown(report: Report, account: ReportAccount, publicIssue: { number?: number; url: string }): string {
   const lines: string[] = [
     `**${CATEGORIES[report.category].badge}**`,
     '',
@@ -898,6 +1009,9 @@ function privateMarkdown(report: Report, publicIssue: { number?: number; url: st
   ];
   if (report.name) lines.push(`- **Name:** ${inertLine(report.name)}`);
   if (report.email) lines.push(`- **Email:** ${code(report.email)}`);
+  // The reply address can be another one. The id is what `erased_contact_hashes` knows after somebody deletes the account.
+  if (account.email) lines.push(`- **Account:** ${code(account.email)}`);
+  if (account.id !== null) lines.push(`- **Account ID:** ${code(String(account.id))}`);
   lines.push('', '### Linked Public Report');
   if (publicIssue.url) {
     lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${inertLine(report.title)}](${publicIssue.url})`);
@@ -1962,6 +2076,31 @@ async function resolveAllowedLangs(
 }
 
 /**
+ * What the session cookie says, or null when this site did not sign it or it is too old. Only D1 knows whether the account still
+ * exists and the session still counts, so this alone must never let anybody in.
+ */
+async function readSessionCookie(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<{ userId: number | null; issuedAt: number; sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
+  const token = readCookie(request, cookieNames(url).session);
+  const sessionSecret = getSessionSecret(env);
+  if (!token || !sessionSecret) return null;
+  const payload = await verifyCookiePayload(token, sessionSecret);
+  if (!payload || payload.v !== 1) return null;
+  const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  if (!sub || !email || !EMAIL_RE.test(email)) return null;
+  const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
+  const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+  // Cookies that were signed before `uid` existed do not have it. The last of them ends after `SESSION_TTL_SECONDS`.
+  const userId = Number.isSafeInteger(payload.uid) && Number(payload.uid) > 0 ? Number(payload.uid) : null;
+  const issuedAt = typeof payload.iat === 'number' ? payload.iat : NaN;
+  return { userId, issuedAt, sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
+}
+
+/**
  * Single pluggable identity seam for the entire site (`/auth/*` & `/translate*`).
  * Returns `null` when auth is configured and no valid session exists; throws `503`
  * when neither password auth, Google OIDC, nor localhost dev mode is configured.
@@ -1973,30 +2112,23 @@ export async function resolveRequestIdentity(
 ): Promise<(BaseIdentity & { userId?: number; sessionVersion?: number }) | null> {
   const sessionSecret = getSessionSecret(env);
   if (sessionSecret && (isPasswordAuthConfigured(env) || getGoogleAuthConfig(env))) {
-    const names = cookieNames(url);
-    const token = readCookie(request, names.session);
-    if (!token) return null;
-    const payload = await verifyCookiePayload(token, sessionSecret);
-    if (!payload || payload.v !== 1) return null;
-    const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
-    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-    if (!sub || !email || !EMAIL_RE.test(email)) return null;
-    const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
-    const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+    const session = await readSessionCookie(request, env, url);
+    if (!session) return null;
+    const { sub, email, name, authProvider, sessionVersion } = session;
     let mustChangePassword = false;
     let emailVerified = authProvider === 'google_oidc';
     if (env.DB) {
-      let row: { id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
+      let row: { id: number; session_version: number; created_at: string; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
       try {
         row = await env.DB.prepare(
-          'SELECT session_version, id, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
-        ).bind(email).first<{ id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
+          'SELECT session_version, id, created_at, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
+        ).bind(email).first<{ id: number; session_version: number; created_at: string; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
       } catch (error) {
         if (isMissingEmailVerifiedColumnError(error) || isMissingMustChangeColumnError(error)) {
           try {
             row = await env.DB.prepare(
-              'SELECT session_version, id, provider, role FROM users WHERE email = ? LIMIT 1',
-            ).bind(email).first<{ id: number; session_version: number; provider?: string; role?: string }>();
+              'SELECT session_version, id, created_at, provider, role FROM users WHERE email = ? LIMIT 1',
+            ).bind(email).first<{ id: number; session_version: number; created_at: string; provider?: string; role?: string }>();
           } catch (fallbackErr) {
             console.error('auth: session_version fallback lookup failed', fallbackErr);
             throw new Rejected(503, 'auth_lookup_failed');
@@ -2006,18 +2138,23 @@ export async function resolveRequestIdentity(
           throw new Rejected(503, 'auth_lookup_failed');
         }
       }
-      // Fail closed: deleted users cannot keep using an old cookie.
+      // Fail closed: deleted users cannot keep using an old cookie, also not when somebody signed up with the same address since. A
+      // cookie from before `uid` shows that only by its time: it is older than the account. A time that cannot be read is refused.
       if (!row) return null;
-      if (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version)) {
+      const sameAccount = session.userId === null
+        ? session.issuedAt >= Date.parse(row.created_at) / 1000 - SESSION_BEFORE_ACCOUNT_SECONDS
+        : session.userId === row.id;
+      if (!sameAccount) return null;
+      if (sessionVersion === null || sessionVersion !== Number(row.session_version)) {
         return null;
       }
       mustChangePassword = Number(row.must_change_password ?? 0) === 1;
       emailVerified = row.email_verified !== undefined
         ? Number(row.email_verified) === 1
         : (row.provider === 'google' || row.role === 'admin');
-      return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion: payload.sv };
+      return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion };
     }
-    return { sub, email, name, authProvider, mustChangePassword, emailVerified };
+    return { sub, email, name, authProvider, mustChangePassword, emailVerified, ...(session.userId ? { userId: session.userId } : {}) };
   }
 
   const devEmail = env.REVIEW_DEV_EMAIL?.trim().toLowerCase();
@@ -2976,7 +3113,7 @@ async function changeGoogleAccess(request: Request, env: Env, url: URL, headers:
       ).bind(new Date().toISOString(), identity.userId, identity.sessionVersion).first<{ session_version: number }>();
       if (!saved) return fail(401, 'not_authenticated');
       const session = await signCookiePayload({
-        v: 1, sub: identity.email, email: identity.email, name: identity.name, authProvider: 'password',
+        v: 1, uid: identity.userId, sub: identity.email, email: identity.email, name: identity.name, authProvider: 'password',
         sv: saved.session_version, iat: now, exp: now + SESSION_TTL_SECONDS,
       }, secret);
       response.headers.append('Set-Cookie', buildCookieHeader(names.session, session, SESSION_TTL_SECONDS, names.secure));
@@ -3139,6 +3276,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       return fail(403, 'id_token_invalid');
     }
 
+    let sessionUserId: number | undefined;
     let sessionVersion = 1;
     let sessionName = user.name;
     let sessionEmail = user.email;
@@ -3169,6 +3307,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         } else {
           await sendGoogleLinkNotification(env, linked.email, true);
         }
+        sessionUserId = linkSession.userId;
         sessionVersion = linkSession.sessionVersion;
         sessionName = linked?.display_name || linkSession.name;
         sessionEmail = linkSession.email;
@@ -3176,6 +3315,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const saved = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
         if (!saved) return fail(409, 'google_link_exists');
         if (saved.newly_linked) await sendGoogleLinkNotification(env, saved.email, true);
+        sessionUserId = saved.id;
         sessionVersion = saved.session_version;
         sessionName = saved.display_name || user.name;
         sessionEmail = saved.email;
@@ -3187,7 +3327,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionValue = await signCookiePayload(
-      { v: 1, sub: linkSession?.sub ?? user.sub, email: sessionEmail, name: sessionName,
+      { v: 1, uid: sessionUserId, sub: linkSession?.sub ?? user.sub, email: sessionEmail, name: sessionName,
         authProvider: linkSession?.authProvider ?? 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
       google.sessionSecret,
     );
@@ -3330,7 +3470,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         }
       }
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: created.id, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3402,7 +3542,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const redeemed = await redeemReviewerInvite(env.DB, token, targetEmail, passwordHash, displayName, isAdminEmail(targetEmail, env));
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: targetEmail, email: targetEmail, name: redeemed.display_name, authProvider: 'password', sv: Number(redeemed.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: redeemed.id, sub: targetEmail, email: targetEmail, name: redeemed.display_name, authProvider: 'password', sv: Number(redeemed.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3524,7 +3664,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       await clearAccountLockout(env.DB, ip, email);
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: authenticated.id, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3620,6 +3760,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const refreshed = await signCookiePayload(
           {
             v: 1,
+            uid: saved.id,
             sub: identity.sub,
             email: identity.email,
             name: saved.display_name || identity.name,
@@ -3897,6 +4038,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload({
         v: 1,
+        uid: updated.id,
         sub: updated.provider_sub || updated.email,
         email: updated.email,
         name: updated.display_name || updated.email.split('@')[0]!,

@@ -1,4 +1,4 @@
-import { fmtDate, fmtDateTime, replyErrorText, utcTitle } from './format';
+import { fmtDate, fmtDateTime, replyErrorText, syncErrorText, syncSummary, utcTitle, type FeedbackSyncResponse } from './format';
 
 interface AdminUserRow {
   id: number;
@@ -126,6 +126,8 @@ const FEEDBACK_STATUSES: ReadonlyArray<{ id: FeedbackStatus; label: string }> = 
 const PAGE_SIZE = 50;
 /** The reply dialog cannot close while a reply is on its way, so a lost connection must end the wait. */
 const REPLY_TIMEOUT_MS = 45_000;
+/** A sync reads up to ten pages from GitHub. */
+const SYNC_TIMEOUT_MS = 90_000;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -276,6 +278,9 @@ function mountAdmin(): void {
   let fbLoading = true;
   let fbError = '';
   let fbStatusNotice = '';
+  /** The last action worked, but its note also names a problem. */
+  let fbNoticeWarns = false;
+  let fbSyncing = false;
   let fbData: AdminFeedbackResponse | null = null;
   let fbSearchTimer: number | undefined;
   let fbFetchToken = 0;
@@ -518,6 +523,9 @@ function mountAdmin(): void {
     void loadFeedback();
   });
 
+  const fbSyncBtn = el('button', { type: 'button', class: 'adm-btn', title: 'Add the feedback issues on GitHub that are not in this list' }, 'Sync GitHub');
+  fbSyncBtn.addEventListener('click', () => { if (!isOff(fbSyncBtn)) void syncGitHub(); });
+
   const fbExportLink = el('a', {
     class: 'adm-link-btn adm-btn-primary',
     href: '/api/admin/feedback/export.csv',
@@ -528,7 +536,7 @@ function mountAdmin(): void {
     'div',
     { class: 'adm-toolbar' },
     fbSearchInput,
-    el('div', { class: 'adm-actions' }, fbRefreshBtn, fbExportLink),
+    el('div', { class: 'adm-actions' }, fbRefreshBtn, fbSyncBtn, fbExportLink),
   );
 
   const fbTbody = el('tbody', {});
@@ -837,6 +845,7 @@ function mountAdmin(): void {
         replyDrafts.delete(target.id);
         pendingStatus.delete(target.id);
         fbStatusNotice = `Reply sent to ${recipientOf(target)} (Reply-To: ${replyTo}).`;
+        fbNoticeWarns = false;
         closeReplyModal();
         await loadFeedback();
       })
@@ -974,6 +983,7 @@ function mountAdmin(): void {
   function clearFbNotice(): void {
     if (!fbStatusNotice && !fbError) return;
     fbStatusNotice = '';
+    fbNoticeWarns = false;
     fbError = '';
     renderFbBanner();
   }
@@ -984,7 +994,7 @@ function mountAdmin(): void {
       fbErrorSlot.replaceChildren(...(fbError ? [el('div', { class: 'adm-banner is-err', role: 'alert' }, fbError)] : []));
     }
     if (fbNoticeSlot.textContent !== notice) {
-      fbNoticeSlot.replaceChildren(...(notice ? [el('div', { class: 'adm-banner is-ok' }, notice)] : []));
+      fbNoticeSlot.replaceChildren(...(notice ? [el('div', { class: fbNoticeWarns ? 'adm-banner' : 'adm-banner is-ok' }, notice)] : []));
     }
   }
 
@@ -1141,6 +1151,8 @@ function mountAdmin(): void {
     setOff(fbPrevBtn, fbLoading || fbOffset <= 0);
     setOff(fbNextBtn, fbLoading || fbOffset + PAGE_SIZE >= total);
     setOff(fbRefreshBtn, fbLoading);
+    setOff(fbSyncBtn, fbSyncing);
+    fbSyncBtn.textContent = fbSyncing ? 'Syncing…' : 'Sync GitHub';
     restoreFbFocus(held);
   }
 
@@ -1229,6 +1241,44 @@ function mountAdmin(): void {
     }
   }
 
+  /** Copies missing feedback issues from GitHub into the list. The server never changes a status or a reply. */
+  async function syncGitHub(): Promise<void> {
+    fbSyncing = true;
+    clearFbNotice();
+    renderFeedback();
+    let problem = '';
+    try {
+      const res = await fetch('/api/admin/feedback/sync-github', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+      });
+      if (res.status === 401) {
+        window.location.assign('/admin');
+        return;
+      }
+      const body = (await res.json().catch(() => null)) as FeedbackSyncResponse | null;
+      if (res.ok && body?.ok) {
+        fbStatusNotice = syncSummary(body);
+        fbNoticeWarns = Boolean(body.warnings?.length);
+      } else {
+        problem = syncErrorText(body, res.status);
+      }
+    } catch {
+      problem = 'Could not sync GitHub feedback: network error.';
+    }
+    fbSyncing = false;
+    if (problem) {
+      fbError = problem;
+      renderFeedback();
+    } else {
+      await loadFeedback();
+    }
+    // On a phone in landscape the button can be in view while the banner is above the screen.
+    (fbErrorSlot.children[0] ?? fbNoticeSlot.children[0])?.scrollIntoView({ block: 'nearest' });
+  }
+
   /** Run one write for one row, then reload the list. A failed write keeps the row as it was and says why. */
   async function changeFbRow(id: number, init: RequestInit, failed: string, done: string, onDone: () => void): Promise<void> {
     if (busyRows.has(id)) return;
@@ -1249,6 +1299,7 @@ function mountAdmin(): void {
     }
     onDone();
     fbStatusNotice = done;
+    fbNoticeWarns = false;
     await loadFeedback();
   }
 
