@@ -1042,7 +1042,9 @@ export async function initWebGpuRuntime(options: {
             stencilBuffer: false,
           });
           target.texture.flipY = false;
-          const depthMat = new MeshBasicNodeMaterial({ side: THREE.FrontSide });
+          // The renderer hands on `transparent` from each caster. This target holds one channel, so a pipeline that blends by alpha is refused by WebGPU,
+          // and with it the whole pass. A depth is never blended.
+          const depthMat = new MeshBasicNodeMaterial({ side: THREE.FrontSide, blending: THREE.NoBlending });
           depthMat.name = 'webgpu-near-shadow-depth';
           // Write exact WebGPU ortho clip depth [0, 1] into R16F for 6-tap Vogel PCF sampling in HouseSunNode.
           const clipPos = cameraProjectionMatrix.mul(vec4(positionView, float(1.0)));

@@ -18,6 +18,11 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Along `sw → bend` (Western Wall), `-c` is WEST (outward toward Kotel Plaza / Robinson's Arch) and `+c` is EAST (inward).
   - *Past bug avoided:* Placing Huldah exit stair hoods on `+c` instead of `-c` pointed the stone hoods backward; checking segment bearing fixed orientation cleanly.
 
+### Metres of the stage are not metres of the world
+- The visitor can choose an *amah* of `0.48`, `0.54` or `0.576 m`, and then the root of the scene is scaled by `1`, `1.125` or `1.2`. Only at `0.48 m` are the two kinds of metres the same, so a mix of them is invisible there.
+- **The hands of a Kohen (`setPose` of `animatedKohen` in `korbanosStage.ts`) take places of the group in which he stands**, and never the result of `localToWorld` or `matrixWorld`. The solver once undid the scale of the world on places that never had it, and at `0.576 m` the hands were up to a metre from the *Mizrak*.
+- Compare the whole stage at each size with that at `0.48 m`: every matrix, brought back into the space of the stage, must be the same. `scripts/test-cycle22-mantaflow-blood-fluid.mjs` does this for every rite in every era.
+
 ---
 
 ## 2. Floor Offsets, Elevations & Avoiding Buried Geometry
@@ -220,7 +225,30 @@ Rigged hero human figures, sculpted sacred headwear, and close-up organic assets
 
 ---
 
-## 9. Required Verification Before Every Commit / Push
+## 9. Liquids From a Solver (Mantaflow FLIP Caches)
+
+The thrown, poured and sprinkled blood of the *Korbanos* is baked with Blender 5.3 (`scripts/baku/bake-mantaflow-blood-fluid.mjs` and `mantaflow-blood-fluid.py`) and played by `src/builders/bloodFluidCache.ts`. What we learned:
+
+- **Blender 5.3 does not apply surface tension to liquids.** Its script asks Mantaflow for the pressure without the level set, and then the tension is left out silently: a thread at rest never draws itself together. The bake wraps `manta.solvePressure` and passes the level set and its curvature. Check any new solver version with a thread at rest: its ends must draw in at about `sqrt(2 * tension / (density * radius))`.
+- **The walls of the solver have no friction.** Blood on a wall falls freely and is gone in a quarter of a second. The bake slows the cells that touch the stone by the drag of a draining film, `3 * viscosity / (density * thickness^2)`.
+- **Know the units.** Mantaflow counts 2.5 time units in a second, and lengths in cells. Run `--calibrate` after a change of version: a thrown block must follow the path of a falling body.
+- **Never bend one frame into the next.** A liquid parts and joins, so each frame has triangles of its own. Between frames each corner moves on with its stored speed. Check that way as well as the frames: where the blood struck, long triangles cut the edge of the stone by 9 mm between two frames that were both right. The packer slows such corners down.
+- **Bake before one altar, lay it over all of them.** The cache has its origin at the edge that is struck, and both walls are its axes. At the stone nothing is bent, so blood that lies on the wall in the bake lies on it in every era and at every size of the *amah*. Only the flight between the lip and the stone is stretched.
+- **Bake on one thread.** On several threads the rounding differs from run to run, and with it the triangles. With `--threads=1` (the default) two bakes gave the same bytes.
+- **Give a moving mesh a fixed box.** The engine measures each mesh once and later hides what lies outside the view by that box. Blood that was measured before its first drop stayed hidden for the rest of the rite. `playFluid` takes a box that holds the whole clip.
+- **Give the solver room above the flight.** The ceiling of its space is a wall. The first throw touched it at the top of its arc and was pressed into a flat slab. Compare the highest point of each frame with the domain before you change the shape of the source.
+- **Make a sheet thinner about its own middle.** The solver draws nothing thinner than some three cells, so blood in the air is drawn half as thick. Done about the arc of the flight, this also took away half of the hollow, and the sheet looked flat. `slimmed()` in the packer now finds the middle of the sheet at each corner.
+- **What hangs on something must not move with its own speed.** Between two frames the player moved the sheet 2.5 cm off the lip of the *Mizrak* and put it back with the next frame. While the bowl pours, the stored speed now grows from nothing at the lip. Look at such a join in steps of one millisecond, and take the largest gap, not the smallest. At 60 pictures a second a gap of 12 mm that lasted 2 ms was missed.
+- **An arc begins at the lip.** The first drop of a throw still lies in the bowl, behind the lip. When the warp carried the arc backward past the lip, a throw that goes down lifted that drop 39 mm above the rim. Behind the lip the blood keeps the place that the solver gave it.
+- **The solver leaves an empty cell in the corner between a wall and a floor.** Blood that runs down a wall then hangs above its own pool. `meniscus()` in the Blender script fills that corner with a hollow bead before the surface is reduced. The bead must go on beside the film too, where a low ridge of blood lies along the wall and the pool begins a little before it. Count the bodies in every frame, then look into the corner along slanted lines for any dry place that blood encloses: one body can still have an open slit.
+- **Look for flat triangles after the numbers are rounded.** On the grid of 0.2 mm a thin triangle can lose its area. The packer takes such triangles out and checks that the skin is still closed.
+- **Blood leaves a hand that moves.** Take the starting place from the finger of the figure that is drawn, at the moment at which the hand stops, and drive both by one clock (`SPRINKLING` in `kohanim.ts`). Two loops of different length drift apart, however well each of them looks.
+- **A variant of the altar may need a place of its own for the blood.** By R. Yose the altar of the wilderness is ten *amos* high, and the bank of its ramp covers the foot of the south wall. There the throw goes to 3.7 *amos*, where that wall is free. A test may count a wet place only when nothing stands between it and the open court. Do not count what lies on the bank instead.
+- **Measure against the altar as it is drawn.** `scripts/test-cycle22-mantaflow-blood-fluid.mjs` looks for crossings between the blood and the triangles of the real altar, its *Karkov*, staves and rings, and does not trust the numbers of the builder.
+
+---
+
+## 10. Required Verification Before Every Commit / Push
 
 1. `npm run typecheck` — zero TypeScript errors.
 2. `npm test` — passes all pure-Hebrew, source-parity, `sourceId`, shittos, story/scene count, and scene-batch checks.

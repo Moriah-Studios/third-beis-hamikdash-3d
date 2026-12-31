@@ -41,6 +41,10 @@ export interface BuiltKohanim {
    */
   update: (elapsed: number, onlyStations?: ReadonlySet<string> | THREE.Vector3, viewerWorldPos?: THREE.Vector3) => void;
   getStationWorldPos?: (stationId: string, out: THREE.Vector3) => boolean;
+  /** Only the Kohen Gadol who sprinkles: draws him at `elapsed` with his strokes at `clock` (`SPRINKLING`), which else run from 0 on with `elapsed`. */
+  sprinkle?: (elapsed: number, clock: number) => void;
+  /** Only the Kohen Gadol who sprinkles: the tip of his right forefinger as he stands now, in the world. */
+  fingertip?: (out: THREE.Vector3) => THREE.Vector3;
   dispose?: () => void;
 }
 
@@ -6720,10 +6724,16 @@ const CLOUD_TIP: Track = [0, 0, 18, 0];
 const CLOUD_BOW: Track = [0, 0, 18, 0];
 const CLOUD_HEAD: Track = [0, 0, 4, 0.04, 9, 0.04, 13, 0, 18, 0];
 
-/** He dips his finger for every stroke: one up and seven down. Yoma 5:3–4. */
-const SPRINKLE_SECONDS = 1.5;
+/**
+ * He dips his finger for every stroke: one up and seven down (Yoma 5:3–4), and then the hand rests. Each stroke lasts `seconds`, and `release` seconds after
+ * it began the finger stops, so that the blood flies on.
+ */
+export const SPRINKLING = { strokes: 8, seconds: 1.5, release: 1.13 } as const;
+const SPRINKLE_SECONDS = SPRINKLING.seconds;
 const DIP: Track = [0, 0, 0.14, 0, 0.46, 1, 0.68, 1, 0.96, 0, SPRINKLE_SECONDS, 0];
-const FLICK: Track = [0, 0, 0.75, 0, 1, -1, 1.13, 1, 1.29, 0.8, SPRINKLE_SECONDS, 0];
+const FLICK: Track = [0, 0, 0.75, 0, 1, -1, SPRINKLING.release, 1, 1.29, 0.8, SPRINKLE_SECONDS, 0];
+/** The end of the outstretched forefinger (`HANDS.finger`), in metres in the space of its hand. */
+const FOREFINGER_TIP = v3(0.0316, -0.0101, 0.1786);
 
 // The blessing passes from the middle to the right and to the left. At its end they bow.
 const BLESSING_BOW: Track = [0, 0, 13, 0, 14.6, 0.2, 16, 0.2, 17.6, 0, 18, 0];
@@ -6764,7 +6774,7 @@ function sidestep(from: number, to: number, share: number): void {
 }
 
 /** Set one figure for one moment. A pure function of `t`. */
-function animate(f: Figure, t: number): void {
+function animate(f: Figure, t: number, strokes = t): void {
   f.lastT = t;
   const p = f.phase;
   const m = Object.assign(move, still);
@@ -7033,11 +7043,11 @@ function animate(f: Figure, t: number): void {
       break;
     }
     case 'sprinkling': {
-      const count = Math.floor(t / SPRINKLE_SECONDS);
+      const count = Math.floor(strokes / SPRINKLE_SECONDS);
       m.yaw *= 0.2;
-      if (count >= 8) break;
-      const dip = play(DIP, t);
-      const flick = play(FLICK, t);
+      if (count >= SPRINKLING.strokes) break;
+      const dip = play(DIP, strokes);
+      const flick = play(FLICK, strokes);
       const upward = count === 0;
       // Over the bowl, then a stroke up, or one down that is a little lower each time.
       m.rightY = 0.62 * dip;
@@ -7594,7 +7604,13 @@ export function createKohenGadolFigure(
     asyncWorker = undefined;
   };
   update(0);
-  return { group: figure, update, dispose };
+  if (pose !== 'sprinkling') return { group: figure, update, dispose };
+  const hand = figure.getObjectByName('joint: hand R')!;
+  return {
+    group: figure, update, dispose,
+    sprinkle: (elapsed, clock) => animate(motion, elapsed, clock),
+    fingertip: (out) => { hand.updateWorldMatrix(true, false); return out.copy(FOREFINGER_TIP).applyMatrix4(hand.matrixWorld); },
+  };
 }
 
 /**

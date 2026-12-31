@@ -1050,6 +1050,8 @@ interface IndividualStageSpec {
   readonly korbanStage: KorbanStageKind
   readonly cameraKind?: KorbanStageKind
   readonly lighting?: SequenceStage['sceneState']['lighting']
+  /** Where the Kohen Gadol serves in this stage. Without it he is not needed. */
+  readonly kohenGadolSpot?: SequenceStage['sceneState']['kohenGadolSpot']
   readonly en: StageText
   readonly he: StageText
 }
@@ -1339,6 +1341,8 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'pnimis_2_heichal',
         durationSec: 12,
         korbanStage: 'korban_chatas_pnimis',
+        // The Kohen Gadol himself sprinkles before the Paroches, as in the whole Seder HaKorbanos (Vayikra 4:5-6, 4:16-17).
+        kohenGadolSpot: 'paroches_sprinkle',
         en: {
           title: 'Seven Paroches sprinklings & Golden Altar horns',
           subtitle: 'Inside the Heichal · Finger dipping for every stroke',
@@ -2398,7 +2402,7 @@ function buildIndividualKorbanSequence(id: IndividualKorbanSequenceId, era: Temp
       id: s.id,
       durationSec: s.durationSec,
       cameraAmos: KORBAN_STAGE_PLACE[s.id] ? PLACE_VIEWS[KORBAN_STAGE_PLACE[s.id]!][era] : views[s.cameraKind ?? s.korbanStage],
-      sceneState: scene(s.korbanStage, { lighting: s.lighting ?? 'midday' }),
+      sceneState: scene(s.korbanStage, { lighting: s.lighting ?? 'midday', ...(s.kohenGadolSpot ? { kohenGadolSpot: s.kohenGadolSpot } : {}) }),
       en: { ...s.en, ...changes?.stages[s.id]?.en },
       he: { ...s.he, ...changes?.stages[s.id]?.he },
     })),
