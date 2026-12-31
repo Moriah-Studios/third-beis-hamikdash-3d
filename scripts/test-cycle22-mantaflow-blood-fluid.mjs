@@ -1,0 +1,929 @@
+#!/usr/bin/env node
+/**
+ * Regression suite of cycle 22: the blood of the Korbanos as a liquid that Mantaflow solved.
+ *
+ *   files      the three caches: licence, size, 16-bit indices, closed skins, finite numbers, and a shape that parts and joins as a liquid does
+ *   stage      what is drawn: the blood leaves at the lip, goes round the edge of the altar on both walls, stays below the red line and out of the stone,
+ *              the Karkov, the staves and the rings, in all eras and at the three sizes of the amah
+ *   life       asked for only when a rite needs it, the same picture for the same moment, everything freed, and the old strands when a file does not come
+ *   engine     one-sided, indexed, no lamps, no fallback on WebGPU, and the constants of both shaders are the same objects
+ *   dist       (when dist/ is there) not part of the start, and listed for offline use
+ *   browser    WebGL2 and WebGPU in Chromium: no error of a shader, and the pictures
+ *
+ * It decodes the files with a reader of its own and measures the triangles that are drawn, not what the builders say about them.
+ *
+ *   node scripts/test-cycle22-mantaflow-blood-fluid.mjs [--only "<pattern>"] [--amah 0.48] [--skip-browser] [--capture-dir .task/track22-visual]
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
+import { homedir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import zlib from 'node:zlib';
+import * as THREE from 'three';
+import { createServer } from 'vite';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const AMAH = 0.48;
+const { values: args } = parseArgs({ options: { only: { type: 'string' }, 'skip-browser': { type: 'boolean', default: false }, 'capture-dir': { type: 'string', default: '' }, amah: { type: 'string' } } });
+/** The sizes of the amah to measure. `--amah` picks one, so that the sizes can be measured at the same time. */
+const SIZES = args.amah ? [Number(args.amah)] : [0.48, 0.54, 0.576];
+const ONLY = args.only ? new RegExp(args.only, 'i') : null;
+/** A whole run measures the stage in one process for each size, at the same time as the other checks. */
+const APART = !args.amah && !ONLY;
+let [passed, failed] = [0, 0];
+/** The stages that the check of now has opened. One that fails does not get to close its own. */
+const opened = [];
+const check = async (name, fn) => {
+  if ((ONLY && !ONLY.test(name)) || (APART && name.startsWith('stage:'))) return;
+  const from = performance.now();
+  try {
+    const note = await fn();
+    passed++;
+    console.log(`  PASS  ${name}${note ? ` — ${note}` : ''} (${((performance.now() - from) / 1000).toFixed(1)} s)`);
+  } catch (error) {
+    failed++;
+    console.log(`  FAIL  ${name}\n        ${String(error?.stack ?? error).split('\n').slice(0, 8).join('\n        ')}`);
+    for (const stage of opened) try { stage.dispose(); } catch { /* it was closed */ }
+  }
+  opened.length = 0;
+};
+
+// ---------------------------------------------------------------------------
+// A reader of the files, written from the description of the format and not from the one of the app
+// ---------------------------------------------------------------------------
+
+const RITES = ['zerikah', 'shefichah', 'hazaah'];
+const fileOf = (rite) => join(ROOT, `public/models/fluid/korbanos_${rite}_flip.bin`);
+
+function decode(rite) {
+  const zipped = readFileSync(fileOf(rite));
+  const raw = zlib.gunzipSync(zipped);
+  assert.equal(raw.toString('latin1', 0, 8), 'MKFLIP01');
+  const length = raw.readUInt32LE(8);
+  const header = JSON.parse(raw.toString('utf8', 12, 12 + length));
+  let at = 12 + length;
+  const stream = (n) => { const s = raw.subarray(at, at + n); assert.equal(s.length, n); at += n; return s; };
+  const clips = header.clips.map((clip) => {
+    const verts = clip.verts.reduce((a, b) => a + b, 0), corners = 3 * clip.tris.reduce((a, b) => a + b, 0);
+    const place = [0, 1, 2].map(() => {
+      const [low, high] = [stream(verts), stream(verts)], out = [];
+      let last = 0;
+      for (let i = 0; i < verts; i++) { const z = low[i] + 256 * high[i]; last = (last + (z % 2 ? -(z + 1) / 2 : z / 2) + 65536) % 65536; out.push(last); }
+      return out;
+    });
+    const bytes = Array.from({ length: 6 }, () => { const s = stream(verts), out = []; let last = 0; for (let i = 0; i < verts; i++) { last = (last + s[i]) % 256; out.push(last); } return out; });
+    const [low, high] = [stream(corners), stream(corners)];
+    const signed = (x) => (x > 127 ? x - 256 : x);
+    let [v0, c0] = [0, 0];
+    const frames = clip.times.map((time, k) => {
+      const n = clip.verts[k], m = 3 * clip.tris[k];
+      const places = Array.from({ length: n }, (_, i) => [0, 1, 2].map((a) => header.origin[a] + place[a][v0 + i] * header.step));
+      const speeds = Array.from({ length: n }, (_, i) => [3, 4, 5].map((a) => signed(bytes[a][v0 + i]) * header.speedStep));
+      const turns = Array.from({ length: n }, (_, i) => [signed(bytes[0][v0 + i]), signed(bytes[1][v0 + i])]);
+      const deep = Array.from({ length: n }, (_, i) => bytes[2][v0 + i] * header.deepStep);
+      const index = [];
+      let next = 0;
+      for (let i = 0; i < m; i++) { const back = low[c0 + i] + 256 * high[c0 + i]; index.push(next - back); if (!back) next++; }
+      v0 += n; c0 += m;
+      return { time, places, speeds, turns, deep, index, used: next };
+    });
+    return { ...clip, frames, wetMap: clip.wet ? [...stream(clip.wet.cols * clip.wet.rows)] : null };
+  });
+  assert.equal(at, raw.length, 'bytes are left over');
+  return { zipped, header, clips };
+}
+const files = Object.fromEntries(RITES.filter((rite) => existsSync(fileOf(rite))).map((rite) => [rite, decode(rite)]));
+
+/** How many bodies of blood there are, how much blood it is, and how many edges do not have just two faces. */
+function shapeOf({ places, index }) {
+  const up = places.map((_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const edges = new Map();
+  let volume = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    const c = [index[t], index[t + 1], index[t + 2]], [p, q, r] = c.map((i) => places[i]);
+    up[top(c[1])] = top(c[0]); up[top(c[2])] = top(c[0]);
+    for (let k = 0; k < 3; k++) { const [a, b] = [c[k], c[(k + 1) % 3]], key = Math.min(a, b) * 65536 + Math.max(a, b), both = edges.get(key) ?? [0, 0]; both[a < b ? 0 : 1]++; edges.set(key, both); }
+    volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
+  }
+  return { bodies: new Set(places.map((_, i) => top(i))).size, volume, open: [...edges.values()].filter(([a, b]) => a !== 1 || b !== 1).length };
+}
+
+if (!args.amah) console.log('=== Cycle 22: Mantaflow FLIP blood of the Korbanos ===');
+const others = !APART ? [] : SIZES.map((size) => new Promise((done) => {
+  const child = spawn(process.execPath, [import.meta.filename, '--skip-browser', '--amah', String(size), '--only', '^stage:'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let text = '';
+  child.stdout.setEncoding('utf8').on('data', (part) => { text += part; });
+  child.on('close', (code) => done({ size, code, text }));
+}));
+
+await check('files: three caches with their licence in plain text, together at most 1.4 MB', () => {
+  assert.deepEqual(Object.keys(files), RITES, 'a cache is missing');
+  let total = 0;
+  for (const rite of RITES) {
+    const { zipped, header } = files[rite];
+    total += zipped.length;
+    assert.ok(zipped[3] & 16, `${rite}: the gzip header has no comment`);
+    const note = zipped.toString('latin1', 10, zipped.indexOf(0, 10));
+    assert.match(note, /SPDX-License-Identifier: GPL-3\.0-or-later/);
+    assert.match(note, /Mantaflow FLIP[^]*Blender/);
+    assert.equal(header.license, 'GPL-3.0-or-later');
+    assert.equal(header.rite, rite);
+    assert.equal(header.solver, 'Mantaflow FLIP');
+    assert.match(header.blender, /^5\.3/);
+    // Blood: its density, its viscosity (3.5 to 4.5 mPa s) and a real surface tension.
+    const { density, viscosity, surfaceTension, flipRatio } = header.physics;
+    assert.ok(density > 1040 && density < 1070 && viscosity >= 0.0035 && viscosity <= 0.0045 && surfaceTension > 0.05 && surfaceTension < 0.065 && flipRatio === 0.97);
+  }
+  assert.ok(total <= 1.4 * 1024 * 1024, `${total} bytes`);
+  return RITES.map((rite) => `${rite} ${(files[rite].zipped.length / 1024).toFixed(0)} KB`).join(', ') + `, together ${(total / 1024).toFixed(0)} KB`;
+});
+
+await check('files: every frame is a closed skin of finite corners with 16-bit indices, normals that look outward, and blood behind each corner', () => {
+  let [frames, triangles, most] = [0, 0, 0];
+  for (const rite of RITES) for (const clip of files[rite].clips) for (const f of clip.frames) {
+    const where = `${rite}/${clip.name} at ${f.time.toFixed(3)} s`;
+    frames++;
+    triangles += f.index.length / 3;
+    most = Math.max(most, f.index.length / 3);
+    assert.ok(f.places.length > 3 && f.places.length < 65536 && f.used === f.places.length, `${where}: corners that no triangle has`);
+    assert.ok(f.index.every((i) => i >= 0 && i < f.places.length), `${where}: index`);
+    assert.ok(f.places.flat().every((x) => Number.isFinite(x) && Math.abs(x) < 3), `${where}: place`);
+    assert.ok(f.speeds.flat().every((x) => Number.isFinite(x) && Math.abs(x) <= 6.4), `${where}: speed`);
+    assert.ok(f.deep.every((x) => x > 0 && x <= 0.0511), `${where}: thickness`);
+    const { volume, open } = shapeOf(f);
+    assert.equal(open, 0, `${where}: ${open} edges are not closed`);
+    assert.ok(volume > 0, `${where}: the skin is inside out`);
+    // The stored normals against those of the faces.
+    let [along, all] = [0, 0];
+    for (let t = 0; t < f.index.length; t += 3) {
+      const [p, q, r] = [0, 1, 2].map((k) => new THREE.Vector3(...f.places[f.index[t + k]]));
+      const face = q.sub(p).cross(r.sub(p));
+      for (let k = 0; k < 3; k++) {
+        const [u, v] = f.turns[f.index[t + k]].map((x) => x / 127);
+        const n = new THREE.Vector3(u, v, 1 - Math.abs(u) - Math.abs(v));
+        if (n.z < 0) n.set((1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1), n.z);
+        const share = n.normalize().dot(face);
+        assert.ok(Number.isFinite(share));
+        along += share;
+        all += face.length();
+      }
+    }
+    assert.ok(along > 0.75 * all, `${where}: normals look away from their faces (${(along / all).toFixed(2)})`);
+  }
+  assert.ok(most <= 3400, `${most} triangles in one frame`);
+  return `${frames} frames, ${triangles} triangles, at most ${most} in one`;
+});
+
+await check('files: the throw is one sheet that strikes, parts into drops and runs down both walls: no frame is the last one bent', () => {
+  const [clip] = files.zerikah.clips;
+  const at = (time) => clip.frames.reduce((a, b) => (Math.abs(b.time - time) < Math.abs(a.time - time) ? b : a));
+  const steps = clip.frames.slice(1).filter((f, k) => f.places.length !== clip.frames[k].places.length || f.index.length !== clip.frames[k].index.length).length;
+  assert.ok(steps > 0.9 * (clip.frames.length - 1), `only ${steps} frames have triangles of their own`);
+  const [launch, flight] = [shapeOf(at(0.1)), shapeOf(at(clip.impact * 0.75))];
+  const bodies = clip.frames.filter((f) => f.time > clip.impact).map((f) => shapeOf(f).bodies);
+  const splash = Math.max(...bodies);
+  assert.equal(launch.bodies, 1, 'the sheet leaves the bowl in one piece');
+  assert.ok(flight.bodies <= 4, `the sheet falls apart in the air: ${flight.bodies} parts`);
+  assert.ok(splash >= 8, `a splash has many drops, not ${splash}`);
+  // It is broad and thin on its way, and not a rope: its breadth against its thickness.
+  const sheet = at(clip.impact * 0.6);
+  const across = sheet.places.map(([x, , z]) => (x - z) * Math.SQRT1_2);
+  const breadth = Math.max(...across) - Math.min(...across), thick = [...sheet.deep].sort((a, b) => a - b)[sheet.deep.length >> 1];
+  assert.ok(breadth > 0.1 && breadth > 3 * thick, `breadth ${breadth.toFixed(3)} m, thickness ${thick.toFixed(3)} m`);
+  // Blood goes neither lost nor grows on its way.
+  const volumes = clip.frames.filter((f) => f.time > 0.2 && f.time < clip.impact * 0.95).map((f) => shapeOf(f).volume);
+  assert.ok(Math.max(...volumes) < 1.8 * Math.min(...volumes), `the volume goes from ${(Math.min(...volumes) * 1e6).toFixed(0)} to ${(Math.max(...volumes) * 1e6).toFixed(0)} ml`);
+  return `${clip.frames.length} frames, 1 body at the lip, up to ${splash} in the splash, ${(breadth * 100).toFixed(0)} cm broad and ${(thick * 1000).toFixed(0)} mm thick in the air, ${(volumes[0] * 1e6).toFixed(0)} ml`;
+});
+
+await check('files: in its own frame the throw leaves the lip, strikes the edge, covers both walls and is never in the stone', () => {
+  const [clip] = files.zerikah.clips;
+  const lip = new THREE.Vector3(...clip.from);
+  const first = Math.min(...clip.frames.filter((f) => f.time <= 0.1).flatMap((f) => f.places.map((p) => lip.distanceTo(new THREE.Vector3(...p)))));
+  assert.ok(first <= 0.015, `the blood begins ${(first * 1000).toFixed(1)} mm from the lip`);
+  let deepest = Infinity;
+  const reach = { x: [0, 0, 0], z: [0, 0, 0] };
+  for (const f of clip.frames) {
+    for (let t = 0; t < f.index.length; t += 3) {
+      const p = [0, 1, 2].map((k) => f.places[f.index[t + k]]);
+      for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+        const [x, y, z] = [0, 1, 2].map((k) => (p[0][k] * a + p[1][k] * b + p[2][k] * (4 - a - b)) / 4);
+        // The stone is where both are below 0.
+        deepest = Math.min(deepest, Math.max(x, z));
+        for (const [near, along, side] of [[x, -z, reach.x], [z, -x, reach.z]]) if (near < 0.01 && along > 0) { side[0] = Math.max(side[0], along); side[1] = Math.max(side[1], y); side[2] = Math.min(side[2], y); }
+      }
+    }
+  }
+  assert.ok(deepest > -0.0005, `blood is ${(-deepest * 1000).toFixed(2)} mm in the stone`);
+  for (const [side, [along, up, down]] of Object.entries(reach)) assert.ok(along > 0.14 && up > 0.03 && down < -0.3, `wall ${side}: ${along.toFixed(2)} m along, ${up.toFixed(2)} up, ${down.toFixed(2)} down`);
+  return `starts ${(first * 1000).toFixed(1)} mm from the lip; reaches ${Object.values(reach).map(([a, u, d]) => `${(a * 100).toFixed(0)} cm along, ${(u * 100).toFixed(0)} up, ${(-d * 100).toFixed(0)} down`).join(' and ')}`;
+});
+
+await check('files: the two pours go round without a jump, and the flick is a thread that is pinched into drops', () => {
+  const notes = [];
+  const names = files.shefichah.clips.map((c) => c.name).sort();
+  assert.deepEqual(names, ['floor', 'wall']);
+  for (const clip of files.shefichah.clips) {
+    assert.ok(clip.loop);
+    const volumes = clip.frames.map((f) => shapeOf(f).volume), [a, b] = [volumes.at(-1), volumes[0]];
+    assert.ok(Math.abs(a - b) < 0.2 * Math.max(a, b), `${clip.name}: ${(a * 1e6).toFixed(0)} ml becomes ${(b * 1e6).toFixed(0)} ml where it begins again`);
+    // The stream is unbroken from the lip to the stone in nearly every frame.
+    const tall = clip.frames.filter((f) => { const ys = f.places.map((p) => p[1]); return Math.max(...ys) > clip.from[1] - 0.02 && Math.min(...ys) < 0.03; });
+    assert.equal(tall.length, clip.frames.length, `${clip.name}: the pour does not reach from the lip to the stone`);
+    notes.push(`${clip.name} ${clip.frames.length} frames`);
+  }
+  const [flick] = files.hazaah.clips;
+  const bodies = flick.frames.map((f) => shapeOf(f).bodies);
+  assert.equal(bodies[0], 1);
+  assert.ok(Math.max(...bodies) >= 4, `the thread comes apart into ${Math.max(...bodies)} drops`);
+  assert.ok(bodies.at(-1) >= 3);
+  return `${notes.join(', ')}; the flick goes from 1 body to ${Math.max(...bodies)}`;
+});
+
+// ---------------------------------------------------------------------------
+// The stage as it is drawn
+// ---------------------------------------------------------------------------
+
+const pen = new Proxy({}, {
+  get: (own, key) => own[key] ?? (key === 'getImageData' || key === 'createImageData' ? (...size) => ({ width: size.at(-2), height: size.at(-1), data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 8 }) : () => pen),
+  set: (own, key, value) => { own[key] = value; return true; },
+});
+globalThis.ImageData ??= class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+globalThis.document ??= { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) };
+const warn = console.warn;
+console.warn = (...words) => { if (!/did not load|parameter 'map' has value of undefined|aerial/i.test(String(words[0]))) warn(...words); };
+
+/** The network: only the caches come over it. `mode` can break it. */
+const net = { asked: [], mode: 'ok' };
+globalThis.fetch = async (request) => {
+  const { pathname } = new URL(typeof request === 'string' ? request : request.url, 'https://mikdash.app');
+  net.asked.push(pathname);
+  if (!/^\/models\/fluid\/korbanos_\w+_flip\.bin$/.test(pathname)) return new Response('', { status: 404 });
+  if (net.mode === 'offline') throw new TypeError('Failed to fetch');
+  if (net.mode === 'missing') return new Response('', { status: 404 });
+  const bytes = readFileSync(join(ROOT, 'public', pathname));
+  return new Response(net.mode === 'broken' ? bytes.subarray(0, bytes.length >> 1) : net.mode === 'other' ? zlib.gzipSync('<!doctype html>') : bytes, { status: 200 });
+};
+const unhandled = [];
+process.on('unhandledRejection', (error) => unhandled.push(String(error?.message ?? error)));
+
+const vite = await createServer({
+  root: ROOT, configFile: false, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] },
+  plugins: [{ name: 'peek-variants', transform(code, id) { return id.endsWith('/src/builders/shittahVisuals.ts') ? `${code}\nexport { VARIANT_VISIBILITY as __variants };` : undefined; } }],
+});
+const load = (name) => vite.ssrLoadModule(`/src/${name}.ts`);
+const seen = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+const isLiquid = (o) => o.isMesh && /:fluid-/.test(o.name) && seen(o);
+const meshes = (root, wanted) => { const list = []; root.traverse((o) => { if (wanted(o)) list.push(o); }); return list; };
+const pause = () => new Promise((r) => setTimeout(r, 5));
+const until = async (done, seconds = 20) => { const end = performance.now() + seconds * 1000; while (!done()) { assert.ok(performance.now() < end, 'waited too long'); await pause(); } };
+
+/** The triangles of a mesh as they are drawn, in the world: nine numbers each. */
+function drawn(mesh, near = null) {
+  const out = [], { index, attributes: { position }, drawRange } = mesh.geometry;
+  const end = Math.min(index ? index.count : position.count, drawRange.start + drawRange.count), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  const places = new Float64Array(position.count * 3), [low, high] = near ? [near.min.toArray(), near.max.toArray()] : [];
+  mesh.updateWorldMatrix(true, false);
+  for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
+    if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, m); m.premultiply(mesh.matrixWorld); } else m.copy(mesh.matrixWorld);
+    for (let i = 0; i < position.count; i++) v.fromBufferAttribute(position, i).applyMatrix4(m).toArray(places, i * 3);
+    for (let i = drawRange.start; i < end; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((j) => 3 * (index ? index.getX(i + j) : i + j));
+      let away = false;
+      if (near) for (let d = 0; d < 3 && !away; d++) away = Math.max(places[a + d], places[b + d], places[c + d]) < low[d] || Math.min(places[a + d], places[b + d], places[c + d]) > high[d];
+      if (!away) for (const p of [a, b, c]) out.push(places[p], places[p + 1], places[p + 2]);
+    }
+  }
+  return out;
+}
+/** The app measures a mesh once and hides it where that box is out of view (`visibility.ts`). So the box must hold the blood of every moment. */
+const holds = (mesh, samples, where) => {
+  const box = mesh.geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld).expandByScalar(1e-4), all = samples.reduce((b, l) => (l.length ? b.union(boxOf(l)) : b), new THREE.Box3());
+  assert.ok(box?.containsBox(all), `${where}: the blood leaves the box by which the app decides whether to draw it: ${JSON.stringify([box, all])}`);
+  const { x, y, z } = box.getSize(new THREE.Vector3());
+  assert.ok(Math.max(x, y, z) < 5, `${where}: that box is ${Math.max(x, y, z).toFixed(1)} m wide`);
+};
+const boxOf = (list) => {
+  const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (let i = 0; i < list.length; i++) { const x = list[i], k = i % 3; if (x < low[k]) low[k] = x; if (x > high[k]) high[k] = x; }
+  return new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
+};
+
+/** How many triangles of `a` go through one of `b`. */
+function crossings(a, b) {
+  const [ab, ac, d, s, h, w] = Array.from({ length: 6 }, () => new THREE.Vector3());
+  const pierces = (l, p, q, t, j) => {
+    ab.set(t[j + 3] - t[j], t[j + 4] - t[j + 1], t[j + 5] - t[j + 2]); ac.set(t[j + 6] - t[j], t[j + 7] - t[j + 1], t[j + 8] - t[j + 2]);
+    d.set(l[q] - l[p], l[q + 1] - l[p + 1], l[q + 2] - l[p + 2]); s.set(l[p] - t[j], l[p + 1] - t[j + 1], l[p + 2] - t[j + 2]);
+    const det = ab.dot(h.crossVectors(d, ac));
+    if (Math.abs(det) < 1e-18) return false;
+    const u = s.dot(h) / det; w.crossVectors(s, ab);
+    const v = d.dot(w) / det, k = ac.dot(w) / det;
+    return u >= 0 && v >= 0 && u + v <= 1 && k >= 0 && k <= 1;
+  };
+  /** The box about each triangle of a list: three lowest numbers and three highest. */
+  const boxes = (l) => { const out = new Float64Array((l.length / 9) * 6); for (let i = 0, o = 0; i < l.length; i += 9, o += 6) for (let k = 0; k < 3; k++) { out[o + k] = Math.min(l[i + k], l[i + k + 3], l[i + k + 6]); out[o + k + 3] = Math.max(l[i + k], l[i + k + 3], l[i + k + 6]); } return out; };
+  const apart = (p, i, q, j) => p[i] > q[j + 3] || p[i + 3] < q[j] || p[i + 1] > q[j + 4] || p[i + 4] < q[j + 1] || p[i + 2] > q[j + 5] || p[i + 5] < q[j + 2];
+  const [mine, theirs, all] = [boxes(a), boxes(b), boxOf(a)], whole = [...all.min, ...all.max];
+  const close = Array.from({ length: b.length / 9 }, (_, j) => j).filter((j) => !apart(whole, 0, theirs, j * 6));
+  let count = 0;
+  for (let i = 0; i < a.length / 9; i++) for (const j of close) {
+    if (apart(mine, i * 6, theirs, j * 6)) continue;
+    let hit = false;
+    for (let e = 0; e < 9 && !hit; e += 3) hit = pierces(a, i * 9 + e, i * 9 + ((e + 3) % 9), b, j * 9) || pierces(b, j * 9 + e, j * 9 + ((e + 3) % 9), a, i * 9);
+    if (hit) { count++; break; }
+  }
+  return count;
+}
+
+const { createMaterialLibrary } = await load('materials/textures');
+const { buildKorbanosStage } = await load('builders/korbanosStage');
+const { DEFAULT_SEQUENCE_STATE, getSequenceForEra } = await load('data/sequences');
+const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+const { ERA_LAYOUT } = await load('data/eraLayout');
+const { MIZBEACH_HAOLAH } = await load('data/dimensions');
+const fluid = await load('builders/bloodFluidCache');
+const library = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+let world = null;
+/** As in the app, the altars and the stage hang in one scene: the stage looks there for the reading that is shown. */
+const scene = new THREE.Scene();
+/** The altars as they are built. They are only needed where the blood is measured against the stone. */
+const altars = async () => {
+  if (world) return world;
+  const { buildTempleArchitecture } = await load('builders/templeArchitecture'), { buildSacredVessels } = await load('builders/sacredVessels'), { buildTempleEras } = await load('builders/templeEras');
+  const { __variants: variants } = await load('builders/shittahVisuals');
+  const third = new THREE.Group().add(buildTempleArchitecture(library).group, buildSacredVessels(library).group), eras = buildTempleEras(library, [third], { persistentGeometryCache: false });
+  scene.add(third, eras.group);
+  world = {
+    show(era, scale, reading = {}) {
+      const shittah = { ...DEFAULT_SHITTAH, ...reading };
+      // An era is built out of parts of the Third as they stand, so that is done at the first size, as in the app (`atBaseScale` in main.ts).
+      for (const o of [third, eras.group]) { o.scale.setScalar(1); o.updateMatrix(); o.updateMatrixWorld(true); }
+      eras.setEra(era);
+      eras.applyShittah(shittah);
+      eras.group.traverse((o) => { if (Object.hasOwn(variants, o.name)) o.visible = variants[o.name](shittah); });
+      const root = era === 'bayis_shlishi' ? third : eras.group;
+      root.scale.setScalar(scale);
+      // The group of the earlier eras does not do this by itself.
+      root.updateMatrix();
+      root.updateMatrixWorld(true);
+      return root;
+    },
+  };
+  return world;
+};
+
+const ERAS = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+/** The stage at one stage of a rite, in the realistic view. */
+function open(era, rite, stageId, scale = 1, stage = buildKorbanosStage(library, null)) {
+  const sequence = getSequenceForEra(rite, era), index = sequence.stages.findIndex((s) => s.id === stageId);
+  assert.ok(index >= 0, `${era}: ${rite} has no stage ${stageId}`);
+  opened.push(stage);
+  scene.add(stage.group);
+  stage.group.scale.setScalar(scale);
+  stage.apply({ ...DEFAULT_SEQUENCE_STATE, ...sequence.stages[index].sceneState, active: true, sequenceId: rite, stageIndex: index, realism: 'realistic' }, era, 'realistic');
+  const at = (t) => { stage.update(t); stage.group.updateMatrixWorld(true); };
+  const liquids = (pattern = /:fluid-/) => meshes(stage.group, (o) => o.isMesh && pattern.test(o.name));
+  /** Lets the time run until so many liquids of this name are in the scene. The files come in any order. */
+  const ready = async (count = 1, pattern = /:fluid-/) => { await until(() => { at(0); return liquids(pattern).length >= count; }); at(0); return liquids(pattern); };
+  return { stage, at, liquids, ready };
+}
+
+/**
+ * The stone about a place, as it is drawn: the triangles of the altar near `box`. The net of bronze about the altar of the wilderness hangs before its wall,
+ * and blood goes through its meshes, so its wires count as a thing of their own. Its corner posts are solid, and the blood strikes them.
+ */
+function stoneNear(root, box) {
+  const [stone, net, posts] = [[], [], []];
+  root.traverse((o) => {
+    if (!o.isMesh || !seen(o) || !o.geometry?.attributes.position || /shadow/i.test(`${o.name} ${o.material?.name}`) || o.material?.transparent) return;
+    let own = stone;
+    for (let p = o; p; p = p.parent) if (/michbar|machbar/.test(p.name)) own = o.isInstancedMesh ? net : posts;
+    o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+    if (!o.isInstancedMesh && !new THREE.Box3().copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(box)) return;
+    for (const x of drawn(o, box)) own.push(x);
+  });
+  return { stone, net, posts };
+}
+/** Where a level ray from `from` along `way` first meets one of these triangles: how far it is, or Infinity. */
+function firstHit(list, from, way) {
+  const ray = new THREE.Ray(from, way), [a, b, c, at] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  let near = Infinity;
+  for (let i = 0; i < list.length; i += 9) if (ray.intersectTriangle(a.fromArray(list, i), b.fromArray(list, i + 3), c.fromArray(list, i + 6), false, at)) near = Math.min(near, at.distanceTo(from));
+  return near;
+}
+/** Places on every triangle, no farther apart than a quarter of its sides. */
+function onTriangles(list, at) {
+  for (let i = 0; i < list.length; i += 9) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+    const c = 4 - a - b;
+    at((list[i] * a + list[i + 3] * b + list[i + 6] * c) / 4, (list[i + 1] * a + list[i + 4] * b + list[i + 7] * c) / 4, (list[i + 2] * a + list[i + 5] * b + list[i + 8] * c) / 4);
+  }
+}
+
+// The red line of the stone altars, in amos of each era: Middos 3:1, five amos above the pavement. The altar of the tent has none, but a Karkov.
+const redLine = (era) => (era === 'bayis_rishon' ? 5 : ERA_LAYOUT[era].altar[1] + (MIZBEACH_HAOLAH.chutHasikra.y - MIZBEACH_HAOLAH.position[1]));
+const low = (era) => era === 'mishkan' || era === 'shiloh' || era === 'givon';
+
+for (const era of ERAS) await check(`stage: ${era}: the throw leaves at the lip and covers both walls of the edge, below the red line, and never enters the stone (3 sizes of the amah)`, async () => {
+  const notes = [];
+  for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
+    const scale = amah / AMAH, root = (await altars()).show(era, scale, height ? { mishkanAltarHeight: height } : {});
+    const { stage, at, ready } = open(era, 'korban_olah', 'olah_2_zerikah', scale);
+    const throws = await ready(2, /:fluid-zerikah$/);
+    assert.equal(throws.length, 2, 'two throws, that are four gifts');
+    const [ax, , az] = ERA_LAYOUT[era].altar.map((x) => x * amah);
+    // One whole throw, in steps that are not those of the frames.
+    const moments = Array.from({ length: 24 }, (_, i) => 520 + i * 0.1093);
+    for (const [k, [sx, sz]] of [[1, -1], [-1, 1]].entries()) {
+      const where = `${amah}${height ? ` ${height}` : ''} ${k ? 'south-west' : 'north-east'}`, mesh = throws[k];
+      const samples = moments.map((t) => { at(t); return seen(mesh) ? drawn(mesh) : []; });
+      assert.ok(samples.filter((l) => l.length).length > 18, `${where}: there is hardly any blood`);
+      assert.ok(samples.every((l) => l.every(Number.isFinite)), where);
+      const all = samples.reduce((box, l) => box.union(boxOf(l)), new THREE.Box3());
+      holds(mesh, samples, where);
+      const { stone, net, posts } = stoneNear(root, all.clone().expandByScalar(0.06));
+      assert.ok(stone.length > 0, `${where}: the altar was not found`);
+      // The two walls, 0.35 m from the edge, at the height where the blood spreads: found by rays from outside.
+      const mid = lowestTouch(samples, ax, az, sx, sz);
+      const edge = { x: 0, z: 0 };
+      const probe = (axis) => {
+        const from = new THREE.Vector3(axis === 'x' ? all.max.x + 1 : 0, mid, 0), way = new THREE.Vector3();
+        from.x = axis === 'x' ? (sx > 0 ? all.max.x + 0.5 : all.min.x - 0.5) : edge.x - sx * 0.35;
+        from.z = axis === 'z' ? (sz > 0 ? all.max.z + 0.5 : all.min.z - 0.5) : edge.z - sz * 0.35;
+        way[axis] = axis === 'x' ? -sx : -sz;
+        const far = firstHit(stone, from, way);
+        return Number.isFinite(far) ? from[axis] + way[axis] * far : NaN;
+      };
+      // First a guess of the edge from the size of the altar, then the walls themselves.
+      const half = { mishkan: 2.5, shiloh: 2.5, givon: 2.5, bayis_rishon: 13 }[era] ?? MIZBEACH_HAOLAH.widths[1] / 2;
+      edge.x = ax + sx * half * amah; edge.z = az + sz * half * amah;
+      const walls = { x: probe('x'), z: probe('z') };
+      for (const axis of ['x', 'z']) assert.ok(Math.abs(walls[axis] - edge[axis]) < 0.02 * scale, `${where}: the wall ${axis} is at ${walls[axis]} and not at ${edge[axis]}`);
+      let [behind, high] = [Infinity, -Infinity];
+      const covered = { x: new Set(), z: new Set() };
+      for (const list of samples) onTriangles(list, (x, y, z) => {
+        const [dx, dz] = [(x - walls.x) * sx, (z - walls.z) * sz];
+        behind = Math.min(behind, Math.max(dx, dz));
+        if (Math.max(dx, dz) < 0.03) high = Math.max(high, y);
+        // Places of 4 cm on each wall that blood has touched.
+        if (dx < 0.012 && dz < 0) covered.x.add(Math.floor(dz / 0.04) * 1000 + Math.floor(y / 0.04));
+        if (dz < 0.012 && dx < 0) covered.z.add(Math.floor(dx / 0.04) * 1000 + Math.floor(y / 0.04));
+      });
+      assert.ok(behind > -0.0015 * scale, `${where}: blood is ${(-behind * 1000).toFixed(1)} mm in the stone`);
+      const enough = low(era) ? 8 : 25;
+      // With the high altar of the wilderness the bank of earth of its ramp buries the southern wall as far as the corner. There the blood lies on the bank.
+      const beside = new THREE.Vector3(walls.x + sx * 0.3, mid, walls.z + sz * 0.03), buried = low(era) && k === 1 && firstHit(stone, beside, new THREE.Vector3(-sx, 0, 0)) < 0.32;
+      if (buried) {
+        covered.z.clear();
+        const p = new THREE.Vector3(), way = new THREE.Vector3(-sx, 0, 0), bank = [];
+        for (let i = 0; i < stone.length; i += 9) if (Math.max(...[2, 5, 8].map((j) => (stone[i + j] - walls.z) * sz)) > 0.05) bank.push(...stone.slice(i, i + 9));
+        for (const l of samples) for (let i = 0; i < l.length; i += 9) {
+          p.set((l[i] + l[i + 3] + l[i + 6]) / 3, (l[i + 1] + l[i + 4] + l[i + 7]) / 3, (l[i + 2] + l[i + 5] + l[i + 8]) / 3);
+          const cell = Math.floor(p.z / 0.04) * 1000 + Math.floor(p.y / 0.04);
+          if ((p.z - walls.z) * sz > 0 && !covered.z.has(cell) && firstHit(bank, p, way) < 0.025 * scale) covered.z.add(cell);
+        }
+        notes.push(`${where}: the bank of earth buries the southern wall, and ${covered.z.size} places of it are wet`);
+      }
+      for (const axis of ['x', 'z']) assert.ok(covered[axis].size >= enough, `${where}: the wall ${axis} is wet in only ${covered[axis].size} places`);
+      if (!low(era)) assert.ok(high < redLine(era) * amah, `${where}: blood at ${(high / amah).toFixed(2)} amos lies above the red line`);
+      // Against every thing that stands out of the walls: Yesod, Karkov, staves, rings and brackets. The wall itself may be grazed by what lies on it.
+      const proud = [];
+      for (let i = 0; i < stone.length; i += 9) {
+        const out = [0, 3, 6].map((j) => Math.max((stone[i + j] - walls.x) * sx, (stone[i + j + 2] - walls.z) * sz));
+        if (Math.max(...out) > 0.004 * scale) proud.push(...stone.slice(i, i + 9));
+      }
+      const hits = samples.reduce((n, l) => n + crossings(l, proud), 0);
+      assert.equal(hits, 0, `${where}: ${hits} triangles of blood go through what stands before the wall`);
+      // The post is a square bar, so how deep a place lies in it is how far the nearest of its faces is. Its edge is held to the same measure as that of the stone.
+      const bar = posts.length ? boxOf(posts) : null;
+      let inPost = 0;
+      if (bar) for (const l of samples) onTriangles(l, (x, y, z) => { inPost = Math.max(inPost, Math.min(x - bar.min.x, bar.max.x - x, y - bar.min.y, bar.max.y - y, z - bar.min.z, bar.max.z - z)); });
+      if (bar) assert.ok(bar.getSize(new THREE.Vector3()).x < 0.15 * amah, `${where}: more than one post`);
+      assert.ok(inPost < 0.0015 * scale, `${where}: blood is ${(inPost * 1000).toFixed(1)} mm in the corner post of the net`);
+      const inNet = net.length ? samples.reduce((n, l) => n + crossings(l, net), 0) : 0;
+      if (k === 0) notes.push(`${where}: ${covered.x.size}+${covered.z.size} places wet, ${(behind * 1000).toFixed(1)} mm${bar ? `, ${(inPost * 1000).toFixed(1)} mm in the post` : ''}${net.length ? `, ${inNet} through the meshes of the net` : ''}`);
+      // Where it leaves the bowl: the place of the forward rim, measured on the bowl that is drawn.
+      const bowls = meshes(stage.group, (o) => o.isMesh && seen(o) && /zerikah-mizrak/.test(o.parent?.name ?? '') && !/blood/.test(o.name));
+      assert.ok(bowls.length > 0, 'no bowl');
+      let gap = Infinity;
+      for (let t = 520; t < 522.6; t += 1 / 60) {
+        at(t);
+        if (!seen(mesh)) continue;
+        const blood = drawn(mesh), box = boxOf(blood).expandByScalar(0.03 * scale), rims = bowls.flatMap((b) => drawn(b, box));
+        // While it begins, the whole of it is still near the bowl.
+        if (!rims.length || boxOf(blood).getSize(new THREE.Vector3()).length() > 0.5 * scale) continue;
+        const a = new THREE.Vector3(), b = new THREE.Vector3();
+        for (let i = 0; i < blood.length; i += 3) for (let j = 0; j < rims.length; j += 3) gap = Math.min(gap, a.fromArray(blood, i).distanceTo(b.fromArray(rims, j)));
+        if (gap < 0.004) break;
+      }
+      assert.ok(gap <= 0.015 * scale, `${where}: the blood begins ${(gap * 1000).toFixed(0)} mm from the rim of the bowl`);
+    }
+    stage.dispose();
+  }
+  return notes.join('; ');
+});
+/** The height in the middle of what touches the walls. */
+function lowestTouch(samples) {
+  const late = samples.filter((l) => l.length).at(-1), box = boxOf(late);
+  return (box.min.y + box.max.y) / 2;
+}
+
+for (const [name, rite, id, pattern, strands, room] of [
+  ['the blood of a bird on the lower wall', 'korban_chatas_haof', 'chatas_haof_1_melikah', /:fluid-zerikah$/, /:blood-(stream|film)$/, 0.4],
+  ['the pour of the Bechor, the Maaser and the Pesach on the wall', 'korban_bechor_maaser', 'bechor_2_pouring_eating', /:fluid-shefichah$/, /:blood-(pour|film|tears)$/, 0.12],
+  ['the Shirayim on the Yesod', 'korban_olah', 'olah_2_zerikah', /:fluid-shefichah$/, /:blood-(pour|pool)$/, 0.12],
+]) await check(`stage: ${name}: finite, before the stone, and clear of the Karkov`, async () => {
+  let [measured, far] = [0, 0];
+  for (const era of ERAS) for (const amah of SIZES) for (const height of low(era) ? ['r_yehudah_3', 'r_yose_10'] : [null]) {
+    const where = `${era} ${amah}${height ? ` ${height}` : ''}`, scale = amah / AMAH, root = (await altars()).show(era, scale, height ? { mishkanAltarHeight: height } : {});
+    const { stage, at, ready } = open(era, rite, id, scale), [mesh] = await ready(1, pattern);
+    const samples = Array.from({ length: 9 }, (_, i) => { at(520 + i * 0.171); return seen(mesh) ? drawn(mesh) : []; });
+    assert.ok(samples.filter((l) => l.length).length >= 6 && samples.every((l) => l.every(Number.isFinite)), where);
+    const all = samples.reduce((box, l) => box.union(boxOf(l)), new THREE.Box3()), { stone, posts } = stoneNear(root, all.clone().expandByScalar(0.03));
+    assert.ok(stone.length > 0, `${where}: no stone was found`);
+    holds(mesh, samples, where);
+    // The liquid is where the strands were that it takes the place of: they keep the shape that they had when it came.
+    const before = meshes(mesh.parent, (o) => o.isMesh && o.userData.liquid && strands.test(o.name)).map((o) => boxOf(drawn(o)));
+    assert.ok(before.length >= 2, `${where}: nothing gave place to the liquid`);
+    const old = before.reduce((a, b) => a.union(b)), away = Math.max(...['x', 'y', 'z'].flatMap((k) => [Math.abs(old.min[k] - all.min[k]), Math.abs(old.max[k] - all.max[k])]));
+    far = Math.max(far, away / scale);
+    assert.ok(away < room * scale, `${where}: the liquid is ${away.toFixed(2)} m away from where the blood was: ${JSON.stringify([old, all])}`);
+    const hits = samples.reduce((n, l) => n + crossings(l, stone) + (posts.length ? crossings(l, posts) : 0), 0);
+    const total = samples.reduce((n, l) => n + l.length / 9, 0);
+    assert.equal(hits, 0, `${where}: ${hits} of ${total} triangles go through the stone`);
+    measured += total;
+    stage.dispose();
+  }
+  return `${measured} triangles in ${ERAS.length} eras, at most ${(far * 100).toFixed(0)} cm from the edges of the strands before`;
+});
+await check('stage: the flick leaves the finger and comes to where the strands of the drop came', async () => {
+  for (const era of ERAS) {
+    const { stage: made, at, ready } = open(era, 'korban_chatas_pnimis', 'pnimis_2_heichal'), [mesh] = await ready(1, /:fluid-hazaah$/);
+    const boxes = [];
+    for (let t = 0.02; t < 0.84; t += 0.04) { at(t); if (seen(mesh)) boxes.push(boxOf(drawn(mesh))); }
+    holds(mesh, Array.from({ length: 60 }, (_, i) => { at(i * 0.137); return seen(mesh) ? drawn(mesh) : []; }), era);
+    assert.ok(boxes.length > 12 && boxes.every((b) => [...b.min, ...b.max].every(Number.isFinite)), `${era}: the flick is not there`);
+    const [a, b] = [boxes[2].getCenter(new THREE.Vector3()), boxes.at(-3).getCenter(new THREE.Vector3())];
+    assert.ok(a.distanceTo(b) > 0.3, `${era}: the flick goes only ${a.distanceTo(b).toFixed(2)} m`);
+    made.dispose();
+  }
+  return `${ERAS.length} eras`;
+});
+
+// ---------------------------------------------------------------------------
+// Life
+// ---------------------------------------------------------------------------
+
+const strands = (stage) => meshes(stage.group, (o) => o.isMesh && /:blood-(stream|film|splash|pour|pool|tears|drop)$/.test(o.name));
+
+await check('life: no cache is asked for before a rite is in view, and the strands give place only when the liquid is there', async () => {
+  net.asked.length = 0;
+  const { stage: idle } = open('bayis_shlishi', 'korban_olah', 'olah_1_semichah');
+  for (let t = 0; t < 1; t += 0.1) idle.update(t);
+  await pause();
+  assert.deepEqual(net.asked, [], 'the Semichah and the slaughter need no liquid');
+  assert.ok(meshes(idle.group, (o) => /:blood-kabbalah$/.test(o.name) && seen(o)).length > 0, 'the blood of the Kabbalah is still drawn as it was');
+  idle.dispose();
+  const { stage, at, liquids } = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  assert.equal(liquids().length, 0);
+  let gaps = 0;
+  const before = strands(stage).filter((o) => /stream|film/.test(o.name)).length;
+  assert.ok(before > 0 && strands(stage).every((o) => !o.userData.liquid));
+  for (let t = 0, done = 0; done < 60; t += 1 / 60) {
+    at(t);
+    const old = strands(stage).filter((o) => /zerikah:blood-(stream|splash)$/.test(o.name)), mine = liquids(/:fluid-zerikah$/);
+    // At each moment there is the one or the other, and never both or none.
+    for (const o of old) if (seen(o) === Boolean(o.userData.liquid)) gaps++;
+    if (old.every((o) => o.userData.liquid)) { done++; assert.ok(mine.length === 2); }
+    await pause();
+    assert.ok(t < 30, 'the liquid never came');
+  }
+  assert.equal(gaps, 0);
+  assert.deepEqual([...new Set(net.asked)].sort(), ['/models/fluid/korbanos_shefichah_flip.bin', '/models/fluid/korbanos_zerikah_flip.bin']);
+  assert.equal(net.asked.length, 2, 'each cache is loaded once, however many rites need it');
+  stage.dispose();
+  return '2 files for 3 streams';
+});
+
+await check('life: the same moment gives the same picture, whatever came before it', async () => {
+  const { stage, at, ready, liquids } = open('bayis_sheni', 'korban_olah', 'olah_2_zerikah');
+  await ready(3);
+  // The corners that are drawn, with their normals. What lies behind them in the buffers is of an older frame.
+  const shot = () => liquids().map((m) => {
+    const { index, attributes, drawRange } = m.geometry, corners = 1 + Math.max(...index.array.slice(0, drawRange.count));
+    return [m.name, m.visible, drawRange.count, ...index.array.slice(0, drawRange.count), ...Object.values(attributes).flatMap((a) => [...a.array.slice(0, corners * a.itemSize)])].join();
+  });
+  at(1.5);
+  const first = shot();
+  for (const t of [1.6, 9.2, 0.3, 77.7]) at(t);
+  at(1.5);
+  assert.deepEqual(shot(), first);
+  at(1.52);
+  assert.notDeepEqual(shot(), first, 'the blood stands still');
+  stage.dispose();
+});
+
+await check('life: everything is freed when the stage goes, also when it goes before the file has come', async () => {
+  const freed = new Set(), made = new Set();
+  const { stage, ready, liquids } = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  await ready(3);
+  const own = meshes(stage.group, (o) => o.isMesh && /:(fluid|wet)-/.test(o.name));
+  assert.ok(own.length >= 5, 'three liquids and two wet walls');
+  for (const m of own) for (const x of [m.geometry, m.material]) { made.add(x); x.addEventListener('dispose', () => freed.add(x)); }
+  assert.ok(fluid.fluidStats().caches === 2 && fluid.fluidStats().materials === 2, JSON.stringify(fluid.fluidStats()));
+  stage.dispose();
+  assert.equal(freed.size, made.size, `${made.size - freed.size} shapes or materials are left`);
+  assert.deepEqual(fluid.fluidStats(), { caches: 0, users: 0, materials: 0 });
+  assert.equal(liquids().length, 0);
+  const early = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  early.at(0);
+  early.stage.dispose();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(early.liquids().length, 0, 'a liquid came into a stage that is gone');
+  assert.deepEqual(fluid.fluidStats(), { caches: 0, users: 0, materials: 0 });
+  return `${made.size} shapes and materials`;
+});
+
+await check('life: without the network, without the file, and with a file that is cut off or is something else, the strands stay and nothing throws', async () => {
+  for (const mode of ['offline', 'missing', 'broken', 'other']) {
+    net.mode = mode;
+    const { stage, at, liquids } = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+    for (let i = 0; i < 40; i++) { at(i * 0.11); await pause(); }
+    at(0.3);
+    assert.equal(liquids().length, 0, mode);
+    assert.ok(strands(stage).some((o) => /:blood-stream$/.test(o.name) && seen(o)), `${mode}: the stream is gone`);
+    assert.ok(strands(stage).every((o) => !o.userData.liquid), mode);
+    stage.dispose();
+    assert.deepEqual(fluid.fluidStats(), { caches: 0, users: 0, materials: 0 }, mode);
+  }
+  net.mode = 'ok';
+  // The next one asks again.
+  const again = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  await again.ready(3);
+  again.stage.dispose();
+  assert.deepEqual(unhandled, []);
+  return 'offline, 404, cut off, a web page';
+});
+
+// ---------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------
+
+await check('engine: closed one-sided skins without lamps, and no fallback on WebGPU', async () => {
+  const { createTslSceneBridge } = await load('materials/tslShaders');
+  const v3 = () => ({ value: new THREE.Vector3() }), color = () => ({ value: new THREE.Color() });
+  const bridge = createTslSceneBridge({ skyUniforms: {
+    uTime: { value: 0 }, uSunDirection: v3(), uGlowDirection: v3(), uSunRadiance: color(), uZenith: color(), uMiddle: color(), uHorizonSun: color(), uHorizonAnti: color(),
+    uGlow: color(), uCloudLit: color(), uCloudShade: color(), uDisc: v3(), uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
+  } });
+  const { stage, ready } = open('bayis_shlishi', 'korban_olah', 'olah_2_zerikah');
+  await ready(3);
+  const own = meshes(stage.group, (o) => o.isMesh && /:(fluid|wet)-/.test(o.name));
+  for (const m of own) {
+    assert.equal(m.material.side, THREE.FrontSide, m.name);
+    assert.ok('TB_NO_POINT_LIGHTS' in m.material.defines, m.name);
+    assert.ok(m.material.isMeshStandardMaterial, m.name);
+    const { index, attributes } = m.geometry;
+    assert.ok(index.array instanceof Uint16Array && index.count % 2 === 0, `${m.name}: WebGPU takes an index in groups of four bytes`);
+    for (const a of [index, ...Object.values(attributes)]) assert.equal(a.array.byteLength, a.array.buffer.byteLength, `${m.name}: a buffer is part of a larger one`);
+  }
+  const liquid = own.find((m) => /:fluid-/.test(m.name)), source = liquid.material;
+  // Clear, wet and glossy.
+  assert.ok(source.isMeshPhysicalMaterial && source.roughness >= 0.06 && source.roughness <= 0.1 && source.clearcoat > 0 && !source.transparent);
+  // The GLSL finds each place that it changes in the shader of three.js.
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  source.onBeforeCompile(shader, null);
+  for (const part of ['tbRuby = uRuby * exp( - uSigma * tbWay )', 'reflectedLight.directDiffuse += directLight.color * tbRuby', 'diffuseColor.rgb *= uCore + tbRuby', 'roughnessFactor +=']) assert.ok(shader.fragmentShader.includes(part), `the shader has no "${part}"`);
+  assert.ok(shader.vertexShader.includes('vFluid = fluid;'));
+  // A thin layer lets red through and a thick one is dark: exp(-thickness * sigma).
+  const { uSigma, uCore, uRuby } = source.userData.tsl, tone = (d) => ['x', 'y', 'z'].map((k, i) => uCore.value.toArray()[i] + uRuby.value.toArray()[i] * Math.exp(-d * uSigma.value[k]));
+  const [thin, thick] = [tone(0.0005), tone(0.02)];
+  assert.ok(thin[0] > 5 * thick[0] && thin[0] > 6 * thin[1] && thick[0] < 0.08, `thin ${thin.map((x) => x.toFixed(3))}, thick ${thick.map((x) => x.toFixed(3))}`);
+  bridge.upgradeObject(stage.group);
+  // A plain material has no shader to translate: three.js draws it on WebGPU as it is. The liquid has one.
+  for (const m of own) assert.ok(!m.material.userData.tslFallback && (m.material.isNodeMaterial || m.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile), `${m.name} falls back`);
+  assert.ok(liquid.material.isMeshPhysicalNodeMaterial && liquid.material.colorNode && liquid.material.roughnessNode);
+  assert.equal(liquid.material.userData.tsl.uSigma, source.userData.tsl.uSigma, 'both shaders read the same numbers');
+  stage.dispose();
+  bridge.dispose();
+  return `${own.length} meshes`;
+});
+
+await check('engine: what came before has no more two-sided materials, lamps or raw shaders in the new files', () => {
+  const code = readFileSync(join(ROOT, 'src/builders/bloodFluidCache.ts'), 'utf8');
+  for (const bad of ['DoubleSide', 'PointLight(', 'RawShaderMaterial', 'toNonIndexed', '.subarray(']) assert.ok(!code.includes(bad), `bloodFluidCache.ts has ${bad}`);
+});
+
+const dist = join(ROOT, 'dist');
+await check('dist: the caches are listed for offline use and are not part of the start', () => {
+  if (!existsSync(join(dist, 'offline-manifest.json'))) return 'left out: there is no dist/ (npm run build)';
+  const { desktopAssets, mobileAssets } = JSON.parse(readFileSync(join(dist, 'offline-manifest.json'), 'utf8'));
+  for (const rite of RITES) for (const list of [desktopAssets, mobileAssets]) assert.ok(list.includes(`models/fluid/korbanos_${rite}_flip.bin`), rite);
+  const html = readFileSync(join(dist, 'index.html'), 'utf8'), start = [...html.matchAll(/(?:src|href)="[./]*(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+  let bytes = 0;
+  for (const name of new Set(start)) { const code = readFileSync(join(dist, name)); bytes += zlib.gzipSync(code, { level: 9 }).length; assert.ok(!code.includes('MKFLIP01'), `${name} has the reader of the caches`); }
+  assert.ok(start.length > 0 && bytes <= 665_000, `the start is ${bytes} bytes`);
+  assert.ok(readdirSync(join(dist, 'assets')).some((name) => name.endsWith('.js') && readFileSync(join(dist, 'assets', name), 'utf8').includes('MKFLIP01')), 'no chunk has the reader');
+  return `start ${bytes} bytes in ${new Set(start).size} scripts`;
+});
+
+await vite.close();
+for (const { size, code, text } of await Promise.all(others)) {
+  const [, right, wrong] = /(\d+) passed, (\d+) failed\s*$/.exec(text) ?? [0, 0, 1];
+  console.log(`--- an amah of ${size} m\n${text.replace(/\n+\d+ passed, \d+ failed\s*$/, '')}`);
+  passed += Number(right);
+  // A process that breaks off, or that has nothing to measure, is a failure too.
+  failed += Math.max(Number(wrong), code || !Number(right) ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------
+// Browser
+// ---------------------------------------------------------------------------
+
+async function playwright() {
+  try { return await import('playwright'); } catch { /* it is not a dependency of the app */ }
+  for (const file of [process.env.PLAYWRIGHT_MODULE, join(homedir(), '.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs')]) {
+    if (file && existsSync(file)) return import(pathToFileURL(await realpath(file)).href);
+  }
+  throw new Error('Playwright is needed: install it, name it in PLAYWRIGHT_MODULE, or use --skip-browser');
+}
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
+const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'];
+const GPU = ['--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', '--use-angle=vulkan', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-gpu-sandbox'];
+
+/**
+ * Each view: a rite, its stage, the mesh of the liquid, a moment of the stage, and where the eye stands from the middle of the blood (metres). `corner` is
+ * the side of the altar on which it is, as [east, south]. The throw of the north-east corner leaves the bowl 0.63 s before the moment 0 and comes back every 2.6 s.
+ */
+const THROW = { rite: 'korban_olah', stage: 'olah_2_zerikah', mesh: /:fluid-zerikah$/, corner: [1, -1] };
+const VIEWS = {
+  sheet: { ...THROW, eye: [0.5, 0.75, -0.55], fov: 50, time: 2.3 },
+  splash: { ...THROW, eye: [0.95, 0.35, -1.0], fov: 46, time: 0.1 },
+  rivulets: { ...THROW, eye: [0.95, 0.15, -0.9], fov: 46, time: 1.1 },
+  pour: { rite: 'korban_bechor_maaser', stage: 'bechor_2_pouring_eating', mesh: /:fluid-shefichah$/, corner: [-1, 1], eye: [-0.55, 0.25, 0.75], fov: 46, time: 0.4 },
+  flick: { rite: 'korban_chatas_pnimis', stage: 'pnimis_2_heichal', mesh: /:fluid-hazaah$/, corner: [0, 0], eye: [0.12, 0.1, 0.5], fov: 44, time: 0.36 },
+};
+/** In the page: the liquid of a view that is drawn now, on its corner of the altar. */
+const finder = () => {
+  window.__liquid = ({ corner }, pattern) => {
+    const wanted = new RegExp(pattern), found = [], shown = (o) => !o || (o.visible && shown(o.parent));
+    window.__TEMPLE_APP__.debugProfileScene().scene.traverse((o) => { if (o.isMesh && wanted.test(o.name) && Number.isFinite(o.geometry.drawRange.count) && shown(o)) found.push(o); });
+    const side = (m) => { m.updateWorldMatrix(true, false); const p = m.position.clone().fromBufferAttribute(m.geometry.attributes.position, 0).applyMatrix4(m.matrixWorld); return p.x * corner[0] + p.z * corner[1]; };
+    return found.sort((a, b) => side(b) - side(a))[0] ?? null;
+  };
+};
+
+/** Draws one view with and without the liquid. It returns the picture, how many points the liquid changes, and their mean colour. */
+async function frame(page, v) {
+  const draw = (shown) => page.evaluate(async ({ v, pattern, shown }) => {
+    const app = window.__TEMPLE_APP__, { renderer } = app.debugProfileScene(), mesh = window.__hidden ?? window.__liquid(v, pattern);
+    mesh.updateWorldMatrix(true, false);
+    const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]], p = mesh.position.clone(), { position } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) { p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).toArray().forEach((x, k) => { box[0][k] = Math.min(box[0][k], x); box[1][k] = Math.max(box[1][k], x); }); }
+    const at = [0, 1, 2].map((k) => (box[0][k] + box[1][k]) / 2);
+    app.setCamera(at.map((x, k) => x + v.eye[k]), at, v.fov);
+    // The stage sets `visible` of the mesh at each moment, and on WebGPU the material takes it from its source in each frame. So the mesh itself is held hidden.
+    window.__hidden = shown ? null : mesh;
+    Object.defineProperty(mesh, 'visible', shown ? { value: true, writable: true, enumerable: true, configurable: true } : { get: () => false, set: () => {}, enumerable: true, configurable: true });
+    for (let i = 0; i < 2; i++) { await app.renderFrame(); await renderer.backend?.device?.queue?.onSubmittedWorkDone(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+  }, { v, pattern: v.mesh.source, shown });
+  const compare = (without, png) => page.evaluate(async (two) => {
+    const [a, b] = await Promise.all(two.map(async (data) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob()), canvas = new OffscreenCanvas(image.width, image.height), pen = canvas.getContext('2d');
+      pen.drawImage(image, 0, 0);
+      return pen.getImageData(0, 0, image.width, image.height).data;
+    }));
+    const sum = [0, 0, 0];
+    let points = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 40) { points++; for (let k = 0; k < 3; k++) sum[k] += b[i + k]; }
+    return { points, color: sum.map((x) => Math.round(x / Math.max(1, points))) };
+  }, [without.toString('base64'), png.toString('base64')]);
+  // On a machine that is busy a picture can still be the one before it. Then the two are the same, and they are taken again.
+  for (let i = 0; ; i++) {
+    await draw(false);
+    const without = await page.screenshot();
+    await draw(true);
+    const png = await page.screenshot(), seenAs = await compare(without, png);
+    if (seenAs.points || i === 3) return { png, ...seenAs };
+  }
+}
+/** Pictures side by side, with a line of text under each. */
+const beside = (page, pictures) => page.evaluate(async (list) => {
+  const images = await Promise.all(list.map(async ({ data }) => createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())));
+  const canvas = new OffscreenCanvas(images.reduce((n, i) => n + i.width, 0), images[0].height + 30), pen = canvas.getContext('2d');
+  pen.fillStyle = '#111'; pen.fillRect(0, 0, canvas.width, canvas.height); pen.fillStyle = '#eee'; pen.font = '18px sans-serif';
+  let x = 0;
+  images.forEach((image, i) => { pen.drawImage(image, x, 0); pen.fillText(list[i].text, x + 12, image.height + 21); x += image.width; });
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.slice(i, i + 32768));
+  return btoa(text);
+}, pictures.map(({ png, text }) => ({ data: png.toString('base64'), text }))).then((data) => Buffer.from(data, 'base64'));
+
+if (!args['skip-browser']) {
+  assert.ok(existsSync(join(dist, 'index.html')), 'there is no dist/: run npm run build first');
+  const server = createHttpServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://localhost');
+    if (pathname === '/auth/me') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } })); return; }
+    if (pathname === '/api/t') { res.writeHead(204).end(); return; }
+    const file = resolve(dist, `.${pathname === '/' ? '/index.html' : decodeURIComponent(pathname)}`);
+    if (!file.startsWith(dist + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    createReadStream(file).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { chromium } = await playwright();
+  const folder = args['capture-dir'] ? resolve(ROOT, args['capture-dir']) : null;
+  if (folder) mkdirSync(folder, { recursive: true });
+
+  /** Opens the app, draws each view, and tells what was drawn and what went wrong. */
+  const visit = async (gpu, views, size, finish) => {
+    const browser = await chromium.launch({ args: gpu ? GPU : GL, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+    const [errors, asked] = [[], []];
+    try {
+      const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1, serviceWorkers: 'block' });
+      page.setDefaultTimeout(240_000);
+      page.on('pageerror', (e) => errors.push(`page: ${e.message}`));
+      page.on('console', (m) => { if (m.type() === 'error' || /WGSL|GPUValidation|\[Invalid|uncaptured|Shader Error|INVALID_OPERATION/i.test(m.text())) errors.push(`console: ${m.text().slice(0, 600)}`); });
+      page.on('request', (r) => { if (/\/models\/fluid\//.test(r.url())) asked.push(new URL(r.url()).pathname); });
+      await page.addInitScript(finder);
+      await page.addInitScript(() => {
+        const list = (window.__gpuErrors = []);
+        if (typeof GPUAdapter === 'undefined') return;
+        const { requestDevice } = GPUAdapter.prototype;
+        GPUAdapter.prototype.requestDevice = async function (...rest) { const device = await requestDevice.apply(this, rest); device.addEventListener('uncapturederror', ({ error }) => list.push(error.message)); return device; };
+      });
+      await page.goto(`http://127.0.0.1:${server.address().port}/?${gpu ? 'renderer=webgpu&force_sw_webgpu=1&' : ''}era=bayis_shlishi&realism=realistic&quality=high&hud=hidden&deterministic=1&autoplay=0&lang=en`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
+      const backend = await page.evaluate(async () => { const app = window.__TEMPLE_APP__; await app.ready; app.setLighting('midday'); return (await app.getGpuReport()).activeBackend; });
+      assert.deepEqual(asked, [], 'the caches are asked for at the start');
+      const shots = {};
+      for (const [name, v] of Object.entries(views)) {
+        const about = await page.evaluate(async ({ v, pattern, stage }) => {
+          const app = window.__TEMPLE_APP__;
+          // A seek goes back to the film and closes the rite, so the time is set before the rite is opened.
+          app.seek(v.time);
+          await app.startSequence(v.rite, stage);
+          const end = performance.now() + 60_000;
+          const { camera } = app.debugProfileScene(), { x, y, z } = camera.position;
+          // Each new camera lets the rite run on by one step of no length.
+          while (!window.__liquid(v, pattern)) { app.setCamera([x, y, z], [x, y, z - 1], 50); await new Promise((r) => setTimeout(r, 60)); if (performance.now() > end) return null; }
+          const mesh = window.__liquid(v, pattern);
+          return { material: mesh.material.name, node: Boolean(mesh.material.isNodeMaterial), fallback: Boolean(mesh.material.userData.tslFallback) };
+        }, { v, pattern: v.mesh.source, stage: getSequenceForEra(v.rite, 'bayis_shlishi').stages.findIndex((s) => s.id === v.stage) });
+        assert.ok(about, `${name}: the liquid did not come`);
+        shots[name] = { ...about, ...(await frame(page, v)) };
+      }
+      await finish?.(page, shots);
+      errors.push(...(await page.evaluate(() => window.__gpuErrors)));
+      return { backend, errors, asked, shots };
+    } finally { await browser.close(); }
+  };
+
+  const size = folder ? { width: 960, height: 600 } : { width: 480, height: 300 };
+  const save = (name, png) => { if (folder) writeFileSync(join(folder, name), png); };
+  const red = ({ points, color: [r, g, b] }, name) => { assert.ok(points > (size.width * size.height) / 400, `${name}: the liquid changes only ${points} points`); assert.ok(r > 1.6 * g && r > 1.6 * b, `${name}: the blood is ${r} ${g} ${b}`); };
+  let gl = null;
+  await check('browser: WebGL2: the sheet, the splash, the rivulets, the pour and the flick are drawn as blood, without an error', async () => {
+    const { backend, errors, asked, shots } = await visit(false, VIEWS, size, async (page, all) => {
+      save('01-zerikah-midflight-sheet.png', all.sheet.png);
+      save('02-zerikah-corner-impact-splash.png', all.splash.png);
+      save('03-zerikah-wall-rivulets.png', all.rivulets.png);
+      if (folder) save('04-shefichah-pour-and-hazaah-flick.png', await beside(page, [{ png: all.pour.png, text: 'Shefichah on the wall above the Yesod (WebGL2)' }, { png: all.flick.png, text: 'Hazaah: the thread is pinched into drops (WebGL2)' }]));
+    });
+    gl = shots;
+    assert.match(String(backend), /webgl/i);
+    assert.deepEqual(errors, []);
+    assert.deepEqual([...asked].sort(), RITES.map((rite) => `/models/fluid/korbanos_${rite}_flip.bin`).sort());
+    for (const [name, shot] of Object.entries(shots)) red(shot, name);
+    return Object.entries(shots).map(([name, { points, color }]) => `${name} ${points} points of ${color.join(' ')}`).join(', ');
+  });
+  await check('browser: WebGPU: the same blood through TSL, with no fallback and no complaint of Dawn', async () => {
+    const wanted = { splash: VIEWS.splash, pour: VIEWS.pour };
+    const { backend, errors, shots } = await visit(true, wanted, size, async (page, all) => {
+      if (folder && gl) save('05-webgpu-parity-check.png', await beside(page, [{ png: gl.splash.png, text: 'WebGL2 (GLSL)' }, { png: all.splash.png, text: 'WebGPU (TSL)' }]));
+    });
+    assert.equal(backend, 'webgpu');
+    assert.deepEqual(errors, []);
+    for (const [name, shot] of Object.entries(shots)) {
+      assert.ok(shot.node && !shot.fallback, `${name}: ${shot.material}`);
+      red(shot, name);
+      if (gl) {
+        const away = Math.max(...shot.color.map((x, k) => Math.abs(x - gl[name].color[k])));
+        assert.ok(away <= 30, `${name}: WebGL2 ${gl[name].color.join(' ')}, WebGPU ${shot.color.join(' ')}`);
+        assert.ok(Math.abs(shot.points - gl[name].points) < 0.25 * gl[name].points, `${name}: ${gl[name].points} and ${shot.points} points`);
+      }
+    }
+    return Object.entries(shots).map(([name, { points, color }]) => `${name} ${points} points of ${color.join(' ')}${gl ? ` (WebGL2 ${gl[name].color.join(' ')})` : ''}`).join(', ');
+  });
+  await new Promise((r) => server.close(r));
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

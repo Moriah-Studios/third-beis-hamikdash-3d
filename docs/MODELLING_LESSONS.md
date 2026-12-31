@@ -220,7 +220,22 @@ Rigged hero human figures, sculpted sacred headwear, and close-up organic assets
 
 ---
 
-## 9. Required Verification Before Every Commit / Push
+## 9. Liquids From a Solver (Mantaflow FLIP Caches)
+
+The thrown, poured and sprinkled blood of the *Korbanos* is baked with Blender 5.3 (`scripts/baku/bake-mantaflow-blood-fluid.mjs` and `mantaflow-blood-fluid.py`) and played by `src/builders/bloodFluidCache.ts`. What we learned:
+
+- **Blender 5.3 does not apply surface tension to liquids.** Its script asks Mantaflow for the pressure without the level set, and then the tension is left out silently: a thread at rest never draws itself together. The bake wraps `manta.solvePressure` and passes the level set and its curvature. Check any new solver version with a thread at rest: its ends must draw in at about `sqrt(2 * tension / (density * radius))`.
+- **The walls of the solver have no friction.** Blood on a wall falls freely and is gone in a quarter of a second. The bake slows the cells that touch the stone by the drag of a draining film, `3 * viscosity / (density * thickness^2)`.
+- **Know the units.** Mantaflow counts 2.5 time units in a second, and lengths in cells. Run `--calibrate` after a change of version: a thrown block must follow the path of a falling body.
+- **Never bend one frame into the next.** A liquid parts and joins, so each frame has triangles of its own. Between frames each corner moves on with its stored speed. Check that way as well as the frames: where the blood struck, long triangles cut the edge of the stone by 9 mm between two frames that were both right. The packer slows such corners down.
+- **Bake before one altar, lay it over all of them.** The cache has its origin at the edge that is struck, and both walls are its axes. At the stone nothing is bent, so blood that lies on the wall in the bake lies on it in every era and at every size of the *amah*. Only the flight between the lip and the stone is stretched.
+- **Bake on one thread.** On several threads the rounding differs from run to run, and with it the triangles. With `--threads=1` (the default) two bakes gave the same bytes.
+- **Give a moving mesh a fixed box.** The engine measures each mesh once and later hides what lies outside the view by that box. Blood that was measured before its first drop stayed hidden for the rest of the rite. `playFluid` takes a box that holds the whole clip.
+- **Measure against the altar as it is drawn.** `scripts/test-cycle22-mantaflow-blood-fluid.mjs` looks for crossings between the blood and the triangles of the real altar, its *Karkov*, staves and rings, and does not trust the numbers of the builder.
+
+---
+
+## 10. Required Verification Before Every Commit / Push
 
 1. `npm run typecheck` — zero TypeScript errors.
 2. `npm test` — passes all pure-Hebrew, source-parity, `sourceId`, shittos, story/scene count, and scene-batch checks.

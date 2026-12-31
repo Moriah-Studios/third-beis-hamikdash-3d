@@ -5754,6 +5754,32 @@ export function createTslSceneBridge(options: {
       case 'kotel-warm-bounce':
         mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.24, 0.15, 0.07));
         break;
+      // The liquid blood of the Korbanos: `fluidMaterial` in src/builders/bloodFluidCache.ts, with the same numbers out of `userData.tsl`.
+      case 'korban-blood-fluid': {
+        const fluid = attribute('fluid', 'vec2');
+        const [sigma, core, ruby] = [bindUniform(meta?.uSigma, new THREE.Vector3()), bindUniform(meta?.uCore, new THREE.Color()), bindUniform(meta?.uRuby, new THREE.Color())];
+        const [through, foam] = [bindUniform(meta?.uThrough, 0), bindUniform(meta?.uFoam, 0)];
+        // Beer and Lambert: the longer the way through the blood, the less light is left, and of the red the most.
+        const way = max(fluid.x, 0).div(max(abs(dot(normalViewGeometry, positionViewDirection)), 0.35));
+        const glow = ruby.mul(exp(sigma.mul(way).negate()));
+        mat.colorNode = materialColor.mul(core.add(glow));
+        mat.roughnessNode = materialRoughness.add(foam.mul(fluid.y).mul(exp(fluid.x.mul(-260))));
+        const setup = mat.setupLightingModel.bind(mat);
+        mat.setupLightingModel = () => {
+          const model = setup();
+          const direct = model.direct.bind(model);
+          model.direct = (lightData, builder) => {
+            direct(lightData, builder);
+            // The sun behind a thin sheet shines through it.
+            const { lightDirection, lightColor, reflectedLight } = lightData as unknown as {
+              lightDirection: Node<'vec3'>; lightColor: Node<'vec3'>; reflectedLight: Record<'directDiffuse', Node<'vec3'>>;
+            };
+            reflectedLight.directDiffuse.addAssign(lightColor.mul(glow).mul(saturate(dot(normalView, lightDirection).negate()).mul(through).mul(1 / Math.PI)));
+          };
+          return model;
+        };
+        break;
+      }
       default:
         mat.userData.tslFallback = true;
     }

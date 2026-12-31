@@ -22,6 +22,7 @@ import { EARLY_RAMP, ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { isKorbanStageKind, KORBAN_EAST_AMOS, type KorbanStageKind } from '../data/korbanos'
 import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isKorbanSequenceId, type AvodahRealismMode, type SequenceSceneState } from '../data/sequences'
 import type { MaterialLibrary } from '../materials/textures'
+import type { FluidCache, FluidPlay, FluidPost, FluidRite } from './bloodFluidCache'
 import type { HumanGround, HumanPalm } from './humanRigGait'
 import { heroHumanPose, type HeroHumanPose } from './sculptedHumanLoader'
 
@@ -902,7 +903,7 @@ interface StrandSet {
  * The surface of flowing blood. It is one closed skin for each strand, in one indexed geometry whose places and normals are written anew in every
  * frame, so that the light runs along the stream as it does on a liquid. The tips of a strand are round.
  */
-function bloodStrands(c: Ctx, into: THREE.Group, name: string, o: StrandSet): void {
+function bloodStrands(c: Ctx, into: THREE.Group, name: string, o: StrandSet): THREE.Mesh {
   const { strands, rings, sides } = o
   const each = rings * sides + 2
   const position = new THREE.BufferAttribute(new Float32Array(strands * each * 3), 3).setUsage(THREE.DynamicDrawUsage)
@@ -933,7 +934,7 @@ function bloodStrands(c: Ctx, into: THREE.Group, name: string, o: StrandSet): vo
   const turns = Array.from({ length: sides }, (_, j) => [Math.cos((j / sides) * TAU), Math.sin((j / sides) * TAU)] as const)
   const flow = new THREE.Vector3(), breadth = new THREE.Vector3(), depth = new THREE.Vector3()
   const tick = (t: number): void => {
-    if (!into.visible) return
+    if (!into.visible || mesh.userData.liquid) return
     for (let k = 0; k < strands; k++) {
       const [base, flat, across] = [k * each, o.flat(k), o.across(k)]
       for (let i = 0; i < v.length; i++) {
@@ -976,6 +977,7 @@ function bloodStrands(c: Ctx, into: THREE.Group, name: string, o: StrandSet): vo
   into.add(mesh)
   c.f.owned.push(geo)
   c.f.ticks.push(tick)
+  return mesh
 }
 
 /** A place on a surface: `x` along it to the right of him who looks at it, `y` up (or away from him) and `h` out of it, in metres. */
@@ -1059,7 +1061,7 @@ function bloodFilm(c: Ctx, into: THREE.Object3D, name: string, lay: Lay, film: (
   const p = new THREE.Vector3()
   const across = new Float64Array(cols + 1)
   const tick = (t: number): void => {
-    if (!into.visible) return
+    if (!into.visible || mesh.userData.liquid) return
     const { r, h, sag = 0, ripple = 0.3 } = film(t)
     mesh.visible = r > 1e-3
     if (!mesh.visible) return
@@ -1092,6 +1094,42 @@ function bloodFilm(c: Ctx, into: THREE.Object3D, name: string, lay: Lay, film: (
   return mesh
 }
 
+/**
+ * Puts the liquid of a FLIP cache (`bloodFluidCache.ts`) in the place of the strands and the films `stands`. The cache is asked for when the rite is in view
+ * for the first time. Until it is there, and also when it never comes, `stands` are drawn. `now` tells whether the blood may change from the one to the other
+ * at time `t` without a jump that can be seen. Where the time stands still or jumps, it changes at once.
+ */
+function liquid(c: Ctx, into: THREE.Group, rite: FluidRite, stands: readonly THREE.Object3D[], now: (t: number, before: number) => boolean, make: (fluid: typeof import('./bloodFluidCache'), cache: FluidCache) => FluidPlay): () => boolean {
+  let [asked, gone, shown] = [false, false, false]
+  let play: FluidPlay | null = null
+  let leave: (() => void) | null = null
+  let before = NaN
+  const load = async (): Promise<void> => {
+    const fluid = await import('./bloodFluidCache')
+    if (gone) return
+    leave = () => fluid.releaseFluidCache(rite)
+    const cache = await fluid.acquireFluidCache(rite)
+    if (!gone) play = make(fluid, cache)
+  }
+  c.f.ticks.push((t) => {
+    if (!into.visible) return
+    if (!asked) {
+      asked = true
+      // Without the file the strands stay, and nothing else is lost.
+      load().catch(() => {})
+    }
+    if (play && !shown) {
+      const step = t - before
+      shown = !(step > 0 && step < 0.25) || now(t, before)
+      if (shown) for (const stand of stands) { stand.visible = false; stand.userData.liquid = true }
+    }
+    before = t
+    if (shown) play!.update(t)
+  })
+  c.f.extra.push(() => { gone = true; play?.dispose(); play = null; leave?.(); leave = null })
+  return () => shown
+}
+
 /** Seconds that blood is in the air when its arc rises `rise` metres above the straight line between its ends. */
 const flightOf = (rise: number): number => Math.sqrt((8 * rise) / GRAVITY)
 /** The ripples of a stream, which go with the blood: `e` is when this blood left the vessel. */
@@ -1102,14 +1140,14 @@ const ripples = (e: number): number => 1 + 0.09 * Math.sin(e * 41) + 0.06 * Math
  * own weight, and thins on the way. On the stone it spreads into a wet film about `lay`, a few threads spring from it, and it runs down in tears
  * no longer than `run` metres. It returns the time since the last throw began.
  */
-function throwBlood(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; rise: number; period: number; lasts: number; size: number; lay: Lay; out: THREE.Vector3; film: number; run: number }): (t: number) => number {
+function throwBlood(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; rise: number; period: number; lasts: number; size: number; lay: Lay; out: THREE.Vector3; film: number; run: number }): { since: (t: number) => number; lasts: () => number } {
   const { from, period, lasts, size, lay } = o
   const to = lay(0, 0, 0, new THREE.Vector3())
   const flight = flightOf(o.rise)
   const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x).normalize()
   // At time 0 (a still) the stream reaches from the lip of the bowl to the wall. So it lasts a little longer than its flight.
   const since = (t: number): number => fract((t + (flight + lasts) / 2) / period) * period
-  bloodStrands(c, into, 'stream', {
+  const stream = bloodStrands(c, into, 'stream', {
     strands: 3, rings: 40, sides: 10, across: () => side, flat: (k) => (k ? 1 : 0.8),
     place: (k, v, t, out) => {
       const s = since(t)
@@ -1131,13 +1169,13 @@ function throwBlood(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; rise: n
   // Seconds since the head of the stream struck. The film spreads at once, and runs off until the next throw comes.
   const struck = (t: number): number => { const s = since(t) - flight; return s < 0 ? s + period : s }
   const wet = (s: number): number => (1 - Math.exp(-s / 0.09)) * (1 - smoothstep(s, period * 0.5, period * 0.97))
-  bloodFilm(c, into, 'film', lay, (t) => { const s = struck(t); return { r: o.film * wet(s), h: 0.0025 + 0.003 * wet(s) * Math.exp(-s / 0.9), sag: o.film * 0.25 * smoothstep(s, 0.1, 1), ripple: 0.45 * Math.exp(-s / 0.4) } })
+  const film = bloodFilm(c, into, 'film', lay, (t) => { const s = struck(t); return { r: o.film * wet(s), h: 0.0025 + 0.003 * wet(s) * Math.exp(-s / 0.9), sag: o.film * 0.25 * smoothstep(s, 0.1, 1), ripple: 0.45 * Math.exp(-s / 0.4) } })
   const TEARS = 5
   const n = o.out.clone().setY(0).normalize()
   const wall = new THREE.Vector3(-n.z, 0, n.x)
   const start = new THREE.Vector3()
   const threads = Array.from({ length: 7 }, (_, i) => n.clone().multiplyScalar(0.5 + 0.5 * hash(i + 80)).addScaledVector(wall, (i / 6 - 0.5) * 2.1).addScaledVector(_u, 0.35 + 1.1 * hash(i + 21)))
-  bloodStrands(c, into, 'splash', {
+  const splash = bloodStrands(c, into, 'splash', {
     strands: TEARS + threads.length, rings: 14, sides: 8, across: () => wall, flat: (k) => (k < TEARS ? 0.45 : 1),
     place: (k, v, t, out) => {
       const s = struck(t)
@@ -1157,19 +1195,106 @@ function throwBlood(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; rise: n
       return s < 0.24 ? 0.36 * size * (1 - 0.8 * v) * Math.sqrt(1 - s / 0.24) : 0
     },
   })
-  return since
+  const poured = liquid(c, into, 'zerikah', [stream, film, splash], (t, before) => since(t) < since(before), (fluid, cache) => liquidThrow(c, into, fluid, cache, { ...o, flight, since }))
+  // The strands need the bowl to pour for as long as they flow. The liquid leaves it in one swing.
+  return { since, lasts: () => (poured() ? SWING : lasts) }
+}
+
+/** A box about places, with `room` metres more on each side. */
+const about = (places: THREE.Vector3[], room: number): THREE.Box3 => new THREE.Box3().setFromPoints(places).expandByScalar(room)
+/** Seconds that the Mizrak tilts on while the blood leaves it: `lasts` of the bake of the throw. */
+const SWING = 0.3
+/**
+ * On the south of the altar of bronze its ramp comes close to the corner, and a bank of earth falls away at the sides of it: `bronzeAltar` in templeEras.ts.
+ * Blood that would go into the ramp is moved out to its `side` (-1 = the western one), as though it ran along it.
+ */
+function besideRamp(c: Ctx, side: number): (p: THREE.Vector3) => void {
+  const { wall, foot, short, tall } = EARLY_RAMP
+  const { s: { ax, era } } = c
+  const highAltars = standing(c, 'mishkan-altar-10')
+  return (p) => {
+    const near = smoothstep(p.z, wall * A - 0.03, wall * A)
+    if (near <= 0) return
+    const { half, run, top } = highAltars().shown ? tall : short
+    const fill = lerp(top, foot, clamp((p.z / A - wall) / run, 0, 1))
+    const low = 1 - p.y / (fill * A)
+    if (low <= 0) return
+    // The stones of Shiloh are upright at the side. The earth is a little uneven, and the blood keeps 8 mm before it.
+    const wide = (half + (era === 'shiloh' ? 0 : low * (0.15 + Math.min(fill, 3.6) * 0.28))) * A + 0.008
+    const inside = wide - side * (p.x - ax * A)
+    if (inside > 0) p.x += side * inside * near
+  }
+}
+
+/**
+ * The throw of `throwBlood` as liquid. The solver threw it at the edge of an altar: `lay` tells where that edge is, or the wall, and what stands before it.
+ * On its way it follows the arc of the strands, and on the stone it lies on both walls. It stays below the red line and above the Yesod, and on the low
+ * altar of bronze below the staves and their rings.
+ */
+function liquidThrow(c: Ctx, into: THREE.Group, fluid: typeof import('./bloodFluidCache'), cache: FluidCache, o: { from: THREE.Vector3; rise: number; period: number; size: number; lay: Lay; out: THREE.Vector3; film: number; flight: number; since: (t: number) => number }): FluidPlay {
+  const { lay, period } = o
+  const clip = cache.clips[0]!
+  const out = o.out.clone().setY(0).normalize()
+  const flat = Math.abs(o.out.x) < 1e-6 || Math.abs(o.out.z) < 1e-6
+  const [edge, wall, before] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  const apex = new THREE.Vector3()
+  // Where the plain wall is, 0.6 m from the edge on either side, and how far what is struck stands before it.
+  const corner = (): number => {
+    lay(0, 0, 0, edge)
+    if (flat) { apex.copy(edge); return 0 }
+    apex.copy(edge)
+    let proud = 0
+    for (const x of [0.6, -0.6]) {
+      lay(x, 0, 0, wall)
+      lay(x, 0, 1, before).sub(wall)
+      const axis = Math.abs(before.x) > 0.5 ? 'x' : 'z'
+      proud = (edge[axis] - wall[axis]) * Math.sign(before[axis])
+      // An edge that is only blunted lies behind the lines of the two walls, and there the blood goes round it just before the stone.
+      if (proud < 0.01) apex[axis] = wall[axis]
+    }
+    return proud < 0.01 ? 0 : proud
+  }
+  let post: FluidPost | null = null
+  const measure = (): void => {
+    const proud = corner()
+    post = proud ? { out: proud, wide: Math.min(...(lay.folds?.() ?? []).map(Math.abs).filter((x) => x > 1e-6)) } : null
+  }
+  measure()
+  const spread = o.film / 0.24
+  const [top, bottom] = [c.s.lowBand[1] * A - apex.y, apex.y - c.s.lowBand[0] * A]
+  // The brackets of the low altar begin 5 cm above the place that the blood strikes, and the wall below the red line of the others is high enough.
+  const [up, down] = c.s.stone ? [top > 0.55 * spread ? Infinity : top, bottom > 0.72 * spread ? Infinity : bottom] : [Math.min(0.05, top), bottom]
+  // The Karkov of the low altar is a ledge one amah wide at the middle of its wall.
+  const ledge = c.s.stone ? null : { far: A, high: 1.5 * A - apex.y }
+  const clear = c.s.stone || out.z < 0.1 ? null : besideRamp(c, Math.sign(out.x))
+  const warp = fluid.throwWarp(clip, { apex, out, flat, from: o.from, rise: o.rise, stream: o.size / 0.0135, spread, up, down, post: () => post, ledge, clear })
+  const lies = { lay: (x: number, y: number, to: THREE.Vector3) => lay(x, y, 0.0004, to), folds: () => lay.folds?.() ?? [], spread, up, down }
+  // A throw over a short way is so fast that no eye could follow it, so there it takes a quarter of a second.
+  const air = Math.max(o.flight, 0.26)
+  const time = (s: number): number => (s < air ? (s / air) * clip.impact : clip.impact + s - air)
+  const within = about([o.from], 0.3).union(about([apex], 0.85 * Math.max(spread, 0.8)))
+  within.max.y = Math.max(within.max.y, o.from.y + o.rise + 0.2)
+  return fluid.playFluid(cache, `${c.f.id}:fluid-zerikah`, clip.name, into, lies, within, (surface, wet, t) => {
+    const s = o.since(t)
+    measure()
+    // The last of it has run off, and only the wet stone is left when the next throw comes.
+    const flat = smoothstep(s, period - 0.45, period - 0.05)
+    surface.mesh.visible = flat < 0.999
+    if (surface.mesh.visible) surface.show(Math.min(clip.end, time(s)), warp, spread, flat > 0 ? fluid.pressOnCorner(flat) : null)
+    wet?.show(time(s), time(s + period), period * 0.55)
+  })
 }
 
 /**
  * Blood that runs out of a vessel or a neck in one thin stream and falls: broad where it begins, narrower as it gains speed. `to` may move. `open`
  * tells how long ago the stream began and how long ago it ceased (below 0: it still runs). Without it the stream never ceases.
  */
-function pourBlood(c: Ctx, into: THREE.Group, name: string, o: { from: THREE.Vector3; to: THREE.Vector3; size: number; pulse?: number; open?: (t: number) => readonly [number, number] }): void {
+function pourBlood(c: Ctx, into: THREE.Group, name: string, o: { from: THREE.Vector3; to: THREE.Vector3; size: number; pulse?: number; open?: (t: number) => readonly [number, number] }): THREE.Mesh {
   const { from, to, size, open, pulse = 0 } = o
   const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x)
   if (side.lengthSq() < 1e-8) side.set(1, 0, 0)
   side.normalize()
-  bloodStrands(c, into, name, {
+  return bloodStrands(c, into, name, {
     strands: 2, rings: 26, sides: 10, across: () => side, flat: (k) => (k ? 1 : 0.8),
     place: (k, v, t, out) => {
       const flight = Math.sqrt((2 * Math.max(0.02, from.y - to.y)) / GRAVITY)
@@ -1187,6 +1312,24 @@ function pourBlood(c: Ctx, into: THREE.Group, name: string, o: { from: THREE.Vec
 }
 
 /**
+ * A pour that never ceases, as liquid in the place of `stands`: from the lip of the vessel at `from` to `to`, on a wall that looks to `out` and has a floor
+ * `down` metres below, or (without `wall`) onto a level place.
+ */
+function liquidPour(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; to: THREE.Vector3; wall?: { out: THREE.Vector3; down: number; lay: Lay } }, stands: readonly THREE.Object3D[]): void {
+  const { from, to, wall } = o
+  liquid(c, into, 'shefichah', stands, () => true, (fluid, cache) => {
+    const name = wall ? 'wall' : 'floor'
+    const clip = cache.clips.find((k) => k.name === name)!
+    const warp = wall ? fluid.pourWarp(clip, { from, to, out: wall.out, down: wall.down }) : fluid.fallWarp(clip, { from, to })
+    const lies = wall && { lay: (x: number, y: number, at: THREE.Vector3) => wall.lay(x, y, 0.0004, at), folds: () => [], spread: 1, up: Infinity, down: wall.down }
+    return fluid.playFluid(cache, `${c.f.id}:fluid-shefichah`, name, into, lies ?? null, about([from, to, to.clone().setY(to.y - (wall?.down ?? 0))], 0.3), (surface, wet, t) => {
+      surface.show(t - Math.floor(t / clip.end) * clip.end, warp)
+      wet?.show(clip.end, clip.end, 1e6)
+    })
+  })
+}
+
+/**
  * Single drops that fly off a finger, one after another: each is drawn out behind like a tear, 11 cm or more, however short its way is, so that it is
  * never a ball. `path` leads drop `i`, which starts at `i * gap`.
  */
@@ -1199,7 +1342,7 @@ function flickBlood(c: Ctx, into: THREE.Group, o: { count: number; gap: number; 
     o.path(i, 1, to)
     return clamp(0.11 / from.distanceTo(to), 0.075, 0.5)
   })
-  bloodStrands(c, into, 'drop', {
+  const drop = bloodStrands(c, into, 'drop', {
     strands: 1, rings: 16, sides: 10, across: () => side, flat: () => 1,
     place: (_k, v, t, out) => {
       const now = t % o.cycle
@@ -1209,6 +1352,23 @@ function flickBlood(c: Ctx, into: THREE.Group, o: { count: number; gap: number; 
       o.path(i, clamp(u - tail * (1 - v), 0, 1), out)
       return u > 1 ? 0 : o.size * 2.2 * Math.pow(v, 1.5) * Math.sqrt(1 - v) * Math.min(1, u / tail)
     },
+  })
+  const lead = (t: number): readonly [number, number] => { const now = t % o.cycle; const i = Math.min(o.count - 1, Math.floor(now / o.gap)); return [i, (now - i * o.gap) / o.flight] }
+  liquid(c, into, 'hazaah', [drop], (t, before) => lead(t)[1] > 1 || lead(t)[0] !== lead(before)[0], (fluid, cache) => {
+    const clip = cache.clips[0]!
+    // The drop that flies now, and how long its way is.
+    let i = -1
+    let reach = 1
+    const [a, b] = [new THREE.Vector3(), new THREE.Vector3()]
+    const path = (u: number, out: THREE.Vector3): void => o.path(i, u, out)
+    const ways = Array.from({ length: o.count * 5 }, (_, k) => { const at = new THREE.Vector3(); o.path(Math.floor(k / 5), (k % 5) / 4, at); return at })
+    return fluid.playFluid(cache, `${c.f.id}:fluid-hazaah`, clip.name, into, null, about(ways, 0.3), (surface, _wet, t) => {
+      const [k, now] = lead(t)
+      if (k !== i) { i = k; path(0, a); path(1, b); reach = a.distanceTo(b) }
+      // Its last drops come a little after its head.
+      surface.mesh.visible = now < 1.4
+      if (surface.mesh.visible) surface.show(now * o.flight, fluid.flickWarp({ path, now, reach, size: o.size / 0.014 }))
+    })
   })
 }
 
@@ -1795,8 +1955,10 @@ function shirayimPour(c: Ctx, where: 'sw' | 'west', into: THREE.Group = c.f.real
     ...(where === 'sw' && s.sideRamp ? { slope: (_x: number, z: number) => s.sideRamp!(z / A)[1] * A } : {}),
   }, into)
   const land = t.clone().add(new THREE.Vector3(0, 0.0005, 0))
-  pourBlood(c, into, 'pour', { from: lipOf(bowl, yaw, 0.7), to: land, size: 0.0145 })
-  bloodFilm(c, into, 'pool', flatOn(land), () => ({ r: 0.095, h: 0.007, ripple: 0.6 }))
+  const lip = lipOf(bowl, yaw, 0.7)
+  const pour = pourBlood(c, into, 'pour', { from: lip, to: land, size: 0.0145 })
+  const pool = bloodFilm(c, into, 'pool', flatOn(land), () => ({ r: 0.095, h: 0.007, ripple: 0.6 }))
+  liquidPour(c, into, { from: lip, to: land }, [pour, pool])
   f.overlay.b.put(M.blood, c.G.disc, xf(t.clone().setY(t.y + 0.0012), [0.16, 1, 0.12]))
 }
 
@@ -2489,22 +2651,33 @@ function wallSplat(c: Ctx, b: Bake, corner: Corner, face: 'x' | 'z', along: numb
   geo.dispose()
 }
 
+/** Whether a variant of the altar of the wilderness is drawn now, by the reading that the visitor chose. It is looked for until it is `found`. */
+function standing(c: Ctx, name: string): () => { found: boolean; shown: boolean } {
+  let parts: THREE.Object3D[] = []
+  let frames = 0
+  const now = { found: false, shown: false }
+  const drawn = (o: THREE.Object3D | null): boolean => !o || (o.visible && drawn(o.parent))
+  const look = (): void => {
+    if (!parts.length && frames++ % 60 === 0) {
+      let top: THREE.Object3D = c.f.root
+      while (top.parent) top = top.parent
+      parts = top.getObjectsByProperty('name', name)
+    }
+    now.found = parts.length > 0
+    now.shown = parts.some(drawn)
+  }
+  look()
+  // While the stage is being built it does not hang in the scene yet.
+  frames = 0
+  c.f.ticks.push(look)
+  return () => now
+}
+
 /** What the blood strikes at a corner. Before the wall of the altar of bronze stands a post of its net, unless the visitor chose a reading that has none. */
 function cornerCut(c: Ctx): () => Cut {
   if (c.s.stone) return () => c.s.cut
-  let nets: THREE.Object3D[] = []
-  let cut = POST
-  let frames = 0
-  const drawn = (o: THREE.Object3D | null): boolean => !o || (o.visible && drawn(o.parent))
-  c.f.ticks.push(() => {
-    if (!nets.length && frames++ % 60 === 0) {
-      let top: THREE.Object3D = c.f.root
-      while (top.parent) top = top.parent
-      nets = top.getObjectsByProperty('name', 'mishkan-michbar-exterior')
-    }
-    cut = !nets.length || nets.some(drawn) ? POST : c.s.cut
-  })
-  return () => cut
+  const net = standing(c, 'mishkan-michbar-exterior')
+  return () => (!net().found || net().shown ? POST : c.s.cut)
 }
 
 function buildZerikah(c: Ctx): void {
@@ -2548,11 +2721,10 @@ function buildZerikah(c: Ctx): void {
   for (const { corner, stand, yaw, fwd, hand } of throws) {
     // He holds the bowl before him, draws it back a little and throws: while the blood goes out, the lip stays where the arc begins.
     const from = hand.clone().addScaledVector(fwd, 0.08)
-    const LASTS = 0.68
     const PERIOD = 2.6
     const [sx, sz] = SIGN[corner]
-    const since = throwBlood(c, f.realistic.g, {
-      from, rise, period: PERIOD, lasts: LASTS, size: 0.0135, lay: roundCorner(s, corner, 'x', 0, lowY, cut), out: new THREE.Vector3(sx, 0, sz),
+    const { since, lasts } = throwBlood(c, f.realistic.g, {
+      from, rise, period: PERIOD, lasts: 0.68, size: 0.0135, lay: roundCorner(s, corner, 'x', 0, lowY, cut), out: new THREE.Vector3(sx, 0, sz),
       film: Math.min(0.24, lowH * A * 0.36), run: Math.min(0.6, (lowH / 2) * A - 0.04),
     })
     const rig = animatedKohen(c, { at: stand, yaw, palm: 'cup', bend }, f.realistic.g)
@@ -2565,9 +2737,10 @@ function buildZerikah(c: Ctx): void {
     const [handR, handL] = [new THREE.Vector3(), new THREE.Vector3()]
     const tick = (t: number): void => {
       const s = since(t)
-      const forth = Math.max(smoothstep(s, PERIOD - 0.24, PERIOD), 1 - smoothstep(s, LASTS, LASTS + 0.55))
+      const swing = lasts()
+      const forth = Math.max(smoothstep(s, PERIOD - 0.24, PERIOD), 1 - smoothstep(s, swing, swing + 0.55))
       const back = smoothstep(s, PERIOD - 0.7, PERIOD - 0.3) * (1 - forth)
-      const tilt = forth * (0.45 + 0.5 * smoothstep(s, 0, LASTS) * (s < PERIOD / 2 ? 1 : 0)) - 0.2 * back
+      const tilt = forth * (0.45 + 0.5 * smoothstep(s, 0, swing) * (s < PERIOD / 2 ? 1 : 0)) - 0.2 * back
       bowl.position.copy(from).sub(lipOf(_ikShoulder.set(0, 0, 0), yaw, tilt))
       bowl.position.lerpVectors(rest, bowl.position, forth).addScaledVector(fwd, -0.07 * back)
       bowl.rotation.set(tilt, yaw, 0, 'YXZ')
@@ -2671,18 +2844,19 @@ function buildBechorMaaser(c: Ctx): void {
   const lip = local(bowlFwd + 0.14, bowlY - 0.068, 0)
   frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1, hitY, 0.82, 0.72), 0.82, 0.72)
   arcTube(c, f.classroom.b, lip, hit, (lip.y - hit.y) / 4, 0.023)
-  pourBlood(c, f.realistic.g, 'pour', { from: lip, to: hit, size: 0.0145 })
-  bloodFilm(c, f.realistic.g, 'film', roundCorner(s, 'SW', 'x', 1, hitY), (t) => ({ r: 0.085 + 0.004 * Math.sin(t * 6), h: 0.011, sag: 0.1, ripple: 0.5 }))
+  const pour = pourBlood(c, f.realistic.g, 'pour', { from: lip, to: hit, size: 0.0145 })
+  const film = bloodFilm(c, f.realistic.g, 'film', roundCorner(s, 'SW', 'x', 1, hitY), (t) => ({ r: 0.085 + 0.004 * Math.sin(t * 6), h: 0.011, sag: 0.1, ripple: 0.5 }))
   // From there it runs down the wall to the Yesod.
   const down = roundCorner(s, 'SW', 'x', 1, hitY)
   const alongWall = new THREE.Vector3(0, 0, 1)
-  bloodStrands(c, f.realistic.g, 'tears', {
+  const tears = bloodStrands(c, f.realistic.g, 'tears', {
     strands: 3, rings: 14, sides: 6, across: () => alongWall, flat: () => 0.4,
     place: (k, v, t, out) => {
       down([-0.045, 0.004, 0.05][k]! + 0.006 * Math.sin(v * 6 + k * 2), -0.05 - v * [0.19, 0.3, 0.23][k]!, 0.002, out)
       return [0.009, 0.013, 0.008][k]! * (1 - 0.3 * v) * (1 + 0.2 * Math.sin(v * 11 - t * 6 + k))
     },
   })
+  liquidPour(c, f.realistic.g, { from: lip, to: down(0, 0, 0, new THREE.Vector3()), wall: { out: new THREE.Vector3(-1, 0, 0), down: (hitY - s.yesodTop) * A, lay: down } }, [pour, film, tears])
   wallSplat(c, f.realistic.b, 'SW', 'x', 1, s.yesodTop + 0.01, 0.45, 0.91, 2)
 
   // The mark and rod recall the earlier count at the pen (Bechoros 9:7).

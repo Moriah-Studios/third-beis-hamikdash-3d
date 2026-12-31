@@ -153,6 +153,8 @@ function offlineManifest(): Plugin {
           shared.add(rel);
         }
       }
+      // The liquid blood of the Korbanos is the same for every device.
+      for (const rel of await collectPublicAssets(this.fs, `${publicDir}/models/fluid`, 'models/fluid')) shared.add(rel);
       // The offline pack includes WebP fallbacks for every KTX2 texture. Store just one format.
       const desktopTex = (await collectPublicAssets(this.fs, `${publicDir}/textures`, 'textures')).filter((rel) => !rel.endsWith('.ktx2'));
       const mobileTex = desktopTex.map((rel) => emittedMobileTex.get(rel) ?? rel);
