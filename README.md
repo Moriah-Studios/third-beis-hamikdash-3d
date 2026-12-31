@@ -541,7 +541,7 @@ npx wrangler secret put GITHUB_TOKEN
 
 The endpoint saves each report in the D1 database first, so that it appears at `/admin`, and then files it as an issue. If GitHub refuses the issue, the report is still safe and the reason is in the Worker log. The visitor sees an error only when neither place has the report. One connection can send six reports in ten minutes.
 
-If that repository is public, anyone can read the issues. An issue therefore never contains the sender's name, email address, screenshot or browser log. Those stay in D1, apart from the name and email address, which also go into the notification email and into `PRIVATE_GITHUB_REPO` if you set one.
+If that repository is public, anyone can read the issues. An issue therefore never contains the sender's name, email address, screenshot or browser log. Those stay in D1, apart from the name and email address, which also go into the notification email and into `PRIVATE_GITHUB_REPO` if you set one. Staging and preview sites never read or write that repository, and the Worker refuses to use it if it is the public one.
 
 Each report is also emailed, one message per address, to everybody in `FEEDBACK_NOTIFY_EMAIL` (separate several addresses with commas) and to the administrators in the secret `REVIEW_ADMIN_EMAILS`, which also decides who may open `/admin`. Replying to that email answers the sender. Set `FEEDBACK_NOTIFY_EMAIL` to `off` to stop all of these emails. Put personal addresses only in the secret, because `wrangler.jsonc` is public:
 
@@ -549,7 +549,7 @@ Each report is also emailed, one message per address, to everybody in `FEEDBACK_
 npx wrangler secret put REVIEW_ADMIN_EMAILS
 ```
 
-**Sync GitHub** on the Feedback tab of `/admin` adds the feedback issues that the database does not have. You can run it as often as you like: it adds nothing twice, and it does not change a status or a reply. It adds the sender's name and email address only to a record that it creates, so details that were erased with an account stay erased. A record that you deleted comes back while its issue exists. To do the same by hand, run `node scripts/backfill-github-feedback.mjs --help`.
+**Sync GitHub** on the Feedback tab of `/admin` adds the feedback issues that the database does not have. You can run it as often as you like: it adds nothing twice, and it does not change a status or a reply. It adds the sender's name and email address only to a record that it creates, so details that were erased with an account stay erased. For the same reason, deleting an account stores a SHA-256 hash of the email address in the table `erased_contact_hashes`, and new records get no contact details for such an address. A record that you deleted comes back while its issue exists. If the private notes cannot all be read, the sync stops and changes nothing; run it again later. To do the same by hand, run `node scripts/backfill-github-feedback.mjs --help`.
 
 ### Language Review Workbench
 

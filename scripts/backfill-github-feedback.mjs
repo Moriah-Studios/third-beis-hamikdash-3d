@@ -13,17 +13,21 @@
  * The SQL can run more than once. It adds nothing twice and never changes a status, a text or a reply.
  *
  * `--with-private` adds the names and email addresses from PRIVATE_GITHUB_REPO, but only to records that the SQL creates. A record
- * that exists never gets them, because they may have been erased when somebody deleted their account. Keep that SQL file out of
- * the repository, and delete it afterwards.
+ * that exists never gets them, because they may have been erased when somebody deleted their account. A new record gets them only
+ * when their address is not in `erased_contact_hashes` of the database. If the private notes cannot all be read, no file is written.
+ * Keep that SQL file out of the repository, and delete it afterwards. Only you can read it.
+ *
+ * Reports with the same words from the same minutes may be left out, because it is not clear which saved record belongs to which
+ * issue. The button names them.
  *
  * Tokens: GITHUB_TOKEN and PRIVATE_GITHUB_TOKEN, or else the login of the `gh` command.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { insertStatement, linkStatement, readGitHubFeedback, urlStatement } from '../worker/feedbackGithub.ts';
+import { ERASED_CONTACTS_DDL, GitHubReadError, insertStatement, linkStatement, readGitHubFeedback, urlStatement } from '../worker/feedbackGithub.ts';
 
 const SITES = ['https://mikdash.app', 'https://mikdash.farbreng.org'];
 
@@ -34,10 +38,21 @@ function inline({ sql, args }) {
 }
 
 export function feedbackSql({ reports, contacts }) {
-  return reports.flatMap((report) => [
+  return [`${ERASED_CONTACTS_DDL};`, ...reports.flatMap((report) => [
     `-- #${report.number}`,
     ...[linkStatement(report), insertStatement(report, contacts.get(report.number)), urlStatement(report)].map(inline),
-  ]).join('\n') + '\n';
+  ])].join('\n') + '\n';
+}
+
+/** The mode in `open` counts only for a new file, so an existing one gets it before it has any content. */
+export function writePrivateFile(file, content) {
+  const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC, 0o600);
+  try {
+    fs.fchmodSync(fd, 0o600);
+    fs.writeFileSync(fd, content);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /** Says only whether there are contact details, so that the summary can be shared. */
@@ -65,11 +80,19 @@ async function main() {
   });
   console.log(feedbackSummary(found));
   if (values.sql) {
-    writeFileSync(values.sql, feedbackSql(found), { mode: 0o600 });
+    writePrivateFile(values.sql, feedbackSql(found));
     console.log(`Wrote ${resolve(values.sql)}`);
   } else {
     console.log('Nothing was written. Use --sql <file> for the SQL.');
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    await main();
+  } catch (error) {
+    if (!(error instanceof GitHubReadError)) throw error;
+    console.error(`${error.message} Nothing was written. Try again later.`);
+    process.exitCode = 1;
+  }
+}

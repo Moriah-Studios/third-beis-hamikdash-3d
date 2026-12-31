@@ -51,6 +51,9 @@ export function syncErrorText(body: FeedbackSyncResponse | null, status: number)
   if (body?.error === 'github_unavailable') {
     return `Could not read the feedback issues from GitHub (${body.githubStatus ? `HTTP ${body.githubStatus}` : 'no answer'}). Nothing was changed. Try again later.`;
   }
+  if (body?.error === 'private_sync_incomplete') {
+    return `Could not read all of the private contact details from GitHub (${body.githubStatus ? `HTTP ${body.githubStatus}` : 'no answer'}). Nothing was changed, so that no report is imported without its sender. Try again later.`;
+  }
   return `Could not sync GitHub feedback (${body?.error ?? `HTTP ${status}`}).`;
 }
 

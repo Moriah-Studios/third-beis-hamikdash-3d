@@ -7,17 +7,21 @@
  * Run: node scripts/test-feedback-d1-first-and-sync.mjs
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { feedbackSql, feedbackSummary } from './backfill-github-feedback.mjs';
+import { feedbackSql, feedbackSummary, writePrivateFile } from './backfill-github-feedback.mjs';
 import { createMiniDom, MiniElement } from './lib/miniDom.mjs';
 import { withGlobals } from './test-native-app.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = 'Moriah-Studios/third-beis-hamikdash-3d';
+/** The name of the same repository before it was transferred. GitHub sends requests for it on to the current one. */
+const FORMER = 'shliachtx/third-beis-hamikdash-3d';
 const PRIVATE = 'example-owner/feedback-private';
 const SITE = 'https://mikdash.app';
 const PASSWORD = 'Mikdash#Pass!2026';
@@ -60,13 +64,15 @@ function memoryD1(migrations = () => true) {
   return D1;
 }
 
-/** GitHub with a list of issues per repository. `answer(request)` may return a Response, or throw, to replace the normal answer. */
+/** GitHub with a list of issues per repository, whose names ignore case. `answer(request)` may return a Response, or throw, to replace the normal answer. */
 function fakeGitHub() {
   const hub = { repos: { [PUBLIC]: [], [PRIVATE]: [] }, calls: [], answer: () => null };
   hub.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     assert.equal(url.host, 'api.github.com', `Unexpected request to ${url}`);
-    const repo = /^\/repos\/([^/]+\/[^/]+)\/issues$/.exec(url.pathname)[1];
+    const asked = /^\/repos\/([^/]+\/[^/]+)\/issues$/.exec(url.pathname)[1];
+    const repo = Object.keys(hub.repos).find((name) => name.toLowerCase() === asked.toLowerCase());
+    assert.ok(repo, `Unexpected repository ${asked}`);
     const method = init.method ?? 'GET';
     const call = { repo, method, auth: init.headers.Authorization ?? '', page: Number(url.searchParams.get('page')), signal: init.signal, raw: init.body ?? '', body: init.body ? JSON.parse(init.body) : null };
     assert.ok(init.headers['User-Agent'], 'GitHub refuses requests without a User-Agent');
@@ -106,17 +112,17 @@ function makeSite(DB, more = {}) {
     GITHUB_TOKEN: 'public-token', GITHUB_REPO: PUBLIC, EMAIL: { send: async (message) => { emails.push(message); return { messageId: 'm' }; } }, EMAIL_FROM: 'noreply@mikdash.app', ...more,
   };
   const errors = [];
-  const send = (route, { method = 'GET', body, cookie = '', origin = SITE } = {}) => {
+  const send = (route, { method = 'GET', body, cookie = '', host = SITE, origin = host, ctx } = {}) => {
     hubInUse = github;
     logInUse = errors;
-    return worker.fetch(new Request(SITE + route, {
+    return worker.fetch(new Request(host + route, {
       method,
       headers: { ...(origin ? { Origin: origin } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), 'CF-Connecting-IP': nextIp(), Cookie: cookie },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    }), env);
+    }), env, ctx);
   };
   const rows = () => DB.db.prepare('SELECT * FROM feedback_contacts ORDER BY id').all().map((row) => ({ ...row }));
-  return { env, github, emails, errors, send, rows, feedback: (body) => send('/api/feedback', { method: 'POST', body }) };
+  return { env, github, emails, errors, send, rows, feedback: (body, more) => send('/api/feedback', { method: 'POST', body, ...more }) };
 }
 
 const REPORT = {
@@ -143,6 +149,13 @@ async function sessions(site) {
   }
   site.emails.length = 0;
   return cookies;
+}
+
+/** Saves reports whose link to their issue gets lost, as when D1 fails just then. */
+async function loseLinks(site, send) {
+  site.env.DB.fail = (sql) => /SET public_issue_number = \?,/.test(sql);
+  await send();
+  site.env.DB.fail = () => false;
 }
 
 // ---- 1. GitHub has trouble ----
@@ -186,26 +199,63 @@ async function checkGitHubDown() {
   assert.equal(site.github.repos[PRIVATE].length, 1);
   assert.equal(site.github.repos[PRIVATE][0].title, '[Contact] Menorah lamp direction');
 
-  // GitHub that never answers: the Worker must reply before the form gives up, or the visitor sends a saved report again.
-  const seconds = (file, name) => Number(new RegExp(`const ${name} = ([\\d_]+)`).exec(fs.readFileSync(path.join(ROOT, file), 'utf8'))[1].replaceAll('_', '')) / 1000;
-  const [perIssue, form] = [seconds('worker/index.ts', 'GITHUB_TIMEOUT_MS'), seconds('src/ui/feedbackModal.ts', 'SEND_TIMEOUT_MS')];
-  assert.ok(2 * perIssue + 3 <= form, `${perIssue} s for each of two issues, and ${form} s in the form`);
-  const hanging = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
-  const waits = [];
-  hanging.github.answer = ({ signal }) => { throw signal.reason; };
-  const expired = AbortSignal.abort(new Error('timeout'));
-  await withGlobals({ AbortSignal: { timeout: (ms) => { waits.push(ms); return expired; } } }, async () => {
-    assert.equal((await hanging.feedback(REPORT)).status, 200);
-  });
-  assert.deepEqual(waits, [perIssue * 1000, perIssue * 1000], 'Both requests need the limit');
-  assert.deepEqual([hanging.rows().length, hanging.emails.length], [1, 1]);
-
   // No token at all: D1 alone is enough.
   const noToken = makeSite(memoryD1(), { GITHUB_TOKEN: undefined });
   assert.equal((await noToken.feedback(REPORT)).status, 200);
   assert.deepEqual([noToken.rows().length, noToken.github.calls.length, noToken.emails.length], [1, 0, 1]);
   assert.doesNotMatch(noToken.emails[0].text, /Note:/, 'Nothing failed: this site does not use GitHub');
   console.log('  PASS  GitHub answers 403 or 502, or not at all: the report is in D1 first, the email goes out, the visitor sees success');
+}
+
+/** GitHub that never answers, a mail service that takes 5.5 seconds, and D1 that hangs on the link. Real clock, all at once. */
+async function checkSlow() {
+  const form = Number(/const SEND_TIMEOUT_MS = ([\d_]+)/.exec(fs.readFileSync(path.join(ROOT, 'src/ui/feedbackModal.ts'), 'utf8'))[1].replaceAll('_', '')) / 1000;
+  const github = fakeGitHub();
+  github.answer = ({ signal, raw }) => (raw.includes('GitHub works') ? null
+    : new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }));
+  const slow = (DB, more) => {
+    const site = makeSite(DB, { PRIVATE_GITHUB_REPO: PRIVATE, REVIEW_ADMIN_EMAILS: 'owner@example.com', ...more });
+    site.github.fetch = github.fetch;
+    site.env.EMAIL.send = async (message) => { await new Promise((done) => setTimeout(done, 5500)); site.emails.push(message); };
+    return site;
+  };
+  const background = () => { const tasks = []; return { tasks, waitUntil: (task) => { tasks.push(task); } }; };
+  const timed = async (site, title, ctx) => {
+    const start = performance.now();
+    const res = await site.feedback({ ...REPORT, title }, { ctx });
+    return { site, ctx, title, status: res.status, body: await res.json(), seconds: (performance.now() - start) / 1000, sent: site.emails.length };
+  };
+  const broken = () => { const DB = memoryD1(); DB.fail = (sql) => /INTO feedback_contacts/.test(sql); return DB; };
+  const noLink = memoryD1();
+  const { prepare } = noLink;
+  noLink.prepare = (sql) => (/SET public_issue_number = \?,/.test(sql) ? { bind: () => ({ run: () => new Promise(() => {}) }) } : prepare(sql));
+
+  const awake = setInterval(() => {}, 1000); // `AbortSignal.timeout` does not keep Node running.
+  const [plain, worker, link, lost, onlyGitHub] = await Promise.all([
+    timed(slow(memoryD1()), 'Nothing answers'),
+    timed(slow(memoryD1()), 'Nothing answers', background()),
+    timed(slow(noLink), 'GitHub works'),
+    timed(slow(broken()), 'Nothing answers', background()),
+    timed(slow(broken()), 'GitHub works', background()),
+  ]);
+  const saved = { ok: true, contactDelivered: true, attachmentsDelivered: true };
+  for (const { site, status, body, seconds } of [plain, worker, link]) {
+    assert.deepEqual([status, body, site.rows().length], [200, saved, 1]);
+    assert.ok(seconds < 8.5 && seconds < form - 6, `${seconds} s, and the form gives up after ${form} s`);
+  }
+  assert.ok(worker.seconds < 1 && worker.sent === 0, `A saved report must not wait for GitHub or the emails (${worker.seconds} s)`);
+  // Without a record in D1, GitHub decides what the visitor sees, so that answer is awaited.
+  assert.deepEqual([lost.status, lost.body], [502, { ok: false, error: 'upstream_failed' }]);
+  assert.deepEqual([onlyGitHub.status, onlyGitHub.body], [200, { ok: true, contactDelivered: true, attachmentsDelivered: false }]);
+  assert.ok(lost.seconds < 5 && onlyGitHub.seconds < 5);
+
+  // What was late goes on in the background, and every email still arrives.
+  for (const { site, ctx, title } of [worker, onlyGitHub]) {
+    for (let done = 0; done < ctx.tasks.length; done++) await ctx.tasks[done];
+    assert.deepEqual(site.emails.map((m) => m.to).sort(), ['info@mikdash.app', 'owner@example.com'], title);
+  }
+  clearInterval(awake);
+  console.log(`  PASS  GitHub never answers and emails take 5.5 s: the visitor sees success after ${worker.seconds.toFixed(1)} s in a Worker, and ${plain.seconds.toFixed(1)} s without a background`);
 }
 
 // ---- 2. GitHub works ----
@@ -385,6 +435,8 @@ const HISTORY = [
   issue(3, 'Engine pack', 'A pull request', { pull_request: { url: 'https://api.github.com/x' } }),
   issue(4, '[Bug] Looks like feedback', `A pull request${FOOTER}`, { pull_request: {} }),
   issue(5, 'Upgrade the build', 'A developer wrote this on GitHub.', { labels: [{ name: 'bug' }] }),
+  issue(6, '[Bug] Crash when the era changes', '### Description\nA developer wrote this with a title like the form.\n\n### Steps\n1. Open', { labels: [{ name: 'bug' }] }),
+  issue(7, '[Torah accuracy] The altar', '## Detail or structure\nThe altar\n\n## 3D deep link\nhttps://mikdash.app/', { labels: [{ name: 'torah-accuracy' }] }),
   issue(8, '[Suggestion] Chidon', `### Description\nA mode for children${FOOTER}`, { state: 'open' }),
   issue(9, 'Renamed on GitHub', `**📜**\n\n### Description\nLine one\n\nLine two\n\n### 3D Context\n[Open this exact 3D view](https://mikdash.app/?lang=en&at=-3.03,3.57)\n- **Era:** Bayis Shlishi\n- **Selected detail:** Azarah · inner court (\`azarah\`)\n- **Viewport:** \`1536×791\`${FOOTER}`, { labels: [{ name: 'torah-accuracy' }] }),
   issue(10, '[Visual] Hostile link', `### Description\n### 3D Context\n- **Era:** typed by the sender\n\n### 3D Context & Reproducibility\n[Open this exact 3D view](https://evil.example/?x)\n- **Era:** Mishkan (\`mishkan\`)${FOOTER}`),
@@ -397,14 +449,19 @@ const note = (number, title, contact, linked, excerpt = 'Words') => ({
   number, title, state: 'open', labels: [{ name: 'private-contact' }], created_at: '2026-12-20T22:04:31Z',
   body: `**📜**\n\n### Private Submitter Details\n${contact}\n\n### Linked Public Report\n${linked}\n\n### Excerpt\n${excerpt}\n\n---\n_Private contact record — never posted to the public repository._`,
 });
-const linkTo = (n) => `- **Public issue:** [#${n} — Title](https://github.com/former-owner/third-beis-hamikdash-3d/issues/${n})`;
+const linkTo = (n, repo = FORMER, label = `#${n} — Title`) => `- **Public issue:** [${label}](https://github.com/${repo}/issues/${n})`;
 const NOTES = [
   note(1, '[Contact] #9: Renamed', '- **Name:** Invented \\[Nine\\]\n- **Email:** nine@example.org', linkTo(9), linkTo(1)),
   note(2, '[Contact] #8: Chidon', '- **Email:** `eight@example.org`', linkTo(8)),
-  note(4, '[Contact] #10: Hostile link', '- **Name:** Invented Ten\n- **Email:** `ten@example.org`', linkTo(10)),
+  note(4, '[Contact] #10: Hostile link', '- **Name:** Invented Ten\n- **Email:** `ten@example.org`', linkTo(10, PUBLIC.toUpperCase())),
   note(5, '[Contact] #11: The entrance', '- **Email:** `eleven@example.org`', linkTo(11)),
   // The form could not file this one, so "#2:" in the title is what the sender typed.
   note(3, '[Contact] #2: not mine', '- **Name:** Impostor\n- **Email:** `impostor@example.org`', '- **Title:** #2: not mine'),
+  note(6, '[Contact] #2: no link', '- **Email:** `impostor@example.org`', ''),
+  // Another repository, also one with the same name, and one where only the text of the link names a report of this site.
+  note(7, '[Contact] #1: Test', '- **Email:** `impostor@example.org`', linkTo(1, 'someone-else/third-beis-hamikdash-3d')),
+  note(8, '[Contact] #1: Test', '- **Email:** `impostor@example.org`', linkTo(1, `${FORMER}-old`)),
+  note(9, '[Contact] #2: Title', '- **Email:** `impostor@example.org`', linkTo(3, PUBLIC, '#2 — Title')),
 ];
 
 async function checkSync() {
@@ -579,6 +636,284 @@ async function checkErasure() {
   console.log('  PASS  after an account is deleted, neither the sync nor the script brings back the sender of its reports');
 }
 
+/** Codex: an erased address came back with a renamed issue, because the sync took that for a new report. */
+async function checkErasedForever() {
+  const sha = (value) => createHash('sha256').update(value).digest('hex');
+  const erasedHashes = (DB) => DB.db.prepare('SELECT email_hash FROM erased_contact_hashes ORDER BY email_hash').all().map((r) => r.email_hash);
+  /** A site where `sender@example.org` sent one report whose link got lost, while signed in, and gave another address in it. */
+  const scene = async (migrations, email = 'reply@example.org') => {
+    const site = makeSite(memoryD1(migrations), { PRIVATE_GITHUB_REPO: PRIVATE });
+    const { admin } = await sessions(site);
+    const joined = await site.send('/auth/register', { method: 'POST', body: { email: 'sender@example.org', password: PASSWORD, name: 'Invented Sender', emailConsent: true } });
+    site.env.DB.db.exec("UPDATE users SET email_verified = 1 WHERE email = 'sender@example.org'");
+    const cookie = joined.headers.getSetCookie().find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    await loseLinks(site, async () => assert.equal((await site.feedback({ ...REPORT, email }, { cookie })).status, 200));
+    assert.deepEqual([site.rows()[0].email, site.rows()[0].public_issue_number], [email, null]);
+    const [issue] = site.github.repos[PUBLIC];
+    return {
+      site, issue, DB: site.env.DB,
+      sync: async () => (await site.send('/api/admin/feedback/sync-github', { method: 'POST', cookie: admin })).json(),
+      leave: () => site.send('/api/account', { method: 'DELETE', cookie, body: { password: PASSWORD } }),
+    };
+  };
+  const personal = (site) => site.rows().flatMap((r) => [r.user_id, r.name, r.email, r.account_email]).filter(Boolean);
+  const deleted = async (...options) => { const it = await scene(...options); assert.equal((await it.leave()).status, 200); return it; };
+
+  // Renamed on GitHub: the words still fit, so the record is linked and there is no second one.
+  const renamed = await deleted();
+  renamed.issue.title = 'Another name';
+  assert.deepEqual((({ imported, updated }) => [imported, updated])(await renamed.sync()), [0, 1]);
+  assert.deepEqual([renamed.site.rows().length, renamed.site.rows()[0].public_issue_number, personal(renamed.site)], [1, renamed.issue.number, []]);
+
+  // Each of these gives a new record, so only the hash keeps the sender out.
+  for (const [what, change, ways = ['button', 'script']] of [
+    ['issue edited', ({ issue }) => { issue.title = 'Another name'; issue.body = issue.body.replace('Which way', 'In which direction'); }],
+    ['record deleted', ({ DB }) => DB.db.exec('DELETE FROM feedback_contacts')],
+    ['table lost', ({ DB }) => DB.db.exec('DROP TABLE feedback_contacts'), ['button']],
+  ]) {
+    for (const by of ways) {
+      const it = await deleted();
+      change(it);
+      if (by === 'button') {
+        const result = await it.sync();
+        assert.deepEqual([result.imported, result.privateMatched], [1, 1], `${what}: the private note still has the sender`);
+      } else {
+        hubInUse = it.site.github;
+        it.DB.db.exec(feedbackSql(await readGitHubFeedback({ repo: PUBLIC, privateRepo: PRIVATE, privateToken: 'private-token', siteOrigins: new Set([SITE]) })));
+      }
+      assert.equal(it.site.rows().at(-1).public_issue_number, it.issue.number, `${what}, ${by}`);
+      assert.deepEqual(personal(it.site), [], `${what}, ${by}: an erased sender came back`);
+    }
+  }
+
+  // Both addresses count, whatever their letters: that of the account and the one given in the report. Others are not affected.
+  const it = await deleted((file) => !/0012/.test(file));
+  assert.deepEqual(erasedHashes(it.DB), [sha('sender@example.org'), sha('reply@example.org')].sort(), 'Only hashes, also in a database without the table');
+  // An address that was never verified counts too, although it does not reach other people's records in D1.
+  const unverified = { email: 'unverified@example.org', password: PASSWORD, name: 'Invented', emailConsent: true };
+  const joined = await it.site.send('/auth/register', { method: 'POST', body: unverified });
+  const cookie = joined.headers.getSetCookie().find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+  assert.equal((await it.site.send('/api/account', { method: 'DELETE', cookie, body: { password: PASSWORD } })).status, 200);
+  assert.ok(erasedHashes(it.DB).includes(sha('unverified@example.org')));
+  it.site.github.repos[PUBLIC] = [...HISTORY];
+  it.site.github.repos[PRIVATE] = [
+    note(1, 'x', '- **Name:** Invented Sender\n- **Email:** `SENDER@Example.org`', linkTo(1)), note(2, 'x', '- **Name:** Invented Sender\n- **Email:** `reply@example.org`', linkTo(2)),
+    note(3, 'x', '- **Name:** Invented Eight\n- **Email:** `xsender@example.org`', linkTo(8)), note(4, 'x', '- **Name:** Invented Nine', linkTo(9)),
+  ];
+  it.DB.db.exec('DELETE FROM feedback_contacts');
+  assert.equal((await it.sync()).imported, REPORTS);
+  assert.deepEqual(it.site.rows().filter((r) => r.name || r.email).map((r) => [r.public_issue_number, r.name, r.email]), [[8, 'Invented Eight', 'xsender@example.org'], [9, 'Invented Nine', '']]);
+
+  // A private note writes a backtick as an apostrophe.
+  const odd = await deleted(undefined, 'o`reply@example.org');
+  assert.match(odd.site.github.repos[PRIVATE][0].body, /o'reply@example\.org/);
+  odd.DB.db.exec('DELETE FROM feedback_contacts');
+  assert.equal((await odd.sync()).imported, 1);
+  assert.deepEqual(personal(odd.site), []);
+
+  // The account is deleted after the sync has read GitHub, and before it writes.
+  const race = await scene();
+  race.DB.db.exec("UPDATE feedback_contacts SET excerpt = 'Edited by an administrator'");
+  const { batch } = race.DB;
+  race.DB.batch = async (statements) => { race.DB.batch = batch; assert.equal((await race.leave()).status, 200); return batch(statements); };
+  assert.equal((await race.sync()).imported, 1);
+  assert.deepEqual([race.site.rows().length, personal(race.site)], [2, []]);
+
+  // A deletion that fails leaves no hash behind.
+  const kept = await scene();
+  kept.DB.db.exec("CREATE TRIGGER keep_users BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'kept'); END");
+  assert.ok((await kept.leave()).status >= 500);
+  assert.deepEqual([erasedHashes(kept.DB), kept.site.rows()[0].email], [[], 'reply@example.org']);
+  console.log('  PASS  an erased address never comes back: renamed or edited issue, deleted record, script, older database, other letters, deletion during a sync');
+}
+
+/** Codex: a record was matched by its title, so reports with one title could get each other's issue. */
+async function checkMatching() {
+  const start = async () => {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
+    const { admin } = await sessions(site);
+    const sync = async () => (await site.send('/api/admin/feedback/sync-github', { method: 'POST', cookie: admin })).json();
+    const report = (details, more) => site.feedback({ ...REPORT, torahSource: '', details, email: `${details.toLowerCase().replace(/\W/g, '') || 'empty'}@example.org`, ...more });
+    const pairs = () => site.rows().map((r) => [r.public_issue_number, r.excerpt, r.email]);
+    return { site, sync, report, pairs, issues: site.github.repos[PUBLIC], DB: site.env.DB };
+  };
+  const counts = ({ imported, updated, skipped, warnings }) => [imported, updated, skipped, warnings.length];
+
+  // Same title, category and minute, but other words, in any order.
+  for (const order of [['First', 'Second'], ['Second', 'First']]) {
+    const it = await start();
+    await loseLinks(it.site, async () => { await it.report(order[0]); await it.report(order[1]); });
+    it.DB.db.exec("UPDATE feedback_contacts SET created_at = datetime(created_at, '-' || id || ' seconds')");
+    assert.deepEqual(counts(await it.sync()), [0, 2, 0, 0]);
+    assert.deepEqual(it.pairs(), [[1, order[0], `${order[0].toLowerCase()}@example.org`], [2, order[1], `${order[1].toLowerCase()}@example.org`]]);
+  }
+
+  // GitHub refused one, and D1 does not have the other: they must not become one report.
+  const apart = await start();
+  apart.site.github.answer = () => new Response('', { status: 403 });
+  await apart.report('Refused');
+  apart.site.github.answer = () => null;
+  await apart.report('Unsaved');
+  apart.DB.db.exec("DELETE FROM feedback_contacts WHERE excerpt = 'Unsaved'");
+  assert.deepEqual(counts(await apart.sync()), [1, 0, 0, 0]);
+  assert.deepEqual(apart.pairs(), [[null, 'Refused', 'refused@example.org'], [1, 'Unsaved', 'unsaved@example.org']]);
+
+  // The same words twice. No guess and no third record, but the administrator is told, and the script does the same.
+  for (const [what, prepare] of [
+    ['two records, two issues', () => {}],
+    ['two records, one issue', (it) => it.issues.splice(0, 1)],
+    ['one record, two issues', (it) => it.DB.db.exec('DELETE FROM feedback_contacts WHERE id = 1')],
+  ]) {
+    const it = await start();
+    await loseLinks(it.site, async () => { await it.report('Same', { email: 'one@example.org' }); await it.report('Same', { email: 'two@example.org' }); });
+    prepare(it);
+    const before = it.site.rows();
+    const result = await it.sync();
+    assert.deepEqual(counts(result), [0, 0, it.issues.length, 1], what);
+    assert.ok(result.warnings[0].startsWith(`Not linked: ${it.issues.map((i) => `#${i.number}`).join(', ')}.`), what);
+    hubInUse = it.site.github;
+    it.DB.db.exec(feedbackSql(await readGitHubFeedback({ repo: PUBLIC, siteOrigins: new Set([SITE]) })));
+    assert.deepEqual(it.site.rows(), before, what);
+    // What the warning says to do.
+    it.DB.db.exec('DELETE FROM feedback_contacts');
+    assert.deepEqual(counts(await it.sync()), [it.issues.length, 0, 0, 0], what);
+  }
+
+  // The visitor sent it twice and only the second link was lost: only one record and one issue are left, so this is clear.
+  const again = await start();
+  await again.report('Same', { email: 'one@example.org' });
+  await loseLinks(again.site, () => again.report('Same', { email: 'two@example.org' }));
+  assert.deepEqual(counts(await again.sync()), [0, 1, 1, 0]);
+  assert.deepEqual(again.pairs(), [[1, 'Same', 'one@example.org'], [2, 'Same', 'two@example.org']]);
+
+  // Without words, the title decides. White space does not. Another category or another hour is another report.
+  const it = await start();
+  await loseLinks(it.site, async () => {
+    await it.report('', { title: 'Empty A' });
+    await it.report('', { title: 'Empty B' });
+    await it.report('One  line\n\nand another', { title: 'Spaces' });
+    await it.report('Category', { category: 'bug' });
+    await it.report('Later');
+  });
+  it.issues[2].body = it.issues[2].body.replace('One  line\n\nand', 'One line \r\nand');
+  it.issues[3].title = '[Visual] Menorah lamp direction';
+  it.DB.db.exec("UPDATE feedback_contacts SET created_at = datetime(created_at, '-1 hour') WHERE excerpt = 'Later'");
+  it.issues.reverse();
+  assert.deepEqual(counts(await it.sync()), [2, 3, 0, 0]);
+  assert.deepEqual(it.site.rows().map((r) => [r.public_issue_number, r.title]), [
+    [1, 'Empty A'], [2, 'Empty B'], [3, 'Spaces'], [null, 'Menorah lamp direction'], [null, 'Menorah lamp direction'], [4, 'Menorah lamp direction'], [5, 'Menorah lamp direction'],
+  ]);
+  console.log('  PASS  a saved report is linked by its words, category and time: same titles are never swapped, and a tie is reported instead of guessed');
+}
+
+/** Codex: any "[Bug]" issue was imported, and a private note could name an issue of any repository. */
+async function checkParsing() {
+  const github = fakeGitHub();
+  hubInUse = github;
+  const read = async (repo, issues, notes) => {
+    github.repos = { [repo]: issues, [PRIVATE]: notes };
+    const { reports, contacts } = await readGitHubFeedback({ repo, privateRepo: PRIVATE, privateToken: 't', siteOrigins: new Set([SITE]) });
+    return [reports.map((r) => r.number), [...contacts.keys()]];
+  };
+  const layout = '### Description\nWords\n\n### 3D Context\n- **Era:** Mishkan';
+  const issues = [
+    issue(1, '[Bug] Only a title', 'Plain words'), issue(2, '[Bug] Only a label', '', { labels: [{ name: 'bug' }] }), issue(3, 'Signed', `Words${FOOTER}`),
+    issue(4, '[Bug] Both sections', layout), issue(5, '[Bug] New sections', layout.replace('Context', 'Context & Reproducibility')), issue(6, '[Bug] Wrong order', '### 3D Context\nx\n\n### Description\ny'),
+    issue(7, '[Bug] Quoted in a line', 'The form ends with "_Sent from the in-app feedback form._" as we know'), issue(8, '[Bug] No body', null),
+  ];
+  assert.deepEqual((await read(PUBLIC, issues, []))[0], [3, 4, 5]);
+
+  const from = (n, repo) => note(n, '[Contact] x', '- **Email:** `a@example.org`', linkTo(n, repo));
+  const notes = [from(1, PUBLIC), from(2, PUBLIC.toLowerCase()), from(3, FORMER.toUpperCase()), from(4, 'Moriah-Studios/other'), from(5, 'shliachtx/other'), from(6, 'evil/third-beis-hamikdash-3d')];
+  assert.deepEqual((await read(PUBLIC, issues, notes))[1].sort(), [1, 2, 3]);
+  assert.deepEqual((await read(PUBLIC.toLowerCase(), issues, notes))[1].sort(), [1, 2, 3]);
+  assert.deepEqual((await read('fork/third-beis-hamikdash-3d', issues, [...notes, from(7, 'Fork/third-beis-hamikdash-3d')]))[1], [7], 'The former name belongs to one repository only');
+  for (const link of [`[#1 — x](https://evil.example/${PUBLIC}/issues/1)`, `[#1 — x](https://github.com/${PUBLIC}/pull/1)`, `[#1 — x](https://github.com/${PUBLIC}/issues/1/../../../../evil/x/issues/1)`, `#1`, `[#1 — x](https://github.com/${PUBLIC}/issues/1) and more`]) {
+    assert.deepEqual((await read(PUBLIC, issues, [note(1, '[Contact] #1: x', '- **Email:** `a@example.org`', `- **Public issue:** ${link}`)]))[1], [], link);
+  }
+  console.log('  PASS  only issues that the form wrote are imported, and only private notes about an issue of this repository count');
+}
+
+/** Codex: staging read the private repository, and a setting that differed only in case sent contact details to the public one. */
+async function checkPrivateRepo() {
+  const attempt = async (more, host = SITE) => {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_TOKEN: 'private-token', ALLOWED_ORIGIN: host, ...more });
+    const { admin } = await sessions(site);
+    site.github.repos[PRIVATE] = [...NOTES];
+    const res = await site.feedback(REPORT, { host });
+    assert.deepEqual([res.status, (await res.json()).ok, site.rows().length], [200, true, 1]);
+    site.github.repos[PUBLIC].push(...HISTORY.filter((i) => i.number === 8 || i.number === 9));
+    const result = await (await site.send('/api/admin/feedback/sync-github', { method: 'POST', cookie: admin, host })).json();
+    assert.equal(result.ok, true);
+    return { site, result, posts: site.github.calls.filter((c) => c.method === 'POST'), notes: site.github.calls.filter((c) => c.repo === PRIVATE) };
+  };
+  const good = await attempt({ PRIVATE_GITHUB_REPO: ` ${PRIVATE} ` });
+  assert.deepEqual([good.posts.length, good.notes.length, good.result.privateMatched, good.result.warnings], [2, 2, 3, []], 'Production uses the private repository');
+
+  for (const [host, more] of [['https://staging.mikdash.app', { ENVIRONMENT: 'staging' }], ['https://staging.mikdash.app', {}], ['https://abc-site.example.workers.dev', {}], [SITE, { ENVIRONMENT: ' Staging ' }]]) {
+    for (const PRIVATE_GITHUB_REPO of [PRIVATE, undefined]) {
+      const { site, result, posts, notes } = await attempt({ PRIVATE_GITHUB_REPO, ...more }, host);
+      assert.deepEqual([posts.map((c) => c.repo), notes.length], [[PUBLIC], 0], `${host}: the private repository must not be used`);
+      assert.equal(result.privateMatched, 0);
+      assert.deepEqual(site.rows().filter((r) => [8, 9].includes(r.public_issue_number)).map((r) => r.name + r.email), ['', '']);
+      assert.match(result.warnings.join(), /turned off on staging and preview sites/);
+    }
+  }
+
+  for (const [GITHUB_REPO, PRIVATE_GITHUB_REPO] of [
+    [PUBLIC.toLowerCase(), PUBLIC], [PUBLIC, PUBLIC.toLowerCase()], [PUBLIC, PUBLIC], [` ${PUBLIC}`, `${PUBLIC.toUpperCase()} `], [undefined, PUBLIC.toLowerCase()], ['not a repository', PUBLIC],
+    [PUBLIC, `${PUBLIC}.git`], [PUBLIC, FORMER], [PUBLIC, FORMER.toUpperCase()],
+  ]) {
+    const { site, result, posts } = await attempt({ GITHUB_REPO, PRIVATE_GITHUB_REPO });
+    const what = `${GITHUB_REPO} and ${PRIVATE_GITHUB_REPO}`;
+    assert.equal(posts.length, 1, `${what}: only the public issue`);
+    assert.doesNotMatch(site.github.calls.map((c) => c.raw).join(), PERSONAL, `${what}: personal details went to the public repository`);
+    assert.ok(site.github.calls.every((c) => c.auth !== 'Bearer private-token'), what);
+    assert.match(result.warnings.join(), /names the public repository/, what);
+    assert.ok(site.errors.some((line) => line.includes('names the public repository')), `${what}: the log must say why there is no note`);
+  }
+  console.log('  PASS  contact details neither come from nor go to GitHub on staging, on previews, or when the "private" repository is the public one');
+}
+
+/** Codex: with a private list that broke off, reports were stored without their contact details for good. */
+async function checkPrivatePages() {
+  const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
+  const { admin } = await sessions(site);
+  const sync = () => site.send('/api/admin/feedback/sync-github', { method: 'POST', cookie: admin });
+  site.github.repos[PUBLIC] = HISTORY;
+  // Newest first, so the notes of the oldest reports are on the last page.
+  const many = (count) => [...NOTES, ...Array.from({ length: count - NOTES.length }, (_, i) => note(100 + i, 'x', '- **Email:** `x@example.org`', linkTo(1000 + i)))];
+  site.github.repos[PRIVATE] = many(250);
+  const limited = (headers) => () => new Response('', { status: 403, headers });
+  for (const [page, what, answer, githubStatus] of [
+    [2, 'HTTP 503', () => new Response('', { status: 503 }), 503], [3, 'HTTP 503', () => new Response('', { status: 503 }), 503], [2, 'HTTP 404', () => new Response('', { status: 404 }), 404],
+    [2, 'timeout', () => { throw new DOMException('timeout', 'TimeoutError'); }, 0], [2, 'broken answer', () => new Response('<html>'), 200],
+    // The same loss when the first page fails for a moment.
+    [1, 'HTTP 502', () => new Response('', { status: 502 }), 502], [1, 'HTTP 429', () => new Response('', { status: 429 }), 429], [1, 'timeout', () => { throw new DOMException('timeout', 'TimeoutError'); }, 0],
+    [1, 'rate limit', limited({ 'X-RateLimit-Remaining': '0' }), 403], [1, 'second rate limit', limited({ 'Retry-After': '60' }), 403],
+  ]) {
+    site.github.answer = (call) => (call.repo === PRIVATE && call.page === page ? answer() : null);
+    const res = await sync();
+    assert.deepEqual([res.status, await res.json()], [502, { ok: false, error: 'private_sync_incomplete', githubStatus }], `page ${page}: ${what}`);
+    assert.deepEqual(site.rows(), [], `page ${page}: ${what}: no report without its sender`);
+  }
+  // The script stops too.
+  hubInUse = site.github;
+  await assert.rejects(readGitHubFeedback({ repo: PUBLIC, privateRepo: PRIVATE, privateToken: 't', siteOrigins: new Set() }), /private contact notes could not all be read/);
+
+  site.github.answer = () => null;
+  const again = await (await sync()).json();
+  assert.deepEqual([again.ok, again.imported, again.privateMatched], [true, REPORTS, NOTED]);
+  assert.equal(site.rows().filter((r) => r.email).length, NOTED, 'The next sync has every sender');
+
+  // A list that never ends is not complete either.
+  site.env.DB.db.exec('DELETE FROM feedback_contacts');
+  site.github.repos[PRIVATE] = many(2100);
+  assert.equal((await (await sync()).json()).error, 'private_sync_incomplete');
+  assert.deepEqual(site.rows(), []);
+  console.log('  PASS  a private list that breaks off changes nothing, and the next sync imports every report with its sender');
+}
+
 async function checkRoundTrip() {
   // The issue that the form writes must read back as the record that the form saved.
   const site = makeSite(memoryD1());
@@ -641,7 +976,30 @@ async function checkScript({ site, sync }) {
   const summary = feedbackSummary(found);
   assert.match(summary, /6 feedback issues, 4 with contact details/);
   assert.doesNotMatch(summary, /@|Invented/, 'The summary shows no contact details');
-  console.log('  PASS  the script writes SQL that can run twice and gives the same records as the button');
+
+  // The file can hold names and addresses, so nobody else may read it, also when it was there before. The mode comes before the content.
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-sql-'));
+  const mode = (file) => (fs.statSync(file).mode & 0o777).toString(8);
+  const { writeFileSync } = fs;
+  const umask = process.umask(0);
+  try {
+    const [old, fresh] = ['old.sql', 'fresh.sql'].map((name) => path.join(folder, name));
+    writeFileSync(old, 'x'.repeat(100));
+    fs.chmodSync(old, 0o644);
+    assert.equal(mode(old), '644');
+    for (const file of [old, fresh]) {
+      const atWrite = [];
+      fs.writeFileSync = (...args) => { atWrite.push(mode(file), fs.statSync(file).size); return writeFileSync(...args); };
+      writePrivateFile(file, 'SELECT 1;\n');
+      fs.writeFileSync = writeFileSync;
+      assert.deepEqual([atWrite, mode(file), fs.readFileSync(file, 'utf8')], [['600', 0], '600', 'SELECT 1;\n'], file);
+    }
+  } finally {
+    fs.writeFileSync = writeFileSync;
+    process.umask(umask);
+    fs.rmSync(folder, { recursive: true });
+  }
+  console.log('  PASS  the script writes SQL that can run twice, gives the same records as the button, and only its owner can read the file');
 }
 
 // ---- 7. The button ----
@@ -649,11 +1007,14 @@ async function checkScript({ site, sync }) {
 async function checkButton() {
   const { syncErrorText } = await vite.ssrLoadModule('/src/admin/format.ts');
   assert.match(syncErrorText({ ok: false, error: 'github_unavailable', githubStatus: 503 }, 502), /from GitHub \(HTTP 503\)\. Nothing was changed/);
+  assert.match(syncErrorText({ ok: false, error: 'private_sync_incomplete', githubStatus: 0 }, 502), /private contact details.*\(no answer\)\. Nothing was changed.*Try again later/);
   assert.match(syncErrorText(null, 500), /\(HTTP 500\)/);
 
   // Members of the DOM that the small stand-in does not have.
   const { get } = Object.getOwnPropertyDescriptor(MiniElement.prototype, 'tabIndex');
   Object.defineProperty(MiniElement.prototype, 'tabIndex', { configurable: true, get, set(value) { this.setAttribute('tabindex', value); } });
+  const shown = [];
+  MiniElement.prototype.scrollIntoView = function scrollIntoView(options) { shown.push([this.textContent, options]); };
   const dom = createMiniDom({ url: `${SITE}/admin?tab=feedback` });
   const { document } = dom;
   const root = document.createElement('div');
@@ -676,7 +1037,8 @@ async function checkButton() {
     const button = all.find((b) => b.textContent === 'Sync GitHub');
     assert.ok(button, 'The Feedback toolbar needs the button');
     const banner = () => root.querySelector('#adm-panel-feedback .adm-banner');
-    const press = async (answer) => { answers = [answer]; calls.length = 0; button.click(); await settle(); };
+    const press = async (answer) => { answers = [answer]; calls.length = 0; shown.length = 0; button.click(); await settle(); };
+    const inView = () => assert.deepEqual(shown, [[banner().textContent, { block: 'nearest' }]], 'The final message must be scrolled into view, once');
 
     let release;
     await press(() => new Promise((done) => { release = done; }));
@@ -690,11 +1052,13 @@ async function checkButton() {
     assert.equal(button.textContent, 'Sync GitHub');
     assert.equal(banner().textContent, 'Synced GitHub feedback: 7 imported, 1 updated, 2 already in portal.');
     assert.ok(banner().classList.contains('is-ok'));
+    inView();
     assert.equal(calls.at(-1), 'GET /api/admin/feedback', 'The list and its counts are loaded again');
 
     await press(() => Response.json({ ok: true, imported: 0, updated: 0, skipped: 10, warnings: ['GitHub refused GITHUB_TOKEN (HTTP 403).'] }));
     assert.match(banner().textContent, /0 imported, 0 updated, 10 already in portal\. GitHub refused/);
     assert.equal(banner().classList.contains('is-ok'), false, 'A warning must not look like plain success');
+    inView();
 
     for (const [answer, words] of [
       [() => Response.json({ ok: false, error: 'github_unavailable', githubStatus: 0 }, { status: 502 }), /no answer/],
@@ -703,6 +1067,7 @@ async function checkButton() {
       await press(answer);
       assert.match(banner().textContent, words);
       assert.equal(banner().getAttribute('role'), 'alert');
+      inView();
       assert.equal(button.hasAttribute('aria-disabled'), false, 'The button works again after an error');
     }
   });
@@ -718,12 +1083,18 @@ try {
     console: { ...console, error: (...parts) => logInUse.push(parts.map(String).join(' ')) },
   }, async () => {
     await checkGitHubDown();
+    await checkSlow();
     await checkLinked();
     await checkD1Down();
     await checkRecipients();
     const synced = await checkSync();
     await checkSyncTrouble(synced);
     await checkErasure();
+    await checkErasedForever();
+    await checkMatching();
+    await checkParsing();
+    await checkPrivateRepo();
+    await checkPrivatePages();
     await checkRoundTrip();
     await checkScript(synced);
   });

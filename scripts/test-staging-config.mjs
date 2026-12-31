@@ -22,6 +22,9 @@ assert.equal(stg.d1_databases[0].database_name, 'mikdash-db-preview');
 assert.notEqual(stg.analytics_engine_datasets[0].dataset, wrangler.analytics_engine_datasets[0].dataset, 'staging analytics must be isolated from prod');
 assert.equal(stg.routes?.[0]?.pattern, 'staging.mikdash.app');
 assert.equal(stg.routes?.[0]?.custom_domain, true);
+// Only production may hold the contact details of real senders.
+assert.ok(wrangler.vars.PRIVATE_GITHUB_REPO);
+assert.ok(!('PRIVATE_GITHUB_REPO' in stg.vars) && !('PRIVATE_GITHUB_REPO' in wrangler.previews.vars), 'staging and previews must not know the private feedback repository');
 
 const vite = await createServer({
   root,

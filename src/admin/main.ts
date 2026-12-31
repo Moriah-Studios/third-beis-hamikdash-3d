@@ -1272,9 +1272,11 @@ function mountAdmin(): void {
     if (problem) {
       fbError = problem;
       renderFeedback();
-      return;
+    } else {
+      await loadFeedback();
     }
-    await loadFeedback();
+    // On a phone in landscape the button can be in view while the banner is above the screen.
+    (fbErrorSlot.children[0] ?? fbNoticeSlot.children[0])?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Run one write for one row, then reload the list. A failed write keeps the row as it was and says why. */

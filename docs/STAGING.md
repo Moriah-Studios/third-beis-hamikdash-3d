@@ -12,6 +12,7 @@ The `env.staging` block in `wrangler.jsonc` deploys a dedicated Cloudflare Worke
 | Domain | `https://mikdash.app` | `https://staging.mikdash.app` |
 | D1 Database | `mikdash-db` | `mikdash-db-preview` (isolated) |
 | Analytics Engine | `mikdash_analytics` | `mikdash_analytics_preview` (isolated) |
+| Private feedback repository (`PRIVATE_GITHUB_REPO`) | Contact details of senders | Not set, and never read or written, also on `*.workers.dev` |
 | Search indexing | Allowed (`public/robots.txt`) | Blocked (`Disallow: /` + `X-Robots-Tag: noindex, nofollow`) |
 
 ## One-Time Cloudflare Dashboard Setup (2 Minutes)

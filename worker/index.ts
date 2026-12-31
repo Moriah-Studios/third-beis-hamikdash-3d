@@ -40,10 +40,11 @@ import {
   updateFeedbackPublicIssue,
 } from './adminApi';
 import {
+  contactRepo,
   FEEDBACK_CATEGORIES as CATEGORIES,
   feedbackExcerpt,
   GITHUB_USER_AGENT,
-  isRepoName,
+  repoName,
   type FeedbackCategory as Category,
   type FeedbackGitHubConfig,
 } from './feedbackGithub';
@@ -85,6 +86,11 @@ export interface D1Database {
   prepare(query: string): D1PreparedStatement;
   batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
   exec(query: string): Promise<{ count: number; duration: number }>;
+}
+
+/** Keeps the Worker running for work that outlasts the response. */
+export interface Background {
+  waitUntil(task: Promise<void>): void;
 }
 
 export interface Env {
@@ -271,10 +277,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT = { max: 6, maxDegraded: 2, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
 /**
- * For each of the two issues. The form gives up after 15 seconds (`SEND_TIMEOUT_MS` in `feedbackModal.ts`) and the visitor would
- * send a saved report again, so both waits together must stay well below that.
+ * After D1 come the public issue, its link in D1, and then the private note together with the emails. The form gives up after 15
+ * seconds (`SEND_TIMEOUT_MS` in `feedbackModal.ts`) and the visitor would send a saved report again, so these waits add up to 8.
  */
-const GITHUB_TIMEOUT_MS = 5_000;
+const GITHUB_TIMEOUT_MS = 3_500;
+const LINK_TIMEOUT_MS = 1_000;
+const EMAIL_TIMEOUT_MS = 3_500;
 
 const AUTH_PREFIX = '/auth/';
 const AUTH_LOGIN_PATH = '/auth/login';
@@ -380,7 +388,7 @@ class Rejected extends Error {
 }
 
 const site = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
     const url = new URL(request.url);
     // Existing registrations still need a same-origin script update.
     if (
@@ -422,7 +430,7 @@ const site = {
         readBody,
         sendFeedbackReply: (opts) => sendAdminFeedbackReplyEmail(env, opts),
         isEmailConfigured: () => isEmailConfigured(env),
-        feedbackGitHub: feedbackGitHub(env),
+        feedbackGitHub: feedbackGitHub(env, url),
         json,
       });
     }
@@ -457,7 +465,7 @@ const site = {
     if (!originOk) return json({ ok: false, error: 'origin_not_allowed' }, 403, cors);
 
     try {
-      return json(await handleFeedback(request, env, url, origins), 200, cors);
+      return json(await handleFeedback(request, env, url, origins, ctx), 200, cors);
     } catch (error) {
       if (error instanceof Rejected) return json({ ok: false, error: error.code }, error.status, cors);
       console.error('feedback: unexpected error', error);
@@ -486,7 +494,7 @@ function withStagingNoIndex(response: Response): Response {
 
 /** Requests of the Android, iOS and desktop apps go through `nativeAuth.ts` first. */
 export default {
-  async fetch(request: Request, env: Env, ctx?: { waitUntil(task: Promise<void>): void }): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
     const url = new URL(request.url);
     const stagingHost = isStagingOrPreviewHost(url, env);
     if (stagingHost && url.pathname === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -502,7 +510,7 @@ export default {
     }
     // Anonymous counters bypass all account, native auth and feedback handling.
     if (url.pathname === '/api/t') return handleVisitorAnalytics(request, env, readBody, ctx);
-    const res = await withNativeClients(request, env, (inner) => site.fetch(inner, env), {
+    const res = await withNativeClients(request, env, (inner) => site.fetch(inner, env, ctx), {
       json,
       readBody,
       getSessionSecret,
@@ -526,6 +534,7 @@ async function handleFeedback(
   env: Env,
   url: URL,
   origins: ReadonlySet<string>,
+  ctx: Background | undefined,
 ): Promise<{ ok: true; contactDelivered?: boolean; attachmentsDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
@@ -609,60 +618,83 @@ async function handleFeedback(
   const attachmentsDelivered = saved.saved;
   let contactDelivered: boolean | undefined = contactRequested ? saved.saved : undefined;
 
+  // The report can no longer get lost, so the visitor does not have to wait for GitHub and the emails. Without `ctx` (in tests) the
+  // rest is awaited, with the same limits. Without a record in D1, the visitor may see success only when GitHub has the report.
+  const delivery = deliverFeedback(env, url, ctx, saved, { ...report, name: effectiveName, email: effectiveEmail }, accountEmail);
+  if (saved.saved && ctx) {
+    ctx.waitUntil(delivery.then(() => undefined, (error) => console.error('feedback: delivery failed', error)));
+  } else {
+    const { filed, contact } = await delivery;
+    if (!saved.saved && !filed) throw new Rejected(502, 'upstream_failed');
+    contactDelivered ||= contact;
+  }
+
+  return {
+    ok: true,
+    ...(contactRequested ? { contactDelivered } : {}),
+    ...(screenshotData || consoleLogs ? { attachmentsDelivered } : {}),
+  };
+}
+
+/** What `work` gives, or `late` after `ms`. Work that takes longer goes on in the background where the platform allows that. */
+async function within<T>(ms: number, work: Promise<T>, late: T, ctx: Background | undefined): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<T>((done) => {
+    timer = setTimeout(() => {
+      console.error(`feedback: a step took longer than ${ms} ms`);
+      ctx?.waitUntil(work.then(() => undefined, () => undefined));
+      done(late);
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Files the public issue, then the private note and the emails, which name that issue, at the same time. No step here can take
+ * longer than its limit, so all of it ends well before the form gives up.
+ *
+ * `report` has the contact details of the sender. The public issue must not: `markdown()` leaves them out.
+ */
+async function deliverFeedback(
+  env: Env,
+  url: URL,
+  ctx: Background | undefined,
+  saved: { saved: boolean; id: number | null },
+  report: Report,
+  accountEmail: string,
+): Promise<{ filed: boolean; contact: boolean }> {
   const meta = CATEGORIES[report.category];
-  const { repo, privateRepo, privateToken } = feedbackGitHub(env);
-  const issue = env.GITHUB_TOKEN ? await filePublicIssue(repo, env.GITHUB_TOKEN, report) : null;
-  if (!saved.saved && !issue) throw new Rejected(502, 'upstream_failed');
+  const github = feedbackGitHub(env, url);
+  const issue = env.GITHUB_TOKEN ? await filePublicIssue(github.repo, env.GITHUB_TOKEN, report) : null;
+  if (!saved.saved && !issue) return { filed: false, contact: false };
   const publicNumber = issue?.number;
   const publicUrl = issue?.url ?? '';
   if (env.DB && saved.id !== null && publicNumber !== undefined) {
-    await updateFeedbackPublicIssue(env.DB, saved.id, publicNumber, publicUrl);
+    await within(LINK_TIMEOUT_MS, updateFeedbackPublicIssue(env.DB, saved.id, publicNumber, publicUrl), false, ctx);
   }
 
-  // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured and contact/account info exists.
-  if (contactRequested || accountEmail) {
-    if (privateRepo && privateRepo !== repo && privateToken) {
-      const refPrefix = publicNumber ? `#${publicNumber}: ` : '';
-      const privateReport: Report = {
-        ...report,
-        name: effectiveName,
-        email: effectiveEmail,
-      };
-      try {
-        const priv = await postIssue(privateRepo, privateToken, {
-          title: `[Contact] ${refPrefix}${report.title}`,
-          body: privateMarkdown(privateReport, { number: publicNumber, url: publicUrl }),
-          labels: ['private-contact', meta.label],
-        });
-        if (priv.status === 201) {
-          if (contactRequested) contactDelivered = true;
-        } else {
-          console.error('feedback: private contact delivery answered', priv.status, (await priv.text().catch(() => '')).slice(0, 500));
-        }
-      } catch (error) {
-        console.error('feedback: private contact delivery failed', error);
-      }
-    }
-  }
-
-  // One email each, so that nobody sees the address of another, and one that fails does not stop the rest.
   const notes = [
     ...(env.GITHUB_TOKEN && !issue
-      ? [`GitHub did not take the public issue for this report, so it is only in the Admin Console. Check that GITHUB_TOKEN may write issues in ${repo}.`]
+      ? [`GitHub did not take the public issue for this report, so it is only in the Admin Console. Check that GITHUB_TOKEN may write issues in ${github.repo}.`]
       : []),
     ...(env.DB && !saved.saved
       ? ['This report could not be saved in the database, so the Admin Console does not show it yet. "Sync GitHub" there adds its public part.']
       : []),
   ];
-  const notified = await Promise.allSettled(feedbackRecipients(env).map((to) => sendFeedbackNotificationEmail(env, {
+  // One email each, so that nobody sees the address of another, and one that fails does not stop the rest.
+  const emails = feedbackRecipients(env).map((to) => within(EMAIL_TIMEOUT_MS, sendFeedbackNotificationEmail(env, {
     to,
     categoryBadge: meta.badge,
     categoryPrefix: meta.prefix,
     title: report.title,
     details: report.details,
     torahSource: report.torahSource,
-    senderName: effectiveName,
-    senderEmail: effectiveEmail,
+    senderName: report.name,
+    senderEmail: report.email,
     accountEmail,
     publicIssueNumber: publicNumber,
     publicIssueUrl: publicUrl,
@@ -674,14 +706,37 @@ async function handleFeedback(
     shareUrl: report.context.shareUrl || '',
     adminUrl: `${url.origin}${ADMIN_PATH}?tab=feedback`,
     notes,
-  })));
-  if (contactRequested && notified.some((result) => result.status === 'fulfilled' && result.value.sent)) contactDelivered = true;
+  }).then(({ sent }) => sent), false, ctx));
+  const results = await Promise.allSettled([
+    filePrivateNote(contactRepo(github), report, { number: publicNumber, url: publicUrl }),
+    ...emails,
+  ]);
+  return { filed: issue !== null, contact: results.some((result) => result.status === 'fulfilled' && result.value) };
+}
 
-  return {
-    ok: true,
-    ...(contactRequested ? { contactDelivered } : {}),
-    ...(screenshotData || consoleLogs ? { attachmentsDelivered } : {}),
-  };
+/** Sends the contact details, if there are any, to the private repository. False when they did not get there. */
+async function filePrivateNote(
+  to: ReturnType<typeof contactRepo>,
+  report: Report,
+  publicIssue: { number?: number; url: string },
+): Promise<boolean> {
+  if (!report.name && !report.email) return false;
+  if (to.repo === undefined) {
+    if (to.problem) console.error('feedback: no private note.', to.problem);
+    return false;
+  }
+  try {
+    const answer = await postIssue(to.repo, to.token, {
+      title: `[Contact] ${publicIssue.number ? `#${publicIssue.number}: ` : ''}${report.title}`,
+      body: privateMarkdown(report, publicIssue),
+      labels: ['private-contact', CATEGORIES[report.category].label],
+    });
+    if (answer.status === 201) return true;
+    console.error('feedback: private contact delivery answered', answer.status, (await answer.text().catch(() => '')).slice(0, 500));
+  } catch (error) {
+    console.error('feedback: private contact delivery failed', error);
+  }
+  return false;
 }
 
 /**
@@ -697,13 +752,14 @@ function feedbackRecipients(env: Env): string[] {
   return [...new Set([...parseAdminEmails(listed.replace(/;/g, ',')), ...parseAdminEmails(env.REVIEW_ADMIN_EMAILS)])];
 }
 
-/** Where feedback goes on GitHub, and where `/admin` reads it back from. */
-function feedbackGitHub(env: Env): FeedbackGitHubConfig {
+/** Where feedback goes on GitHub, and where `/admin` reads it back from. The private repository goes through `contactRepo`. */
+function feedbackGitHub(env: Env, url: URL): FeedbackGitHubConfig {
   return {
-    repo: isRepoName(env.GITHUB_REPO) ? env.GITHUB_REPO : DEFAULT_REPO,
+    repo: repoName(env.GITHUB_REPO) ?? DEFAULT_REPO,
     token: env.GITHUB_TOKEN,
-    privateRepo: isRepoName(env.PRIVATE_GITHUB_REPO) ? env.PRIVATE_GITHUB_REPO : undefined,
+    privateRepo: env.PRIVATE_GITHUB_REPO,
     privateToken: env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN,
+    isStaging: isStagingOrPreviewHost(url, env),
     siteOrigins: new Set([DEFAULT_ORIGIN, LEGACY_ORIGIN, ...allowedOrigins(env)]),
   };
 }

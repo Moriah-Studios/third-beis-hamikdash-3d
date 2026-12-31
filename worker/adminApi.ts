@@ -2,6 +2,7 @@ import { analyticsReport, analyticsRows } from './visitorAnalytics';
 import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import type { EmailSendResult } from './emailService';
 import {
+  ERASED_CONTACTS_DDL,
   GitHubReadError,
   insertStatement,
   linkStatement,
@@ -321,28 +322,31 @@ const SYNC_BATCH = 50;
 /**
  * Adds the reports that `/admin` does not have, with the contact details from the private repository. A record that exists only gets
  * its issue number or address, never a name or an email address: those may have been erased when somebody deleted their account.
+ * New records get no contact details of such a person either (`erased_contact_hashes`).
  */
 async function storeGitHubFeedback(
   db: D1Database,
-  { reports, contacts }: GitHubFeedback,
-): Promise<{ imported: number; updated: number; skipped: number; total: number; privateMatched: number }> {
-  const listed = await withFeedbackSchema(db, () => db.prepare(
+  { reports, contacts, warnings }: GitHubFeedback,
+): Promise<{ imported: number; updated: number; skipped: number; total: number; privateMatched: number; warnings: string[] }> {
+  await db.prepare(ERASED_CONTACTS_DDL).run();
+  // Descending, so that the oldest record of a number wins, as in `urlStatement`.
+  const linked = async (): Promise<Map<number | null, string>> => new Map((await withFeedbackSchema(db, () => db.prepare(
     `SELECT public_issue_number, public_issue_url FROM feedback_contacts
      WHERE public_issue_number IS NOT NULL ORDER BY id DESC`,
-  ).all<Pick<RawFeedbackRow, 'public_issue_number' | 'public_issue_url'>>());
-  // Descending, so that the oldest record of a number wins, as in `urlStatement`.
-  const known = new Map(listed.results.map((row) => [row.public_issue_number, row]));
+  ).all<Pick<RawFeedbackRow, 'public_issue_number' | 'public_issue_url'>>()))
+    .results.map((row) => [row.public_issue_number, row.public_issue_url]));
+  const known = await linked();
 
   // Only what may change something is sent, to keep the number of queries low.
   const writes: Array<SqlStatement & { counts: 'imported' | 'updated' }> = [];
   for (const report of reports) {
-    const row = known.get(report.number);
-    if (!row) {
+    const url = known.get(report.number);
+    if (url === undefined) {
       writes.push(
         { ...linkStatement(report), counts: 'updated' },
         { ...insertStatement(report, contacts.get(report.number)), counts: 'imported' },
       );
-    } else if (!row.public_issue_url) {
+    } else if (!url) {
       writes.push({ ...urlStatement(report), counts: 'updated' });
     }
   }
@@ -352,11 +356,16 @@ async function storeGitHubFeedback(
     const results = await db.batch(part.map(({ sql, args }) => db.prepare(sql).bind(...args)));
     results.forEach((result, n) => { counts[part[n]!.counts] += result.results.length; });
   }
+  const now = writes.length ? await linked() : known;
+  const unclear = reports.filter(({ number }) => !now.has(number)).map(({ number }) => `#${number}`);
   return {
     ...counts,
     skipped: reports.length - counts.imported - counts.updated,
     total: reports.length,
     privateMatched: reports.filter(({ number }) => contacts.has(number)).length,
+    warnings: unclear.length
+      ? [...warnings, `Not linked: ${unclear.join(', ')}. Several reports with the same words were sent within minutes, so it is not clear which saved report belongs to which issue. The saved reports stay as they are. To import the issues instead, delete those reports, with their attachments, and sync again.`]
+      : warnings,
   };
 }
 
@@ -866,10 +875,10 @@ export async function handleAdminUsersApi(
       found = await readGitHubFeedback(deps.feedbackGitHub);
     } catch (error) {
       if (!(error instanceof GitHubReadError)) throw error;
-      return deps.json({ ok: false, error: 'github_unavailable', githubStatus: error.status }, 502, headers);
+      return deps.json({ ok: false, error: error.code, githubStatus: error.status }, 502, headers);
     }
     try {
-      return deps.json({ ok: true, ...await storeGitHubFeedback(db, found), warnings: found.warnings }, 200, headers);
+      return deps.json({ ok: true, ...await storeGitHubFeedback(db, found) }, 200, headers);
     } catch (error) {
       console.error('feedback sync: could not write to D1', error);
       return deps.json({ ok: false, error: 'sync_failed' }, 500, headers);
