@@ -686,11 +686,11 @@ export const LOCALE_FR: LocalePack = {
     },
     tiferes_yisrael: {
       name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
-      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara et les quinze marches sur toute la largeur d’Ezrat Nachim. Le socle de Ménora en forme de boîte et le rebord (misguéreth) au-dessus du plateau du Choul’han viennent de Rachi et de Rabbi Yossé.',
+      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara et les quinze marches sur toute la largeur d’Ezrat Nachim. Le modèle ne montre pas la forme qu’il donne à l’étage supérieur. Le socle de Ménora en forme de boîte et le rebord (misguéreth) au-dessus du plateau du Choul’han viennent de Rachi et de Rabbi Yossé.',
     },
     rosh_shemayah: {
       name: 'Roch et Rabbi Chémaya · Plan de Midoth',
-      summary: 'Suit le plan du lion en gradins (100 et 70 coudées), les rangées horizontales de 38 cellules Taïm et l’ordre des chambres de Midoth, associés aux treize portes de l’Azara d’Abba Yossi ben ‘Hanan et de Rabbi Chémaya ainsi qu’au socle de Ménora en boîte.',
+      summary: 'Suit le plan du lion en gradins (100 et 70 coudées), les rangées horizontales de 38 cellules Taïm et l’ordre des chambres de Midoth, associés aux treize portes de l’Azara d’Abba Yossi ben ‘Hanan et de Rabbi Chémaya ainsi qu’au socle de Ménora en boîte. L’Aliya se dresse seule au-dessus des toits des Ta’im ; c’est une reconstitution. Les deux mâts de cèdre de sa porte suivent Rabbi Chémaya : à l’intérieur, reliés par des barreaux. Selon le Roch, ils sont à l’extérieur et des appuis pour le pied y sont creusés.',
     },
     ramban_mishkan: {
       name: 'Ramban · ‘Houmach et synthèse du Michkan',
@@ -831,6 +831,10 @@ export const LOCALE_FR: LocalePack = {
     taimPlan: {
       title: 'Plan des trente-huit Taïm au Second Temple',
       options: ['Rangée de chambres le long du Sanctuaire', 'Rambam · espaces parallèles imbriqués et Yétsii’m'],
+    },
+    sheniAliyahProfile: {
+      title: 'Étage supérieur du Second Temple · Aliya et toits des Ta’im',
+      options: ['Un seul bloc · le chemin monte à l’intérieur', 'Aliya seule au-dessus des toits des Ta’im'],
     },
     kohenHedyotAvnet: {
       title: 'Ceinture (Avnet) du Kohen Hédyot',

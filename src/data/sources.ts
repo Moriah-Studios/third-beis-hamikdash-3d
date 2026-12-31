@@ -1146,6 +1146,21 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'Coupled to the tapered lion footprint so the 5, 6 and 7-amah Yetzi’im stay strictly inside the outer flank wall (42 amos). The 0.8-amah wall skins and the X = −100 pishpesh entry are reconstructions.',
   },
   {
+    id: 'sheni_gag_hataim', era: 'bayis_sheni', category: 'architecture', titleEn: 'Roofs of the Ta’im and the way to the Aliyah', titleHe: 'גגות התאים והדרך אל העלייה',
+    focusAmos: view([-172, 126, 128], [-101, 64, 0], 54),
+    dimension: 'Aliyah 40 amos high · reconstructed: flat roofs 45 amos above the floor, Aliyah 32 amos wide, lower Ma’akeh 3 amos',
+    summary: 'The Mesibah goes up along the north to the roofs of the Ta’im. From there the way goes round the west and the south to the door of the Aliyah, which opens to the south. R’ Shemayah takes this way over the roofs of the Ta’im, to a door between the Kodesh HaKodashim and the Heichal. So the model can show the Aliyah alone above open roofs. The Rambam places the whole circuit within the chambers round the Heichal, so the model shows the House as one block.',
+    citations: [
+      middos('4:5', 'Describes the way: up the Mesibah to the roofs of the Ta’im, along the west and the south, to the door of the Aliyah, which opens to the south. Two poles of cedar at the door lead to the roof.'),
+      middos('4:6', 'Counts forty amos for the Aliyah, five for its ceiling, three for the Ma’akeh and one for Koleh Orev.'),
+      cite('R’ Shemayah on Middos', '4:5', 'Explains that one walks along the north and the south of the Heichal over the roofs of the Ta’im, to a door between the Kodesh HaKodashim and the Heichal. Within the door stand two poles, thick below and thin above, with rungs between them.'),
+      cite('Rosh on Middos', '4:5', 'Also takes the way over the roof of the Ta along the west and the south. The two poles stand outside the door of the Aliyah, and places for the foot are carved in them.'),
+      cite('Tiferes Yisrael on Middos', '4:3, 4:5, 4:7', 'Describes another form. The ramp in the north reaches the roofs of the western Ta’im, and a second ramp goes up from the south-west corner over the southern roofs to the door. The roofs slope down to the south. They are lower than the 40 amos of the Heichal, to leave room for its windows, and the wall above them is four amos thick (Boaz).'),
+      peirushMiddos('4:5', 'States that the circuit round the Heichal up to the Aliyah is within the chambers that surround it.'),
+    ],
+    reconciliation: 'The stepped form is a reconstruction from the words of R’ Shemayah. The flat roofs 45 amos above the floor, the walls of six amos that make the Aliyah 32 amos wide, and the 3-amah Ma’akeh on the lower roofs belong to the model. No source here gives a measure for them. The poles follow R’ Shemayah and not the Rosh. The form that Tiferes Yisrael describes, with sloping roofs and a second ramp, is not modelled. In the other form too, outer walls at the full height of the House are an inference from the words of the Rambam. The low wall round the stair, the frame of the door and the drain are illustrative.',
+  },
+  {
     id: 'azarah_amah_channel', era: 'bayis_sheni', category: 'architecture', titleEn: 'Azarah Amah · blood drainage channel', titleHe: 'אמת המים בעזרה',
     focusAmos: view([-20, 32, 62], [-18, 16, 42], 54),
     dimension: '1 amah wide · 0.48 m · south Azarah to Kidron',

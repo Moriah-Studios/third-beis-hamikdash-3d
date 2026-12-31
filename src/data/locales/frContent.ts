@@ -18,7 +18,7 @@ import {
   FR_SHIUR_WORDS,
   FR_TOUR_BAR_LABELS,
 } from './frContentUi';
-import { FR_ERAS, FR_SHITTAH_SUMMARIES, FR_SOURCE_TITLES } from './frContentData';
+import { FR_ERAS, FR_SHITTAH_FACTS, FR_SHITTAH_SUMMARIES, FR_SOURCE_TITLES } from './frContentData';
 import {
   FR_CERTAINTY_LENS,
   FR_CONTEXT_PINS,
@@ -58,6 +58,7 @@ export const LOCALE_CONTENT: LocaleContentPack = {
   shiurWords: FR_SHIUR_WORDS,
   miscUi: FR_MISC_UI,
   shittahSummaries: FR_SHITTAH_SUMMARIES,
+  shittahFacts: FR_SHITTAH_FACTS,
   eras: FR_ERAS,
   sourceTitles: FR_SOURCE_TITLES,
   keilimUi: FR_KEILIM_UI,

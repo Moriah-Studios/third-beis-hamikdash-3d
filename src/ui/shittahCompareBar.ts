@@ -5,7 +5,7 @@
  * Loaded on demand. It never touches the scene: `ShittahCompareBarHost` does. Its styles are the `.cmp-*` rules in main.css.
  */
 import type { TempleEraId } from '../data/eras';
-import { baseLang, getLocaleContent, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
+import { baseLang, getLocaleContent, isLocalePackLoaded, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
 import { diffShittahPresets } from '../data/shittahDiff';
 import type { ShittahDiffRow, ShittahDiffSummary, ShittahFocusCamera } from '../data/shittahDiff';
@@ -29,12 +29,33 @@ export interface ShittahCompareBarController {
   /** Does nothing when the bar is closed. */
   close(): void;
   isOpen(): boolean;
+  /** Call it again when the words of the language have arrived: until then the bar speaks English or Hebrew. */
   setLang(lang: Lang): void;
   setEra(era: TempleEraId): void;
   /** The solid model was changed elsewhere. Never calls `onApplyPresetA`. */
   syncPresetA(presetId: ShittahPresetId): void;
   /** Removes the bar without any call to the host. */
   dispose(): void;
+}
+
+/** The first sentence of a text, without its full stop. A sentence ends after a word, not after an initial like "R.". */
+const firstSentence = (text: string): string => (/^.*?\p{L}{3}[)\]»”"’]*(?=[.!?](?:\s|$))/su.exec(text)?.[0] ?? text.replace(/[.!?]$/, ''));
+
+/**
+ * What a row says about the difference. English and Hebrew have their measures in `shittahDiff.ts`. The other languages say it in
+ * their own words: the measures of the two readings where their locale has them, else the first sentence about each reading.
+ */
+export function shittahDelta(row: ShittahDiffRow, lang: Lang): string {
+  const pack = getLocaleContent(lang);
+  const control = SHITTAH_CONTROLS.find(({ key }) => key === row.key)!;
+  const [a, b] = [row.valueA, row.valueB].map((value) => {
+    const at = control.values.findIndex((v) => v === value);
+    const summary = pack?.shittahSummaries[row.key]?.[at];
+    return pack?.shittahFacts[row.key]?.[at] ?? (summary && firstSentence(summary));
+  });
+  const versus = pack?.compareBarWords.compareVersus;
+  if (a && b && versus) return `${a} · ${versus} ${b}`;
+  return baseLang(lang) === 'he' ? row.deltaHe : row.deltaEn;
 }
 
 const FALLBACK = {
@@ -122,6 +143,11 @@ function span(className: string, text: string): HTMLSpanElement {
   return element;
 }
 
+/** Whether the element is on the page and in view, so that the focus does not fall to the body. */
+const canFocus = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLElement && el !== document.body && el.isConnected && el.getClientRects().length > 0
+  && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
+
 export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCompareBarController {
   const root = document.createElement('aside');
   root.className = 'cmp-bar';
@@ -149,6 +175,8 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
   const { signal } = listening;
 
   let lang = host.getLang();
+  /** Whether the words of `lang` were there when the bar was last written. */
+  let complete = false;
   let opened = false;
   let expanded = true;
   let presetA = DEFAULT_A;
@@ -183,12 +211,9 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     const head = span('cmp-row-head', '');
     head.append(span('cmp-row-title', words.title));
     if (row.has3dGhost) head.append(span('cmp-badge cmp-ghost', word(lang, 'compareGhostBadge')));
-    const delta = span('cmp-delta', base === 'he' ? row.deltaHe : row.deltaEn);
-    // The differences are written in English and Hebrew only.
-    if (lang !== base) {
-      delta.lang = base;
-      delta.dir = 'ltr';
-    }
+    const delta = span('cmp-delta', shittahDelta(row, lang));
+    delta.lang = lang;
+    delta.dir = base === 'he' ? 'rtl' : 'ltr';
     button.append(head, span('cmp-value-a', label(row.valueA, row.optionLabelA)), span('cmp-value-b', label(row.valueB, row.optionLabelB)), delta);
     return button;
   }
@@ -215,6 +240,7 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     slider.setAttribute('aria-valuetext', text);
   };
   const render = (): void => {
+    complete = isLocalePackLoaded(lang);
     root.lang = lang;
     root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     root.setAttribute('aria-label', word(lang, 'compareTitle'));
@@ -263,7 +289,8 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     root.hidden = true;
     root.inert = true;
     host.onClose();
-    if (hadFocus && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    // The HUD writes its buttons anew in another language, so the one that opened the bar may be gone.
+    if (hadFocus) [opener, document.querySelector('[data-rail="shittos"]')].find(canFocus)?.focus({ preventScroll: true });
     opener = null;
   };
 
@@ -314,7 +341,7 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     close,
     isOpen: () => opened,
     setLang(next) {
-      if (next === lang) return;
+      if (next === lang && complete === isLocalePackLoaded(next)) return;
       lang = next;
       render();
     },

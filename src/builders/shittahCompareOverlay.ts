@@ -459,6 +459,17 @@ const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
       s.solid(new THREE.SphereGeometry(10.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(-80, 54.6, -82.5));
     }
   },
+  sheniAliyahProfile: present('sheniAliyahProfile', 'unified_70', (s, has, grow) => {
+    // What the single block has beyond an Aliyah that stands alone: the two sides and the back, above the roofs of the Ta'im.
+    const { mesibah: { aliyahY }, aliyah: { west, half }, taimRoof, taper } = ERA_LAYOUT.bayis_sheni;
+    const [front, back] = has.lionFootprint === 'rambam_taper' ? [taper.east, taper.west] : [taimRoof.half, taimRoof.half];
+    const plan = [
+      [-73, front + grow], [taimRoof.west - grow, back + grow], [taimRoof.west - grow, -back - grow], [-73, -front - grow],
+      [-73, -half], [west, -half], [west, half], [-73, half],
+    ].map(([x, z]) => new THREE.Vector2(x, -z!));
+    s.solid(new THREE.ExtrudeGeometry(new THREE.Shape(plan), { depth: 112 + grow - aliyahY, bevelEnabled: false })
+      .rotateX(-Math.PI / 2).translate(0, aliyahY, 0));
+  }),
   amahStandard: (s, { a, b, era }) => {
     s.faint = true;
     envelope(s, era);

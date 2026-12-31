@@ -6,6 +6,14 @@
  */
 import type { LocaleEraOverlay } from './types';
 
+/** The measures on which two readings differ, in the order of the values of the control. The bar that compares presets shows them. */
+export const ES_SHITTAH_FACTS: Readonly<Record<string, readonly string[]>> = {
+  sheniAliyahProfile: [
+    'Los muros exteriores y la cubierta llegan juntos a 96 amot sobre la Azará (90 sobre el suelo de la Casa); con 3 del Maaké y 1 del Kalé Orev son 100 (Middot 4:6–7). La altura total de los muros exteriores se deduce del circuito interior del Rambam',
+    'Los tejados de los Ta’im están a 51 amot sobre la Azará (45 sobre el suelo de la Casa), y sobre ellos solo sube una Aliyá de 32 amot de ancho, hasta la misma cubierta a 96 y la misma cima a 100. Los tejados inferiores, el Maaké de 3 amot que los rodea y este ancho son una reconstrucción según R’ Shemayá',
+  ],
+};
+
 export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> = {
   lechemShape: [
     'Rabí Janiná enseña que el Lejem HaPanim tenía forma de caja abierta por dos lados. Así lo explican Rashi sobre el Jumash y el Rambam.',
@@ -116,6 +124,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   taimPlan: [
     'Cinco cámaras corren de este a oeste entre sólidos muros de mampostería, con la cámara de cinco puertas en la planta baja.',
     'Cinco espacios paralelos anidados por lado (6 / 6 / 5 / 3 / 5 = 25 amot) más tres niveles occidentales (3 + 3 + 2 = 8), sumando treinta y ocho Ta’im, con la celda de cinco puertas en el piso medio sobre la Mesibá y galerías exteriores de 5, 6 y 7 amot. Se empareja automáticamente con el plano en forma de león ahusado del Rambam. El grosor mural de 0.8 amá y el pasaje en x = -100 son una reconstrucción.',
+  ],
+  sheniAliyahProfile: [
+    'Los muros exteriores suben hasta la altura total de la Casa. El camino de la Mesibá a la Aliyá pasa por dentro, como lo describe el Rambam: el circuito está dentro de las cámaras que rodean el Heijal. Que los muros exteriores suban tanto es una deducción del modelo. El plano ahusado del Rambam siempre tiene esta forma.',
+    'Se pasa por los tejados de los Ta’im hasta la puerta sur de la Aliyá, entre el Kodesh HaKodashim y el Heijal. Dentro hay dos postes de cedro con travesaños, como los describe R’ Shemayá. La Aliyá se alza sola detrás del Ulam. Los tejados planos a 45 amot sobre el suelo, el parapeto (Maaké) de 3 amot que los rodea y las 32 amot de ancho de la Aliyá son una reconstrucción. Esta opción también selecciona el plano escalonado y las hileras de cámaras.',
   ],
   kohenHedyotAvnet: [
     'El Avnet del Kóhen ordinario se teje con lana teñida de Tejélet, Argamán y Tola’at Shani mezclada con lino blanco, idéntico al cinto del Kóhen Gadol.',
@@ -968,6 +980,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   even_hashtiyah: 'Even HaShtiyah · Piedra Fundamental',
   even_hashtiyah_west: 'Even HaShtiyah · ubicación occidental según el Rambam',
   rambam_nested_taim: 'Ta’im y Yetzi’im anidados según el Rambam',
+  sheni_gag_hataim: 'Tejados de los Ta’im y camino a la Aliyá',
   azarah_amah_channel: 'Amá de la Azará · canal de drenaje de sangre',
   moked_mikveh_tunnel: 'Beit HaMoked · pasaje subterráneo y mikvé',
   shitin_vault: 'Shitín · bóveda subterránea de libación',

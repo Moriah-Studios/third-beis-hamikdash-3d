@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
-import { createMiniDom, MiniEvent } from './lib/miniDom.mjs';
+import { createMiniDom, fillFromHtml, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
 import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
@@ -151,7 +151,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 143);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 144);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7847,7 +7847,7 @@ async function checkPass16(vite) {
     shiloh: 32,
     bayis_rishon: 41,
     bayis_sheni_ezra: 63,
-    bayis_sheni: 91,
+    bayis_sheni: 92,
     bayis_shlishi: 93,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
@@ -9636,22 +9636,22 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('77 animated Tanach & Gemara stories (313 scenes)')
       && readme.includes('77 Animated 3D Stories (313 scenes)')
-      && readme.includes('209 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (326 total)')
+      && readme.includes('210 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (327 total)')
       && readme.includes('55 artifacts'),
-    'README.md counts out of sync (expected 77/313 stories, 209/117/326 sources, 55 artifacts)',
+    'README.md counts out of sync (expected 77/313 stories, 210/117/327 sources, 55 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (168 core entries, 209 total with addenda)')
+    torahSpec.includes('**Torah & Chazal Sources** (169 core entries, 210 total with addenda)')
       && torahSpec.includes('**Archaeological Context** (45 core entries, 117 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 326 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 326 entries)',
+    sourcesCatalog.includes('full in-app library of 327 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 327 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (209/117/326 sources, 77/313 stories, 55 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (210/117/327 sources, 77/313 stories, 55 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11536,7 +11536,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 144, 'Expected 144 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11580,8 +11580,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, `Expected 213 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 214, `Expected 214 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 214, 'Expected 214 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11719,7 +11719,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 144, 'Expected 144 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -11765,9 +11765,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, 'Expected 213 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 213, 'Expected 213 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 214, 'Expected 214 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 214, 'Expected 214 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 214, 'Expected 214 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -14739,7 +14739,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 144, 'Expected 144 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -15149,6 +15149,7 @@ async function main() {
     }
 
     await checkPass151ArchitecturalReadings(vite);
+    await checkPass153SheniAliyahProfile(vite);
     await checkPass152DailyLearning(vite);
     await checkEraTransitionVeil(vite);
     await checkMeasuredHills(vite);
@@ -15170,6 +15171,223 @@ async function checkPass152DailyLearning(vite) {
     assert.doesNotMatch(code, /^(?:import|export)\s+(?!type\b)[^;'"()]*['"][^'"]*\/dailyLearning['"]/m, file);
   }
   console.log('  PASS  Daily learning is searchable in six languages and stays out of the startup and drawer imports');
+}
+
+/** `sheniAliyahProfile`: the choice and what it brings with it, the words in six languages, and the way up on foot. */
+/**
+ * The ways on the floor of the Aliyah of Bayis Sheni (y = 67), from the head of the Mesibah to the place above the Devir, in each reading
+ * of its upper storey. Between its two Parochos one goes in at the southern end of the outer one and out at the northern end of the inner one.
+ */
+const SHENI_UPPER_WAYS = (() => {
+  const through = [[-111, 6.85], [-112.4, 6.85], [-113.5, 6.85], [-113.5, -8], [-116, -8], [-130, 0]];
+  return {
+    // Two poles stand in the middle of the southern passage, so this way goes by on their southern side.
+    unified_70: [[-143.5, -28.5], [-143.5, 29.3], [-85, 29.3], [-85, 13], [-85, 5], [-100, 0], ...through],
+    stepped_taim_roof: [[-141.8, -28.5], [-145.5, -25], [-145.5, 25], [-112.25, 25], [-112.25, 13], [-112.25, 8.6], [-110, 8], [-100, 0], ...through],
+  };
+})();
+
+async function checkPass153SheniAliyahProfile(vite) {
+  console.log('\nPass #153: The upper storey of Bayis Sheni, in one block or with the Aliyah alone above the roofs of the Ta’im');
+  const load = (file) => vite.ssrLoadModule(file);
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await load('/src/data/shittos.ts');
+  const { aliyahStandsAlone, coupledShittah, couplePlanOfHouse } = await load('/src/data/shittahDefaults.ts');
+  const { SOURCE_ENTRIES } = await load('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE, SOURCE_TEXTS_HE } = await load('/src/data/sourcesHe.ts');
+  const { SOURCE_CERTAINTY } = await load('/src/data/certainty.ts');
+  const { shittahControlsForSource } = await load('/src/ui/sourcesView.ts');
+  const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+  const { AMAH_STANDARDS } = await load('/src/data/units.ts');
+  const { ERA_LAYOUT } = await load('/src/data/eras.ts');
+
+  // 1. The control, its default, and the presets.
+  const control = SHITTAH_CONTROLS.find(({ key }) => key === 'sheniAliyahProfile');
+  assert.deepEqual([...control.values], ['unified_70', 'stepped_taim_roof']);
+  assert.equal(DEFAULT_SHITTAH.sheniAliyahProfile, 'unified_70');
+  for (const { id, options } of SHITTAH_PRESETS) {
+    const reading = { ...DEFAULT_SHITTAH, ...options };
+    assert.equal(reading.sheniAliyahProfile, id === 'rosh_shemayah' ? 'stepped_taim_roof' : 'unified_70', `Preset ${id}`);
+    assert.equal(aliyahStandsAlone(reading), id === 'rosh_shemayah', `Preset ${id} must be able to show its upper storey`);
+    assert.deepEqual(couplePlanOfHouse(reading, reading), reading, `Preset ${id} must come through the coupling as it is written`);
+  }
+
+  // 2. The three choices about the plan. The last one that a visitor makes brings the others with it.
+  const plan = ({ lionFootprint, taimPlan, sheniAliyahProfile }) => [lionFootprint, taimPlan, sheniAliyahProfile];
+  const BLOCK = ['stepped', 'row_cells', 'unified_70'], ALONE = ['stepped', 'row_cells', 'stepped_taim_roof'];
+  const TAPERED = ['rambam_taper', 'row_cells', 'unified_70'], NESTED = ['rambam_taper', 'rambam_nested', 'unified_70'];
+  let now = { ...DEFAULT_SHITTAH };
+  for (const [asked, expected] of [
+    [{ sheniAliyahProfile: 'stepped_taim_roof' }, ALONE],
+    [{ lionFootprint: 'rambam_taper' }, TAPERED],
+    [{ sheniAliyahProfile: 'stepped_taim_roof' }, ALONE],
+    [{ taimPlan: 'rambam_nested' }, NESTED],
+    [{ sheniAliyahProfile: 'stepped_taim_roof' }, ALONE],
+    [{ kolehOrev: 'rashi_plates' }, ALONE],
+    [{ sheniAliyahProfile: 'unified_70' }, BLOCK],
+    [{ taimPlan: 'rambam_nested' }, NESTED],
+    [{ lionFootprint: 'stepped' }, BLOCK],
+    // Links that ask for everything at once: the plan of the walls decides.
+    [{ sheniAliyahProfile: 'stepped_taim_roof', lionFootprint: 'rambam_taper' }, TAPERED],
+    [{ sheniAliyahProfile: 'stepped_taim_roof', lionFootprint: 'rambam_taper', taimPlan: 'rambam_nested' }, NESTED],
+    [{ sheniAliyahProfile: 'stepped_taim_roof', lionFootprint: 'stepped', taimPlan: 'row_cells' }, ALONE],
+  ]) {
+    now = couplePlanOfHouse({ ...now, ...asked }, asked);
+    assert.deepEqual(plan(now), expected, `After ${JSON.stringify(asked)}`);
+    assert.deepEqual(plan(coupledShittah(now)), expected, 'A reading that a visitor can reach needs no repair');
+  }
+  for (const wrong of [{ lionFootprint: 'rambam_taper' }, { lionFootprint: 'rambam_taper', taimPlan: 'rambam_nested' }, { taimPlan: 'rambam_nested' }]) {
+    assert.equal(coupledShittah({ ...DEFAULT_SHITTAH, sheniAliyahProfile: 'stepped_taim_roof', ...wrong }).sheniAliyahProfile, 'unified_70', `The model may not show an Aliyah alone with ${JSON.stringify(wrong)}`);
+  }
+
+  // 3. The source and the words.
+  const source = SOURCE_ENTRIES.find(({ id }) => id === 'sheni_gag_hataim');
+  assert.equal(source.era, 'bayis_sheni');
+  assert.equal(SOURCE_CERTAINTY.sheni_gag_hataim.level, 'locked');
+  assert.ok(shittahControlsForSource('sheni_gag_hataim').some(({ key }) => key === 'sheniAliyahProfile'), 'The source must offer the choice');
+  assert.equal(SOURCE_TEXTS_HE.sheni_gag_hataim.notes.length, source.citations.length);
+  assertPureHebrewValue(control.he, 'sheniAliyahProfile.he');
+  assertPureHebrewValue(SOURCE_ENTRIES_HE.sheni_gag_hataim, 'SOURCE_ENTRIES_HE.sheni_gag_hataim');
+  assertPureHebrewValue(SOURCE_TEXTS_HE.sheni_gag_hataim, 'SOURCE_TEXTS_HE.sheni_gag_hataim');
+  // One reading, of one Rishon. What the Rosh and Tiferes Yisrael say otherwise stands on the card, and is not given as a source of the form.
+  assert.match(control.en.optionB.citation, /Middos 4:5 · R’ Shemayah there$/);
+  for (const text of [control.en.optionB.description, control.en.optionB.citation]) assert.ok(!/Tiferes|Rosh/.test(text), text);
+  const says = (work) => source.citations.filter((citation) => citation.work === work).map(({ note }) => note).join(' ');
+  assert.match(says('R’ Shemayah on Middos'), /between the Kodesh HaKodashim and the Heichal.*rungs/);
+  assert.match(says('Rosh on Middos'), /outside the door.*foot/);
+  assert.match(says('Tiferes Yisrael on Middos'), /second ramp.*slope.*four amos/);
+  const presetText = (id) => SHITTAH_PRESETS.find((preset) => preset.id === id).en;
+  assert.match(presetText('rosh_shemayah').summary, /R’ Shemayah: inside, with rungs.*Rosh has them outside, with footholds/);
+  assert.ok(presetText('rosh_shemayah').citations[0].includes('4:5') && !presetText('tiferes_yisrael').citations[0].includes('4:5'));
+  // The three measures that no source gives are called a reconstruction wherever they stand.
+  for (const text of [source.dimension, source.reconciliation, control.en.optionB.description]) {
+    assert.ok(/reconstruct/.test(text) && /45 amos/.test(text) && /32/.test(text) && /3[- ]am/.test(text), text);
+  }
+  const english = [control.en.title, control.en.optionA.label, control.en.optionB.label];
+  for (const lang of ['FR', 'ES', 'RU', 'YI']) {
+    const words = (await load(`/src/data/locales/${lang.toLowerCase()}.ts`))[`LOCALE_${lang}`].shittahControls.sheniAliyahProfile;
+    // French and Yiddish list the names in order. Spanish and Russian keep them by value.
+    const said = [words.title, ...(Array.isArray(words.options) ? words.options : control.values.map((value) => words.options[value]))];
+    assert.equal(new Set(said).size, 3, `${lang}: a title and two names`);
+    // The longer text of each choice, and the card of the source.
+    const texts = await load(`/src/data/locales/${lang.toLowerCase()}ContentData.ts`);
+    const card = (await load(`/src/data/locales/${lang.toLowerCase()}SourcesA.ts`))[`${lang}_SOURCES_A`].sheni_gag_hataim;
+    // An explanation of each citation in the language itself, in the same order.
+    assert.equal(card.citationNotes.length, source.citations.length, `${lang}: citations`);
+    card.citationNotes.forEach(({ work, note }, i) => {
+      assert.ok(note.length > source.citations[i].note.length * 0.6 && note !== source.citations[i].note && note !== SOURCE_TEXTS_HE.sheni_gag_hataim.notes[i], `${lang}: note ${i} is missing or shortened`);
+      said.push(work, note);
+    });
+    const long = [control.en.optionA.description, control.en.optionB.description, source.summary, source.reconciliation];
+    [...texts[`${lang}_SHITTAH_SUMMARIES`].sheniAliyahProfile, card.summary, card.reconciliation].forEach((text, i) => assert.ok(text.length > long[i].length * 0.6 && text !== long[i], `${lang}: text ${i} is missing or shortened`));
+    said.push(texts[`${lang}_SOURCE_TITLES`].sheni_gag_hataim, ...texts[`${lang}_SHITTAH_SUMMARIES`].sheniAliyahProfile, card.summary, card.reconciliation);
+    said.forEach((text, i) => {
+      assert.ok(text.trim().length > 8 && text !== english[i], `${lang}: ${text}`);
+      if (lang === 'YI') assert.ok(!/[A-Za-z]/.test(text), `Latin letters in Yiddish: ${text}`);
+      if (lang === 'RU') assert.ok(/[а-яё]/i.test(text) && !/[A-Za-z]/.test(text), `Latin letters in Russian: ${text}`);
+    });
+  }
+
+  // 4. What the bar that compares presets says of a difference. Four languages say it in their own words, for every control.
+  const { diffShittahOptions } = await load('/src/data/shittahDiff.ts');
+  const { shittahDelta } = await load('/src/ui/shittahCompareBar.ts');
+  const { ensureLocalePack, getLocaleContent } = await load('/src/data/i18n.ts');
+  const compared = SHITTAH_CONTROLS.flatMap(({ key, values }) => values.filter((value) => value !== DEFAULT_SHITTAH[key]).map((value) => diffShittahOptions(DEFAULT_SHITTAH, { ...DEFAULT_SHITTAH, [key]: value }, 'rashi_middos', 'rashi_middos').rows[0]));
+  assert.ok(compared.length >= SHITTAH_CONTROLS.length);
+  const heights = compared.find((row) => row.key === 'sheniAliyahProfile');
+  // Both sides count from the Azarah and from the floor of the House, and name the inference and the reconstruction.
+  for (const text of [heights.deltaEn, heights.deltaHe]) for (const n of [96, 90, 100, 51, 45, 32]) assert.match(text, new RegExp(`(?<!\\d)${n}(?!\\d)`), text);
+  assert.match(heights.deltaEn, /Middos 4:6–7.*inferred from the Rambam.* vs\. .*reconstruction on R’ Shemayah/);
+  // The last sentence names all that no source measures: the roofs, their Ma'akeh of 3 amos and the width.
+  const rebuilt = (text) => text.split('. ').at(-1);
+  assert.match(rebuilt(heights.deltaEn), /lower roofs, their 3-amah Ma’akeh and this width are a reconstruction/);
+  assert.match(rebuilt(heights.deltaHe), /הגגות התחתונים, המעקה בן 3 אמות .* שחזור/);
+  assert.deepEqual([shittahDelta(heights, 'en'), shittahDelta(heights, 'he')], [heights.deltaEn, heights.deltaHe]);
+  for (const lang of ['es', 'fr', 'ru', 'yi']) {
+    await ensureLocalePack(lang);
+    for (const row of compared) {
+      const text = shittahDelta(row, lang);
+      assert.ok(text.length > 20 && text !== row.deltaEn && text !== row.deltaHe, `${lang}: ${row.key} falls back to another language`);
+      if (lang === 'ru') assert.ok(/[а-яё]{3}/i.test(text), `${lang}: ${row.key}: ${text}`);
+      if (lang === 'yi') assert.ok(/[א-ת]{2}/.test(text) && !/[A-Za-z]/.test(text), `${lang}: ${row.key}: ${text}`);
+    }
+    const own = getLocaleContent(lang).shittahFacts.sheniAliyahProfile[1];
+    assert.match(rebuilt(own), { es: /Maaké de 3 amot .*reconstrucción/, fr: /Maaké de 3 coudées .*reconstitution/, ru: /мааке в 3 амы .*реконструкция/, yi: /מעקה פון 3 אמות .*אויפבוי/ }[lang], `${lang}: the Ma’akeh of the lower roofs is a reconstruction`);
+    const text = shittahDelta(heights, lang);
+    assert.ok(text.includes(rebuilt(own)), `${lang}: the bar must say what is a reconstruction`);
+    for (const n of [96, 90, 100, 51, 45, 32]) assert.match(text, new RegExp(`(?<!\\d)${n}(?!\\d)`), `${lang}: ${text}`);
+  }
+
+  // 5. On foot from the north-east room up the Mesibah, round the north, the west and the south, and into the Aliyah, and back.
+  const UP = 67, ROOM = 22.08;
+  const walked = [];
+  for (const id of Object.keys(AMAH_STANDARDS)) {
+    for (const [sheniAliyahProfile, above] of Object.entries(SHENI_UPPER_WAYS)) {
+      const way = [[-76.5, -28.5], [-79, -28.5], ...above];
+      const walk = new WalkGround();
+      walk.setEra('bayis_sheni');
+      walk.setShittah({ ...DEFAULT_SHITTAH, amahStandard: id, sheniAliyahProfile });
+      walk.setAmahStandard(id);
+      const name = `${sheniAliyahProfile} with ${id}`;
+      const go = (path, height) => {
+        let at = [path[0][0], height, path[0][1]], lowest = height, highest = height;
+        for (const [x, z] of path.slice(1)) {
+          for (let i = 0; ; i++) {
+            const [dx, dz] = [x - at[0], z - at[2]], left = Math.hypot(dx, dz);
+            if (left < 0.12) break;
+            assert.ok(i < 2000, `${name}: no way to ${x}, ${z} from ${at.map((v) => v.toFixed(1))}`);
+            // `step` returns the same array each time.
+            const next = [...walk.step(at, dx / left * Math.min(0.25, left), dz / left * Math.min(0.25, left))];
+            assert.ok(Math.hypot(next[0] - at[0], next[2] - at[2]) > 1e-4, `${name}: stopped at ${at.map((v) => v.toFixed(1))} on the way to ${x}, ${z}`);
+            at = next;
+            lowest = Math.min(lowest, at[1]);
+            highest = Math.max(highest, at[1]);
+          }
+        }
+        return { end: at[1], lowest, highest };
+      };
+      assert.ok(Math.abs(go(way, ROOM).end - UP) < 0.01, `${name}: up to the Aliyah`);
+      assert.ok(Math.abs(go([...way].reverse(), UP).end - ROOM) < 0.01, `${name}: down to the room`);
+      // On the level part one never leaves the floor.
+      const level = go(above, UP);
+      assert.ok(Math.abs(level.lowest - UP) < 0.01, `${name}: the way round the House is level`);
+      // Only the ends of the boards lift the feet, and by less than the 10 cm at which the ankles are.
+      assert.ok(Math.abs(level.highest - UP - ERA_LAYOUT.bayis_sheni.boards.high) < 1e-6, `${name}: the feet must stand on the boards, not in them: ${level.highest}`);
+      assert.ok((level.highest - UP) * walk.activeAmahMeters < 0.095, `${name}: the boards are too high to step over`);
+      walked.push(name);
+      if (sheniAliyahProfile === 'unified_70') {
+        for (const x of [-88.35, -86.65]) {
+          assert.ok(walk.blocked(x, 28.5, UP), `${name}: one can walk through the pole at x = ${x}`);
+          assert.ok(!walk.blocked(x, 27.6, UP) && !walk.blocked(x, 29.4, UP), `${name}: there is no way past the pole at x = ${x}`);
+        }
+        continue;
+      }
+
+      const push = (from, dx, dz) => { let at = from; for (let i = 0; i < 160; i++) at = [...walk.step(at, dx, dz)]; return at; };
+      for (const [what, from, dx, dz, stays] of [
+        ['over the northern Ma’akeh', [-100, UP, -33], 0, -0.25, ([, , z]) => z > -34.6], ['over the western Ma’akeh', [-148, UP, 0], -0.25, 0, ([x]) => x > -150.6],
+        ['over the southern Ma’akeh', [-100, UP, 30], 0, 0.25, ([, , z]) => z < 34.6], ['into the stair from the north', [-130, UP, -32], 0, 0.25, ([, , z]) => z < -30],
+        ['into the stair from the south', [-130, UP, -25], 0, -0.25, ([, , z]) => z > -27], ['into the stair from the east', [-122, UP, -28.5], -0.25, 0, ([x]) => x > -125],
+        ['through the western wall of the Aliyah', [-146, UP, 5], 0.25, 0, ([x]) => x < -140], ['through its southern wall', [-110, UP, 20], 0, -0.25, ([, , z]) => z > 16],
+        ['through its northern wall', [-110, UP, -20], 0, 0.25, ([, , z]) => z < -16], ['through the wall of the Ulam', [-76, UP, 25], 0.25, 0, ([x]) => x < -73],
+      ]) {
+        const end = push(from, dx, dz);
+        assert.ok(stays(end) && Math.abs(end[1] - UP) < 0.01, `${name}: one can walk ${what}, to ${end.map((v) => v.toFixed(1))}`);
+      }
+      // A visitor who flew up lands on the roof. One who stands in the court below is not put up there.
+      assert.ok(Math.abs(walk.stand(-110, 25, UP + 4)[1] - UP) < 0.01, `${name}: landing on the southern roof`);
+      assert.ok(walk.stand(-110, 25, 24)[1] < 30, `${name}: one who is below stays below`);
+      // An impossible request keeps the walls of the tapered plan.
+      const [asked, tapered] = [ALONE[2], 'unified_70'].map((profile) => {
+        walk.setShittah({ ...DEFAULT_SHITTAH, amahStandard: id, lionFootprint: 'rambam_taper', sheniAliyahProfile: profile });
+        const seen = [];
+        for (let x = -150; x < -74; x += 4) for (let z = -48; z <= 48; z += 4) seen.push(walk.holds([x, UP, z]));
+        return seen;
+      });
+      assert.deepEqual(asked, tapered, `${name}: the tapered plan has one form of the upper storey`);
+    }
+  }
+  assert.equal(walked.length, 6);
+  console.log('  PASS  Choice, couplings, 15 presets, source and six languages; up and down on foot in both readings at 3 sizes of the amah; no way over a Ma’akeh or into the stair');
 }
 
 async function checkPass151ArchitecturalReadings(vite) {
@@ -15212,7 +15430,7 @@ async function checkPass151ArchitecturalReadings(vite) {
   const iron = new THREE.MeshStandardMaterial();
   const plates = ironPlates(iron, 112, -6, 0, () => 3, (x, z) => x === -3.5 && z === 0.5);
   assert.equal(plates.count, 4 * 4 - 1, 'parapet inset and clear roof hatch');
-  assert.equal(plates.geometry.index.count, 30, 'two four-sided nails and one plate');
+  assert.equal(plates.geometry.index.count, 54, 'two four-sided nails, one plate and its four edges');
   const roof = new THREE.Group();
   roof.scale.setScalar(0.48);
   roof.updateMatrixWorld();
@@ -16985,7 +17203,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 143, `Expected 143 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 144, `Expected 144 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -17009,7 +17227,8 @@ async function checkPass117ShittahCompare(vite) {
   overlay.dispose();
   assert.equal(overlay.group.children.length, 0, 'Compare overlay dispose() must remove all children');
   assert.ok(read('src/ui/sourcesView.ts').includes('data-action="compareShittos"'), 'sourcesView.ts missing compareShittos button');
-  assert.ok(read('src/styles/main.css').includes('.cmp-bar'), 'main.css missing .cmp-bar styles');
+  await checkCompareBarStyles();
+  await checkCompareBarLanguages();
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.0');
   assert.ok(cl, 'changelog.ts missing 1.17.0');
@@ -17017,6 +17236,123 @@ async function checkPass117ShittahCompare(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.0].title.he');
   console.log(`  PASS  Pass #117: 42-control diff engine, translucent FrontSide 3D ghost overlay, Compare Bar & changelog 1.17.0`);
+}
+
+/** The Compare bar as the style sheet is parsed: old browsers get a height, fingers get 44 pixels in any orientation, and a badge stays on one line. */
+async function checkCompareBarStyles() {
+  const { default: postcss } = await import('postcss');
+  const root = postcss.parse(fs.readFileSync(path.join(ROOT, 'src/styles/main.css'), 'utf8'));
+  const px = (value) => Number(/^(\d+(?:\.\d+)?)px$/.exec(value ?? '')?.[1] ?? 0);
+  const media = (rule) => { const list = []; for (let n = rule.parent; n && n.type !== 'root'; n = n.parent) if (n.type === 'atrule') list.push(n.params); return list; };
+  const values = (rule, prop) => rule.nodes.filter((n) => n.type === 'decl' && n.prop === prop).map((n) => n.value);
+  const rules = []; root.walkRules((rule) => { if (/\.cmp-/.test(rule.selector)) rules.push(rule); });
+  let heights = 0;
+  for (const rule of rules) for (const decl of rule.nodes.filter((n) => n.type === 'decl' && /\ddvh\b/.test(n.value))) {
+    const same = values(rule, decl.prop); const before = same[same.indexOf(decl.value) - 1]; heights++;
+    assert.ok(before && /\dvh\b/.test(before) && !/dvh/.test(before), `${rule.selector} { ${decl.prop} } has no vh value before the dvh value (${media(rule).join(' ') || 'every screen'})`);
+  }
+  assert.ok(heights >= 3, `Expected the Compare bar to limit its height on three kinds of screen, found ${heights}`);
+  // Only the pointer decides: a condition on width, height or orientation would leave some phones with small controls.
+  const coarse = rules.filter((rule) => rule.selector.startsWith('.cmp-bar') && media(rule).length === 1 && media(rule)[0].replace(/\s/g, '') === '(pointer:coarse)');
+  for (const kind of ['button', 'select', 'range']) {
+    const own = coarse.filter((rule) => rule.selector.includes(kind));
+    for (const side of ['min-width', 'min-height']) assert.ok(own.some((rule) => px(values(rule, side).at(-1)) >= 44), `Compare bar: a ${kind} has no ${side} of 44 px on a touch screen`);
+  }
+  for (const rule of coarse) for (const side of ['width', 'height', 'min-width', 'min-height']) for (const value of values(rule, side)) assert.ok(px(value) >= 44, `${rule.selector} { ${side}: ${value} } is below 44 px`);
+  const badge = rules.filter((rule) => rule.selector.includes('.cmp-badge')); const last = (prop) => badge.flatMap((rule) => values(rule, prop)).at(-1);
+  assert.equal(last('flex-shrink'), '0', 'The 3D badge of the Compare bar must not shrink'); assert.equal(last('white-space'), 'nowrap', 'The 3D badge of the Compare bar must stay on one line');
+}
+
+/** The Compare bar stays open while the visitor changes the language, and the words of that language arrive later. */
+async function checkCompareBarLanguages() {
+  // A server of its own, for here no language may have arrived yet.
+  const own = await createServer({ root: ROOT, server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true }, logLevel: 'silent' });
+  try {
+    const i18n = await own.ssrLoadModule('/src/data/i18n.ts');
+    const { createShittahCompareBar } = await own.ssrLoadModule('/src/ui/shittahCompareBar.ts');
+    const { diffShittahPresets } = await own.ssrLoadModule('/src/data/shittahDiff.ts');
+    const dom = createMiniDom();
+    const create = dom.document.createElement.bind(dom.document);
+    dom.document.createElement = (tag) => {
+      const element = create(tag);
+      Object.defineProperty(element, 'innerHTML', { set: (html) => fillFromHtml(element, html) });
+      return element;
+    };
+    await withGlobals(dom.globals, async () => {
+      const calls = [];
+      const bar = createShittahCompareBar({
+        getLang: () => 'en', getEra: () => 'bayis_sheni', onApplyPresetA: () => calls.push('apply'), onChangeComparison: () => calls.push('change'),
+        onHighlightKey: () => {}, onFocusCamera: () => {}, onClose: () => calls.push('close'),
+      });
+      bar.open('rosh_shemayah', 'tiferes_yisrael');
+      const root = dom.document.querySelector('.cmp-bar');
+      const rows = diffShittahPresets('rosh_shemayah', 'tiferes_yisrael').rows.length;
+      /** What the visitor reads: the names of the parts, of the presets, and each row with its difference. */
+      const read = () => {
+        const words = ['.cmp-title', '[data-cmp="base"]', '[data-cmp="ghost"]', 'label[for="cmp-opacity"]'].map((part) => root.querySelector(part).textContent);
+        words.push(root.getAttribute('aria-label'), root.querySelector('.cmp-close').title);
+        words.push(...root.querySelector('.cmp-select-a').querySelectorAll('option').map((option) => option.textContent));
+        assert.equal(root.querySelectorAll('.cmp-row').length, rows, 'Every row stays in the bar');
+        words.push(...root.querySelectorAll('.cmp-row-title').map((e) => e.textContent), ...root.querySelectorAll('.cmp-delta').map((e) => e.textContent));
+        return words;
+      };
+      const english = read();
+      bar.setLang('he');
+      const hebrew = read();
+      assert.ok(hebrew.length === english.length && hebrew.every((text, i) => text !== english[i]), 'Hebrew needs no file, so it comes at once');
+      root.querySelector('.cmp-row').focus();
+      const before = calls.length;
+      for (const lang of ['fr', 'es', 'ru', 'yi']) {
+        assert.equal(i18n.isLocalePackLoaded(lang), false, `This check needs a language that has not arrived: ${lang}`);
+        // As main.ts does: once at the press, and once when the file is there.
+        bar.setLang(lang);
+        assert.deepEqual(read(), lang === 'yi' ? hebrew : english, `${lang}: until its words arrive`);
+        await i18n.ensureLocalePack(lang);
+        bar.setLang(lang);
+        const own = read();
+        // Some names, such as Radak, are written alike in two languages, so the names of the presets are compared with the file itself.
+        const names = root.querySelector('.cmp-select-a').querySelectorAll('option').map((option) => [option.value, option.textContent]);
+        const { shittahPresets } = i18n.getLoadedLocale(lang);
+        for (const [id, name] of names) assert.equal(name, shittahPresets[id].name, `${lang}: the name of the preset ${id}`);
+        const same = own.filter((text, i) => !text || ((text === english[i] || text === hebrew[i]) && !names.some(([, name]) => name === text)));
+        assert.deepEqual(same, [], `${lang}: the open Compare bar still speaks the language before`);
+        if (lang === 'ru') for (const text of own) assert.match(text, /[а-яё]{2}/i);
+        if (lang === 'yi') for (const text of own) assert.ok(/[א-ת]{2}/.test(text) && !/[A-Za-z]/.test(text), `Latin letters in Yiddish: ${text}`);
+        assert.deepEqual([root.lang, root.dir], [lang, lang === 'yi' ? 'rtl' : 'ltr']);
+        // A third call has nothing new to write, and leaves the rows as they are.
+        const row = root.querySelector('.cmp-row');
+        bar.setLang(lang);
+        assert.ok(root.querySelector('.cmp-row') === row, `${lang}: the bar is written again without need`);
+        assert.ok(dom.document.activeElement === row, `${lang}: the row in focus keeps it`);
+      }
+      assert.ok(bar.isOpen() && !root.hidden && calls.length === before, 'A new language neither closes the bar nor changes the comparison');
+      // The focus goes back to the button that opened the bar. If the HUD has written its buttons anew, or hides that one, it goes to Shittos.
+      // `assert.ok`, because `assert.equal` would write out the whole page for two nodes.
+      const button = (rail) => {
+        const made = dom.document.createElement('button');
+        if (rail) made.setAttribute('data-rail', rail);
+        dom.document.body.append(made);
+        return made;
+      };
+      const closed = (opener, change) => {
+        bar.close();
+        opener.focus();
+        bar.open('rosh_shemayah', 'tiferes_yisrael');
+        change();
+        root.querySelector('.cmp-close').focus();
+        bar.close();
+        return dom.document.activeElement;
+      };
+      const opener = button(), old = button('shittos');
+      assert.ok(closed(opener, () => {}) === opener, 'The focus goes back to the button that opened the bar');
+      assert.ok(closed(opener, () => { opener.hidden = true; }) === old, 'The button that opened the bar is hidden, so the focus goes to Shittos');
+      let live;
+      assert.ok(closed(old, () => { old.remove(); live = button('shittos'); }) === live, 'The HUD has written its buttons anew, so the focus goes to the new Shittos button');
+      bar.dispose();
+    });
+  } finally {
+    await own.close();
+  }
 }
 
 async function checkQuest2WebXrPhase1(vite) {
@@ -17526,7 +17862,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 143, `Expected 143 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 144, `Expected 144 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -17880,7 +18216,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
     checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
   }
-  assert.equal(shMod.SHITTAH_CONTROLS.length, 143);
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 144);
   for (const c of shMod.SHITTAH_CONTROLS) {
     const loc = LOCALE_YI.shittahControls[c.key];
     assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
@@ -19222,7 +19558,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 248, `Expected 248 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 249, `Expected 249 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;
@@ -21168,6 +21504,423 @@ async function checkPass145Chalifos(load, world, eras, lib, applyThird) {
 }
 
 /** Check the assembled scenes, including the copied exhibits and their Shittah switches. */
+/**
+ * `sheniAliyahProfile` in the drawn model: one block, or an Aliyah alone above the roofs of the Ta'im. The measures below are written
+ * out from docs/TORAH_SPEC.md, and are not taken from the builders.
+ */
+async function checkSheniAliyahModel(load, world, eras, lib, applyToEra) {
+  const T = await import('three');
+  const { AMAH } = await load('/src/data/dimensions.ts');
+  const { DEFAULT_SHITTAH } = await load('/src/data/shittos.ts');
+  const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+  const { createTslSceneBridge } = await load('/src/materials/tslShaders.ts');
+  const { sourceIdOf } = await load('/src/engine/sourceTags.ts');
+  eras.setEra('bayis_sheni');
+  const root = eras.group.children.find((child) => child.visible);
+  const show = (patch) => {
+    const options = { ...DEFAULT_SHITTAH, ...patch };
+    eras.applyShittah(options);
+    applyToEra(root, 'bayis_sheni', options);
+    world.updateMatrixWorld(true);
+  };
+  /** Every mesh that is drawn, in its finest version. */
+  const drawn = () => {
+    const found = [];
+    const visit = (o) => {
+      if (!o.visible || o.userData.shadowOnly) return;
+      if (o.isMesh && !/^era-shadow/.test(o.name)) found.push(o);
+      for (const child of o.isLOD || o.userData.detailErrors ? o.children.slice(0, 1) : o.children) visit(child);
+    };
+    visit(root);
+    return found;
+  };
+  const within = (o, name) => { for (let p = o; p; p = p.parent) if (p.name === name) return true; return false; };
+  /** The drawn triangles of the upper half of the House, in amos, with the mesh of each. */
+  const REGION = new T.Box3(new T.Vector3(-162, 50, -56), new T.Vector3(-46, 125, 56));
+  const upperHalf = (meshes, region = REGION) => {
+    const at = [], owners = [], v = [0, 1, 2].map(() => new T.Vector3()), box = new T.Box3(), one = new T.Matrix4(), all = new T.Matrix4();
+    for (const mesh of meshes) {
+      const { index, attributes: { position }, drawRange } = mesh.geometry;
+      const from = drawRange.start, to = Math.min((index ?? position).count, drawRange.start + drawRange.count);
+      for (let copy = 0; copy < (mesh.isInstancedMesh ? mesh.count : 1); copy++) {
+        all.copy(mesh.matrixWorld);
+        if (mesh.isInstancedMesh) { mesh.getMatrixAt(copy, one); all.multiply(one); }
+        for (let i = from; i < to; i += 3) {
+          v.forEach((p, k) => p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(all).divideScalar(AMAH));
+          if (!region.intersectsBox(box.setFromPoints(v))) continue;
+          for (const p of v) at.push(p.x, p.y, p.z);
+          owners.push(mesh);
+        }
+      }
+    }
+    const geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(at, 3));
+    const solid = new T.Mesh(geometry, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+    /** Everything on a line, from near to far. */
+    const all3 = (from, to, far = 200) => new T.Raycaster(new T.Vector3(...from), new T.Vector3(...to), 0, far).intersectObject(solid, false)
+      .map(({ point, face, distance }) => ({ at: point.toArray(), distance, mesh: owners[Math.floor(face.a / 3)] }));
+    const hit = (from, to, far = 200) => all3(from, to, far)[0] ?? null;
+    return { at: geometry.getAttribute('position').array, owners, hit, all: all3, triangle: (i) => new T.Triangle(...[0, 1, 2].map((k) => new T.Vector3().fromArray(geometry.getAttribute('position').array, i * 9 + k * 3))) };
+  };
+  const near = (value, expected, slack, what) => assert.ok(Math.abs(value - expected) <= slack, `${what}: expected ${expected}, is ${value?.toFixed?.(2)}`);
+
+  // 1. Which groups are drawn, through every change of the reading, there and back.
+  const GROUPS = ['sheni-lion-stepped', 'sheni-lion-stepped-high', 'sheni-lion-rambam-taper', 'sheni-aliyah-unified', 'sheni-aliyah-stepped',
+    ...['stepped', 'rambam_taper', 'gag_hataim'].flatMap((plan) => [`sheni-blade-${plan}-3`, `sheni-blade-${plan}-4`]),
+    'sheni-maakeh-four', 'sheni-maakeh-four-taper', 'sheni-maakeh-four-gag-hataim'];
+  const shownGroups = () => {
+    const names = new Set();
+    root.traverseVisible((o) => { if (GROUPS.includes(o.name)) names.add(o.name); });
+    return [...names].sort();
+  };
+  const ALONE = { sheniAliyahProfile: 'stepped_taim_roof' }, TAPER = { lionFootprint: 'rambam_taper' };
+  const block = ['sheni-lion-stepped', 'sheni-lion-stepped-high', 'sheni-aliyah-unified'], alone = ['sheni-lion-stepped', 'sheni-aliyah-stepped'], taper = ['sheni-lion-rambam-taper', 'sheni-aliyah-unified'];
+  const lamps = [];
+  for (const [patch, groups] of [
+    [{}, [...block, 'sheni-blade-stepped-3']],
+    [ALONE, [...alone, 'sheni-blade-gag_hataim-3']],
+    [{ ...ALONE, roofMaakehHeight: 'four_excluded' }, [...alone, 'sheni-maakeh-four-gag-hataim', 'sheni-blade-gag_hataim-4']],
+    [{ ...ALONE, kolehOrev: 'rashi_plates' }, alone],
+    // The tapered plan and the nested Ta'im leave no room for an Aliyah that stands alone, whatever a saved link asks for.
+    [{ ...ALONE, ...TAPER }, [...taper, 'sheni-blade-rambam_taper-3']],
+    [{ ...ALONE, ...TAPER, taimPlan: 'rambam_nested' }, [...taper, 'sheni-blade-rambam_taper-3']],
+    [ALONE, [...alone, 'sheni-blade-gag_hataim-3']],
+    [{ roofMaakehHeight: 'four_excluded' }, [...block, 'sheni-maakeh-four', 'sheni-blade-stepped-4']],
+    [{}, [...block, 'sheni-blade-stepped-3']],
+  ]) {
+    show(patch);
+    assert.deepEqual(shownGroups(), [...groups].sort(), `Upper storey with ${JSON.stringify(patch)}`);
+    let count = 0;
+    root.traverse((o) => { if (o.isLight) count++; });
+    lamps.push(count);
+  }
+  assert.equal(new Set(lamps).size, 1, 'No reading of the upper storey may add a light');
+
+  // 2. The outline of the masonry and of the iron, in both readings of Koleh Orev.
+  const corners = (meshes) => {
+    const iron = meshes.filter((o) => /koleh-orev-iron/.test(o.material.name) && !o.isInstancedMesh);
+    const points = iron.flatMap(({ geometry: { attributes: { position } }, matrixWorld }) => Array.from({ length: position.count }, (_, i) => new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld).divideScalar(AMAH)));
+    const crest = Math.max(...points.map((p) => p.y));
+    return { crest, at: [...new Set(points.filter((p) => p.y > crest - 1e-3).map((p) => `${Math.round(p.x)},${Math.round(p.z)}`))].sort() };
+  };
+  const outline = (west, half) => [[-51, 50], [-73, 50], [-73, half], [west, half]].flatMap(([x, z]) => [`${x},${z}`, `${x},${-z}`]).sort();
+  const wallAt = (soup, from, to) => soup.hit(from, to)?.at;
+  for (const [name, patch, west, half] of [['one block', {}, -151, 35], ['Aliyah alone', ALONE, -140, 16]]) {
+    show(patch);
+    const meshes = drawn(), soup = upperHalf(meshes);
+    for (const y of [72, 88, 104]) {
+      for (const side of [-1, 1]) near(wallAt(soup, [-110, y, side * 54], [0, 0, -side])?.[2], side * half, 0.6, `${name}: long wall at height ${y}`);
+      near(wallAt(soup, [-161, y, 0], [1, 0, 0])?.[0], west, 0.6, `${name}: western wall at height ${y}`);
+    }
+    // Below the roofs of the Ta'im nothing changes.
+    for (const side of [-1, 1]) near(wallAt(soup, [-110, 56, side * 54], [0, 0, -side])?.[2], side * 35, 0.6, `${name}: long wall below the roofs`);
+    const blade = corners(meshes);
+    near(blade.crest, 116, 0.01, `${name}: crest of the iron`);
+    assert.deepEqual(blade.at, outline(west, half), `${name}: the blade must follow the wall`);
+    show({ ...patch, roofMaakehHeight: 'four_excluded' });
+    const higher = corners(drawn());
+    near(higher.crest, 117, 0.01, `${name}: crest of the iron above a Ma’akeh of four amos`);
+    assert.deepEqual(higher.at, blade.at, `${name}: the higher blade must follow the wall too`);
+
+    show({ ...patch, kolehOrev: 'rashi_plates' });
+    const flat = drawn();
+    assert.deepEqual(corners(flat).at, [], `${name}: no blade beside the plates`);
+    const fields = flat.filter((o) => o.name === 'koleh-orev-nail-plates');
+    assert.equal(fields.length, 1, `${name}: one field of plates`);
+    const matrix = new T.Matrix4();
+    const plates = Array.from({ length: fields[0].count }, (_, i) => { fields[0].getMatrixAt(i, matrix); return new T.Vector3().setFromMatrixPosition(matrix.premultiply(fields[0].matrixWorld)).divideScalar(AMAH); });
+    // Each plate lies on the roof: its lowest point is the height of the deck that is drawn below it, and its upper face joins it all round.
+    const { attributes: { position: shape }, index: order } = fields[0].geometry, vertex = new T.Vector3();
+    const deck = upperHalf(flat.filter((o) => o !== fields[0]), new T.Box3(new T.Vector3(-152, 108, -51), new T.Vector3(-50, 118, 51)));
+    const lowest = plates.map((_, i) => {
+      fields[0].getMatrixAt(i, matrix);
+      matrix.premultiply(fields[0].matrixWorld);
+      return Math.min(...Array.from({ length: shape.count }, (_v, k) => vertex.fromBufferAttribute(shape, k).applyMatrix4(matrix).y / AMAH));
+    });
+    assert.ok(plates.length > 2500, `${name}: only ${plates.length} plates`);
+    const gap = Math.max(...lowest.map((y) => Math.abs(y - 112)));
+    assert.ok(gap < 1e-4, `${name}: a plate lies ${gap.toFixed(4)} amah off the roof`);
+    plates.forEach((p, i) => { if (i % 11 === 0) near(lowest[i] - deck.all([p.x, 120, p.z], [0, -1, 0]).find(({ at }) => at[1] < 112.1)?.at[1], 0, 1e-3, `${name}: the gap below the plate at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); });
+    const edges = new Map(), spot = (k) => [0, 1, 2].map((axis) => Math.round(shape.array[k * 3 + axis] * 1e4)).join();
+    for (let i = 0; i < order.count; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const ends = [spot(order.getX(i + a)), spot(order.getX(i + b))], key = ends.slice().sort().join('|');
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+    // The feet of the nails stand on the upper face. Every other edge that belongs to one triangle must lie on the roof.
+    const face = Math.max(...[...edges.keys()].flatMap((key) => key.split('|').map((end) => Number(end.split(',')[1]))).filter((y) => y < 5000));
+    const loose = [...edges].filter(([key, count]) => count === 1 && key.split('|').some((end) => Number(end.split(',')[1]) !== 0));
+    const onFace = loose.filter(([key]) => key.split('|').every((end) => { const [px, y, pz] = end.split(',').map(Number); return y === face && Math.max(Math.abs(px), Math.abs(pz)) < 4600; }));
+    assert.equal(loose.length, onFace.length, `${name}: the edge of a plate stands open above the roof`);
+    for (const p of plates) assert.ok(p.y > 111.9 && p.x > west && p.x < -51 && Math.abs(p.z) < (p.x > -73 ? 50 : half), `${name}: a plate lies outside of the roof at ${p.toArray().map((v) => v.toFixed(1))}`);
+    const over = plates.filter((p) => p.x < -75);
+    assert.ok(Math.min(...over.map((p) => p.x)) < west + 3 && Math.max(...over.map((p) => p.z)) > half - 3 && Math.min(...over.map((p) => p.z)) < 3 - half, `${name}: the plates must cover the roof to its edges`);
+    assert.ok(plates.some((p) => p.x > -73 && p.z > 47) && plates.some((p) => p.x > -73 && p.z < -47), `${name}: the plates must cover the roof of the Ulam`);
+    if (half === 16) assert.ok(!plates.some((p) => p.x > -114.5 && p.x < -111.3 && p.z > 6.7 && p.z < 9.9), 'No plate may close the opening above the two poles');
+  }
+
+  // 3. The roofs of the Ta'im: level, open to the sky, with the opening of the stair, and drawn where one can walk.
+  show(ALONE);
+  const meshes = drawn(), soup = upperHalf(meshes);
+  const walk = new WalkGround();
+  walk.setEra('bayis_sheni');
+  walk.setShittah({ ...DEFAULT_SHITTAH, ...ALONE });
+  const overStair = (x, z) => x > -141.6 && x < -124 && z > -31 && z < -26;
+  let roofs = 0;
+  for (let x = -149.6; x < -74; x += 2.9) for (let z = -33.4; z < 34; z += 2.9) {
+    if (overStair(x, z) || (x > -141 && Math.abs(z) < 17.2) || Math.hypot(x + 76, z - 29.2) < 1.2) continue;
+    const found = soup.hit([x, 124, z], [0, -1, 0]);
+    near(found?.at[1], 67, 0.01, `the lower roofs under the open sky at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    near(walk.floor(x, z, 67.7), found.at[1], 0.01, `the floor of the walk on the lower roofs at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    roofs++;
+  }
+  assert.ok(roofs > 300, `Only ${roofs} places on the lower roofs were looked at`);
+  let treads = 0;
+  for (let x = -140.6; x < -125.4; x += 0.7) {
+    const tread = soup.hit([x, 124, -28.5], [0, -1, 0]);
+    assert.ok(tread && tread.at[1] <= 67.01 && tread.at[1] > 55, `The stair must lie open to the sky at x = ${x.toFixed(1)}`);
+    near(walk.floor(x, -28.5, tread.at[1] + 0.7), tread.at[1], 0.55, `the floor of the walk on the stair at x = ${x.toFixed(1)}`);
+    treads++;
+  }
+  assert.ok(treads > 20);
+  // The Ma'akeh of 3 amos on three sides, and none across the way of the walker. It ends within the wall of the Ulam.
+  for (const [from, to, face, axis] of [[[-110, 69, 30], [0, 0, 1], 34.65, 2], [[-110, 69, -32], [0, 0, -1], -34.65, 2], [[-145, 69, 0], [-1, 0, 0], -150.65, 0], [[-74, 69, 30], [0, 0, 1], 34.65, 2], [[-74, 69, -30], [0, 0, -1], -34.65, 2]]) {
+    near(soup.hit(from, to)?.at[axis], face, 0.05, `the Ma’akeh of the lower roofs seen from ${from}`);
+  }
+  for (const [x, z] of [[-110, 35], [-110, -35], [-151, 0], [-73.3, 35], [-73.3, -35]]) near(soup.hit([x, 100, z], [0, -1, 0])?.at[1], 70, 0.01, `the top of the lower Ma’akeh at ${x}, ${z}`);
+  // A body of 2.5 m, from 10 cm above the floor, meets nothing from the head of the stair to the curtain in the Aliyah.
+  const ROUTE = [[-142.8, -28.5], [-145.5, -25], [-145.5, 25], [-112.25, 25], [-112.25, 13], [-112.25, 8], [-108, 6], [-100, 0], [-111, 0]];
+  const body = new T.Box3(), bodies = [];
+  for (let i = 1; i < ROUTE.length; i++) {
+    const [[a, b], [c, d]] = [ROUTE[i - 1], ROUTE[i]], n = Math.ceil(Math.hypot(c - a, d - b) / 1.2);
+    for (let k = 0; k <= n; k++) bodies.push([a + (c - a) * k / n, b + (d - b) * k / n]);
+  }
+  const triangles = soup.owners.map((_, i) => soup.triangle(i));
+  const boxes = triangles.map(({ a, b, c }) => new T.Box3().setFromPoints([a, b, c]));
+  for (const [x, z] of bodies) {
+    body.min.set(x - 0.7, 67.21, z - 0.7);
+    body.max.set(x + 0.7, 72.2, z + 0.7);
+    const struck = triangles.findIndex((t, i) => body.intersectsBox(boxes[i]) && body.intersectsTriangle(t));
+    assert.equal(struck, -1, `The way to the Aliyah is not clear at ${x.toFixed(1)}, ${z.toFixed(1)}: ${soup.owners[struck]?.material.name}`);
+  }
+
+  // The same from step to step on the whole upper way, in both readings and at each length of the amah: from 10 cm above the feet to 2.5 m,
+  // in eight directions as far as the walker's own width, no part of the drawn model meets him.
+  const { AMAH_STANDARDS } = await load('/src/data/units.ts');
+  let steps = 0;
+  for (const [profile, way] of Object.entries(SHENI_UPPER_WAYS)) {
+    show({ sheniAliyahProfile: profile });
+    const around = upperHalf(drawn(), new T.Box3(new T.Vector3(-152, 66.5, -36), new T.Vector3(-72, 73.5, 36)));
+    const cells = new Map(), box = new T.Box3();
+    around.owners.forEach((mesh, i) => {
+      const { a, b, c } = around.triangle(i);
+      box.setFromPoints([a, b, c]);
+      const part = { points: [a, b, c], low: box.min.y, high: box.max.y, mesh };
+      for (let u = Math.floor(Math.max(box.min.x, -152)); u <= Math.min(box.max.x, -72); u++) for (let v = Math.floor(Math.max(box.min.z, -36)); v <= Math.min(box.max.z, 36); v++) {
+        const key = `${u},${v}`;
+        (cells.get(key) ?? cells.set(key, []).get(key)).push(part);
+      }
+    });
+    for (const id of Object.keys(AMAH_STANDARDS)) {
+      const walker = new WalkGround();
+      walker.setEra('bayis_sheni');
+      walker.setShittah({ ...DEFAULT_SHITTAH, amahStandard: id, sheniAliyahProfile: profile });
+      walker.setAmahStandard(id);
+      const metre = 1 / walker.activeAmahMeters, struck = [], ray = new T.Ray(), at = new T.Vector3();
+      let feet = [way[0][0], 67, way[0][1]], onBoards = 0;
+      for (const [x, z] of way.slice(1)) for (let i = 0; ; i++) {
+        const dx = x - feet[0], dz = z - feet[2], left = Math.hypot(dx, dz);
+        if (left < 0.06) break;
+        assert.ok(i < 1200, `${profile} with ${id}: no way to ${x}, ${z}`);
+        feet = [...walker.step(feet, dx / left * Math.min(0.12, left), dz / left * Math.min(0.12, left))];
+        steps++;
+        if (feet[1] > 67.01) onBoards++;
+        // Between the two curtains, an amah apart, a walker draws in his shoulders (`WalkGround.blocked`).
+        const wide = feet[0] >= -114.4 && feet[0] <= -112.6 && Math.abs(feet[2]) <= 10.2 ? 0.28 : walker.girthAmos;
+        const ankle = feet[1] + 0.1 * metre, head = feet[1] + 2.5 * metre, near = new Set();
+        for (let u = Math.floor(feet[0] - wide); u <= Math.floor(feet[0] + wide); u++) for (let v = Math.floor(feet[2] - wide); v <= Math.floor(feet[2] + wide); v++) {
+          for (const part of cells.get(`${u},${v}`) ?? []) if (part.high > ankle && part.low < head) near.add(part);
+        }
+        const look = (from, to, far) => {
+          ray.origin.set(...from);
+          ray.direction.set(...to);
+          for (const { points, mesh } of near) if (ray.intersectTriangle(...points, false, at) && at.distanceTo(ray.origin) <= far) struck.push(`${mesh.material.name} at ${at.toArray().map((v) => v.toFixed(2))}`);
+        };
+        if (!near.size) continue;
+        look([feet[0], ankle, feet[2]], [0, 1, 0], head - ankle);
+        for (let k = 0; k < 8; k++) {
+          const [cos, sin] = [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)];
+          look([feet[0] + cos * wide, ankle, feet[2] + sin * wide], [0, 1, 0], head - ankle);
+          for (let y = 1; y <= 25; y++) look([feet[0], feet[1] + y * 0.1 * metre, feet[2]], [cos, 0, sin], wide);
+        }
+      }
+      assert.deepEqual([...new Set(struck)].slice(0, 6), [], `${profile} with ${id}: ${struck.length} places on the way above meet the body of a walker`);
+      assert.ok(onBoards > 30, `${profile} with ${id}: the way must cross the ends of the boards, and did ${onBoards} times`);
+    }
+  }
+  assert.ok(steps > 8000, `Only ${steps} steps were looked at`);
+  show(ALONE);
+
+  // 4. The door is where R' Shemayah puts it, "between the Kodesh HaKodashim and the Heichal" (x = -114 to -113), and nowhere else.
+  for (const y of [68, 70, 72.5]) {
+    for (const x of [-113.9, -113.5, -113.1, -111.7]) assert.ok(soup.hit([x, y, 24], [0, 0, -1])?.at[2] < 9.99, `The door of the Aliyah is shut at ${x}, ${y}`);
+    for (const x of [-120, -114.2, -111.2, -100, -85]) near(soup.hit([x, y, 24], [0, 0, -1])?.at[2], 16.1, 0.25, `the southern wall of the Aliyah beside its door at ${x}, ${y}`);
+  }
+  // Within it two poles of cedar stand on the floor, thick below and thin above, and go up freely through the opening to the roof.
+  // From one to the other go the rungs (Middos 4:5, R' Shemayah). Nothing hangs in the air.
+  const POLES = [7.7, 8.9], POLE_X = -113.5, MIDDLE = 8.3;
+  for (const z of POLES) {
+    const column = [];
+    soup.owners.forEach(({ material }, i) => {
+      if (!/cedar/i.test(material.name)) return;
+      for (let k = 0; k < 9; k += 3) { const [px, py, pz] = soup.at.slice(i * 9 + k, i * 9 + k + 3); if (Math.hypot(px - POLE_X, pz - z) < 0.25) column.push(py); }
+    });
+    near(Math.min(...column), 67, 0.01, `the foot of the pole at z = ${z}`);
+    near(Math.max(...column), 113, 0.05, `the top of the pole at z = ${z}`);
+    const out = Math.sign(z - MIDDLE);
+    const thick = [71.55, 88.35, 105.15, 109.35, 111.45].map((y) => Math.abs(z - soup.hit([POLE_X, y, MIDDLE], [0, 0, out])?.at[2]));
+    thick.forEach((r, i) => assert.ok(r > 0.1 && r < 0.21 && (i === 0 || r < thick[i - 1]), `The pole at z = ${z} must be there and grow thinner upward: ${thick.map((v) => v.toFixed(3))}`));
+  }
+  const rungs = [];
+  for (let y = 67.1; y < 113; y += 0.05) {
+    const bars = [7.98, MIDDLE, 8.62].map((z) => soup.hit([-112.6, y, z], [-1, 0, 0], 1.2));
+    if (bars.every((bar) => bar && /cedar/i.test(bar.mesh.material.name) && Math.abs(bar.at[0] - POLE_X) < 0.1) && !(y - rungs.at(-1)?.top < 0.08)) rungs.push({ low: y, top: y });
+    else if (y - rungs.at(-1)?.top < 0.08 && bars.every(Boolean)) rungs.at(-1).top = y;
+  }
+  assert.ok(rungs.length >= 60, `Only ${rungs.length} rungs go from pole to pole`);
+  assert.ok(rungs[0].low < 68 && rungs.at(-1).low > 112, 'The rungs must begin at the floor and end at the roof');
+  rungs.forEach(({ low }, i) => { if (i) assert.ok(low - rungs[i - 1].low < 0.8, `A rung is missing below ${low.toFixed(1)}`); });
+  near(soup.hit([-112.6, 124, MIDDLE], [0, -1, 0])?.at[1], 67, 0.01, 'the opening beside the poles, from the sky to the floor');
+  // Every separate piece of the new parts touches another, and so on down to the masonry that both readings share.
+  const own = soup.owners.map((o) => within(o, 'sheni-aliyah-stepped'));
+  const parent = new Map(), find = (key) => { while (parent.get(key) !== key) key = parent.get(key); return key; };
+  const corner = (i, k) => Array.from(soup.at.slice(i * 9 + k * 3, i * 9 + k * 3 + 3), (value) => Math.round(value * 500)).join();
+  own.forEach((mine, i) => {
+    if (!mine) return;
+    const keys = [0, 1, 2].map((k) => corner(i, k));
+    for (const key of keys) if (!parent.has(key)) parent.set(key, key);
+    for (const key of keys.slice(1)) parent.set(find(key), find(keys[0]));
+  });
+  const pieces = new Map(), pieceOf = own.map((mine, i) => (mine ? find(corner(i, 0)) : null));
+  pieceOf.forEach((key, i) => { if (key) (pieces.get(key) ?? pieces.set(key, new T.Box3()).get(key)).union(boxes[i]); });
+  const held = new Set();
+  const touches = new Map([...pieces].map(([key, box]) => {
+    const wide = box.clone().expandByScalar(0.03), others = new Set();
+    triangles.forEach((t, i) => { if (pieceOf[i] !== key && !others.has(pieceOf[i]) && wide.intersectsBox(boxes[i]) && wide.intersectsTriangle(t)) others.add(pieceOf[i]); });
+    return [key, others];
+  }));
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [key, others] of touches) if (!held.has(key) && [...others].some((other) => other === null || held.has(other))) { held.add(key); grown = true; }
+  }
+  assert.ok(pieces.size > 20, `Only ${pieces.size} pieces were found`);
+  assert.deepEqual([...pieces].filter(([key]) => !held.has(key)).map(([, { min, max }]) => [min.toArray(), max.toArray()]), [], 'A piece of the upper storey hangs in the air');
+
+  // 5. A click on the lower roofs or on the Aliyah above them opens the card of the way to the Aliyah.
+  const picked = new Map();
+  // Small parts of one material share a mesh, which names the source of each triangle. So this asks the meshes themselves, as a click does.
+  const pick = (what, from, to) => {
+    const [found] = new T.Raycaster(new T.Vector3(...from).multiplyScalar(AMAH), new T.Vector3(...to)).intersectObjects(meshes, false);
+    assert.equal(sourceIdOf(found?.object ?? null), 'sheni_gag_hataim', `The card for ${what}, from ${from}`);
+    picked.set(what, (picked.get(what) ?? 0) + 1);
+  };
+  for (const [x, z] of [[-110, 25], [-110, -20], [-146, 0], [-146, 30], [-80, 22], [-80, -33]]) pick('the lower roofs', [x, 124, z], [0, -1, 0]);
+  for (const y of [70, 80, 90, 100, 106]) {
+    for (const s of [-1, 1]) for (const x of [-135, -98, -80]) pick('the long walls of the Aliyah', [x, y, s * 30], [0, 0, -s]);
+    for (const z of [-12, 0, 12]) pick('the western wall of the Aliyah', [-155, y, z], [1, 0, 0]);
+  }
+  for (const [x, z, to] of [[-110, 40, [0, 0, -1]], [-110, -40, [0, 0, 1]], [-156, 0, [1, 0, 0]]]) pick('the lower Ma’akeh', [x, 68.5, z], to);
+  for (const d of [0.4, 0.8]) pick('a course of marble on the Aliyah', [-100, 67.2, 16 + d], [0, 1, 0]);
+  pick('a rung', [-112.6, rungs[20].low + 0.03, MIDDLE], [-1, 0, 0]);
+
+  // 6. No face lies hidden within another in the Ma'akeh, below its coping or elsewhere, in any form of the roof.
+  let sections = 0;
+  for (const [patch, lines] of [
+    [{}, [[-100, 35, 112], [-100, -35, 112], [-62, 50, 112]]],
+    [ALONE, [[-100, 16, 112], [-100, -16, 112], [-62, 50, 112], [-100, 35, 67], [-100, -35, 67]]],
+    [TAPER, [[-62, 50, 112]]],
+  ]) for (const roofMaakehHeight of ['three_plus_one', 'four_excluded']) {
+    show({ ...patch, roofMaakehHeight });
+    const walls = upperHalf(drawn());
+    for (const [x, z, foot] of lines) for (let d = -0.56; d <= 0.561; d += 0.04) {
+      const crossed = walls.all([x + 0.137, 124, z + d], [0, -1, 0]).filter(({ at: [, y], mesh }) => y > foot + 0.01 && y < foot + 4.05 && !/koleh-orev/.test(mesh.material.name));
+      for (let i = 1; i < crossed.length; i++) assert.ok(crossed[i].distance - crossed[i - 1].distance > 0.02, `Two faces of the Ma’akeh lie in one plane at ${[x, crossed[i].at[1].toFixed(2), (z + d).toFixed(2)]} with ${JSON.stringify(patch)} and ${roofMaakehHeight}`);
+      // Within a solid wall there is only its top. The fourth amah stands upon the top of the three.
+      if (Math.abs(d) < 0.3) assert.equal(crossed.length, foot === 112 && roofMaakehHeight === 'four_excluded' ? 2 : 1, `The faces within the Ma’akeh at ${[x, foot, (z + d).toFixed(2)]} with ${JSON.stringify(patch)} and ${roofMaakehHeight}`);
+      sections++;
+    }
+  }
+
+  // 7. Who stands outside sees every wall that stands in the open. The parts within the rooms are left out of the picture there, and
+  // no wall of the exterior may go with them.
+  const looks = [];
+  const HOUSE = new T.Box3(new T.Vector3(-162, 15.9, -56).multiplyScalar(AMAH), new T.Vector3(-46, 125, 56).multiplyScalar(AMAH));
+  for (const [name, patch] of [['one block', {}], ['Aliyah alone', ALONE], ['tapered', TAPER], ['nested', { ...TAPER, taimPlan: 'rambam_nested' }]]) {
+    show(patch);
+    const levels = [];
+    root.traverseVisible((o) => { if (o.isLOD) levels.push(o); });
+    const near = new T.Box3();
+    const house = drawn().filter((o) => near.setFromObject(o).intersectsBox(HOUSE));
+    // The coarser versions of a part are drawn in its place.
+    const isShown = (o) => {
+      if (o.parent?.isLOD) return o.parent.children.some((version) => version.visible);
+      for (let p = o; p !== root; p = p.parent) if (!p.visible && !p.parent?.isLOD) return false; else if (p.parent?.isLOD && !p.parent.children.some((version) => version.visible)) return false;
+      return true;
+    };
+    for (const eye of [[-100, 60, 90], [-180, 60, -60], [-172, 126, 128], [-90, 30, 52], [-90, 45, -52]]) {
+      const camera = new T.PerspectiveCamera(60, 1.5, 0.1, 2000);
+      camera.position.set(...eye).multiplyScalar(AMAH);
+      camera.lookAt(-90 * AMAH, 58 * AMAH, 0);
+      camera.updateMatrixWorld(true);
+      for (const lod of levels) lod.update(camera);
+      const gone = house.filter((o) => !isShown(o)), left = house.filter((o) => !gone.includes(o));
+      // The back of the wings of the Ulam, below, beside and above the roofs of the Ta'im, and a net over the rest.
+      const side = Math.sign(eye[2]);
+      const targets = [37, 41.05, 44.9, 49].flatMap((z) => [18, 21, 30, 45, 58, 59, 60, 66, 75, 95].map((y) => [-73, y, side * z]));
+      for (let x = -150; x < -52; x += 14) for (let y = 19; y < 114; y += 10) targets.push([x, y, side * 30]);
+      for (let z = -44; z < 46; z += 14) for (let y = 19; y < 114; y += 14) targets.push([-140, y, z]);
+      let seen = 0, wing = 0;
+      const ray = new T.Raycaster();
+      for (const target of targets) {
+        ray.set(camera.position, new T.Vector3(...target).multiplyScalar(AMAH).sub(camera.position).normalize());
+        const [real] = ray.intersectObjects(house, false);
+        if (!real) continue;
+        const at = real.point.clone().divideScalar(AMAH);
+        if (gone.includes(real.object)) {
+          const [now] = ray.intersectObjects(left, false);
+          assert.ok(now && now.distance < real.distance + 0.3, `${name}: from ${eye} the wall at ${at.toArray().map((v) => v.toFixed(1))} (${real.object.name}) is missing, and one sees ${now ? now.point.divideScalar(AMAH).toArray().map((v) => v.toFixed(1)) : 'through the House'}`);
+        }
+        seen++;
+        if (Math.abs(at.x + 73) < 1.2 && Math.abs(at.z) > 35.6) wing++;
+      }
+      assert.ok(seen > 90, `${name}: only ${seen} places are seen from ${eye}`);
+      looks.push({ name, seen, wing, gone: gone.length });
+    }
+    for (const { levels: versions } of levels) for (const { object } of versions) object.visible = true;
+  }
+  for (const name of ['one block', 'Aliyah alone']) assert.ok(looks.filter((look) => look.name === name).reduce((sum, { wing }) => sum + wing, 0) > 50, `${name}: the back of the wings of the Ulam must be looked at`);
+  // The rooms are still left out from outside, so the walls did not come back by drawing everything.
+  assert.ok(looks.every(({ gone }) => gone > 20), `Rooms are drawn from outside: ${looks.map(({ gone }) => gone)}`);
+
+  // 8. The new surfaces take no light from the lamps within the House, and have a full WebGPU material.
+  const bridge = createTslSceneBridge({ skyUniforms: {} });
+  const fresh = [];
+  for (const patch of [ALONE, { ...ALONE, roofMaakehHeight: 'four_excluded' }, { ...ALONE, kolehOrev: 'rashi_plates' }]) {
+    show(patch);
+    // The outer Paroches hangs within the Aliyah and is of the same cloth in both readings, so it is not new.
+    const isCurtain = (o) => { const box = new T.Box3().setFromObject(o); return box.min.x > -113.6 * AMAH && box.max.x < -112.4 * AMAH && box.max.z < 10 * AMAH; };
+    fresh.push(...drawn().filter((o) => (within(o, 'sheni-aliyah-stepped') && !isCurtain(o)) || o.name === 'koleh-orev-nail-plates'));
+  }
+  assert.ok(fresh.length >= 10);
+  for (const mesh of fresh) {
+    assert.equal(mesh.material.defines?.TB_NO_POINT_LIGHTS, '', `${mesh.material.name} of the upper storey must leave the lamps out`);
+    const copy = new T.Mesh(mesh.geometry, mesh.material);
+    bridge.upgradeObject(copy);
+    assert.ok(!copy.material.userData.tslFallback, `${mesh.material.name} of the upper storey falls back in WebGPU`);
+  }
+  bridge.dispose();
+  show({});
+  console.log(`  PASS  The upper storey of Bayis Sheni: both outlines with blade, higher Ma’akeh and plates, ${roofs} places on the roofs, ${bodies.length} bodies on the way, ${steps} steps with free ankles, ${rungs.length} rungs, ${pieces.size} pieces that all rest on others, ${[...picked.values()].reduce((a, b) => a + b, 0)} clicks, ${sections} sections of the Ma’akeh, and ${looks.reduce((sum, { seen }) => sum + seen, 0)} places seen from outside`);
+}
+
 async function checkMitbachayimGrids(load, world, eras, lib, applyThird) {
   const T = await import('three');
   const { BEIS_HAMITBACHAYIM } = await load('/src/data/dimensions.ts');
@@ -25394,6 +26147,7 @@ async function checkHalachicAccuracyWave2(vite) {
       });
       assert.ok(tables >= 1, `${era}: the table must have its bowls of Levonah`);
     }
+    await checkSheniAliyahModel(load, world, eras, lib, variants.applyToEra);
     const checkChalifosReleased = await checkPass145Chalifos(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     const checkReleased = await checkMitbachayimGrids(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     eras.dispose();

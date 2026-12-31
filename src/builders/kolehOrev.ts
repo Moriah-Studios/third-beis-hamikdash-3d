@@ -3,8 +3,9 @@ import { tagSource } from '../engine/sourceTags';
 
 /**
  * Rashi on Shabbos 90a and Arachin 6a. Each square of iron measures one amah.
- * Nail count and pitch are illustrative. Two four-sided points and the upper
- * face of each plate cost ten triangles. The roof itself closes the underside.
+ * Nail count and pitch are illustrative. Each plate lies on the roof at `y`:
+ * two four-sided points, its upper face and its four edges cost 18 triangles.
+ * The roof itself closes the underside.
  */
 export function ironPlates(
   iron: THREE.Material, y: number, west: number, east: number, halfWidth: (x: number) => number,
@@ -20,6 +21,11 @@ export function ironPlates(
     }
     positions.push(c, 1, c);
     for (let j = 0; j < 4; j++) indices.push(i + j, i + (j + 1) % 4, i + 4);
+  }
+  for (const [x0, z0, x1, z1] of [[-p, p, p, p], [p, p, p, -p], [p, -p, -p, -p], [-p, -p, -p, p]] as const) {
+    const i = positions.length / 3;
+    positions.push(x0, 0, z0, x1, 0, z1, x1, t, z1, x0, t, z0);
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

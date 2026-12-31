@@ -181,6 +181,8 @@ export interface LocaleContentPack {
   readonly starterShiurim?: Readonly<Record<string, string>>;
   readonly miscUi: LocaleMiscUi;
   readonly shittahSummaries: Readonly<Record<string, readonly string[]>>;
+  /** The measures on which two readings differ, in the order of `values`. A control that is missing uses its `shittahSummaries`. */
+  readonly shittahFacts: Readonly<Record<string, readonly string[]>>;
   readonly eras: Readonly<Record<string, LocaleEraOverlay>>;
   readonly sourceTitles: Readonly<Record<string, string>>;
   readonly keilimUi: Readonly<Record<string, string>>;

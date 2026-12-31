@@ -18,7 +18,7 @@ import {
   ES_SHIUR_WORDS,
   ES_TOUR_BAR_LABELS,
 } from './esContentUi';
-import { ES_ERAS, ES_SHITTAH_SUMMARIES, ES_SOURCE_TITLES } from './esContentData';
+import { ES_ERAS, ES_SHITTAH_FACTS, ES_SHITTAH_SUMMARIES, ES_SOURCE_TITLES } from './esContentData';
 import {
   ES_CERTAINTY_LENS,
   ES_CONTEXT_PINS,
@@ -58,6 +58,7 @@ export const LOCALE_CONTENT: LocaleContentPack = {
   shiurWords: ES_SHIUR_WORDS,
   miscUi: ES_MISC_UI,
   shittahSummaries: ES_SHITTAH_SUMMARIES,
+  shittahFacts: ES_SHITTAH_FACTS,
   eras: ES_ERAS,
   sourceTitles: ES_SOURCE_TITLES,
   keilimUi: ES_KEILIM_UI,

@@ -522,6 +522,22 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     reconciliation:
       'Couplé à l’emprise effilée en silhouette de lion afin que les Yétsi’im de 5, 6 et 7 coudées demeurent strictement à l’intérieur du mur de flanc extérieur (42 coudées). Les cloisons de 0,8 coudée et l’entrée pichpech en X = −100 sont des reconstitutions.',
   },
+  sheni_gag_hataim: {
+    title: 'Toits des Ta’im et chemin vers l’Aliya',
+    dimension: 'Aliya haute de 40 coudées · reconstitué : toits plats à 45 coudées au-dessus du sol, Aliya large de 32 coudées, parapet inférieur de 3 coudées',
+    summary:
+      'La Méssiba monte le long du nord jusqu’aux toits des Ta’im. De là, le chemin contourne l’ouest et le sud jusqu’à la porte de l’Aliya, qui s’ouvre au sud. Selon Rabbi Chémaya, il passe sur les toits des Ta’im jusqu’à une porte située entre le Kodesh HaKodachim et le Héikhal. Le modèle peut donc montrer l’Aliya seule au-dessus de toits à ciel ouvert. Le Rambam place tout le circuit dans les chambres qui entourent le Héikhal ; le modèle montre donc la Maison d’un seul bloc.',
+    reconciliation:
+      'La forme en gradins est une reconstitution à partir des paroles de Rabbi Chémaya. Les toits plats à 45 coudées au-dessus du sol, les murs de six coudées qui donnent à l’Aliya 32 coudées de large et le Maaké de 3 coudées des toits inférieurs appartiennent au modèle ; aucune source citée ici n’en donne la mesure. Les mâts suivent Rabbi Chémaya et non le Roch. La forme que décrit le Tiféreth Israël, avec des toits en pente et une seconde rampe, n’est pas modélisée. Dans l’autre forme aussi, des murs extérieurs montant sur toute la hauteur de la Maison sont une déduction tirée des paroles du Rambam. Le muret autour de l’escalier, l’encadrement de la porte et l’évacuation d’eau sont illustratifs.',
+    citationNotes: [
+      { work: 'Michna Midoth', note: 'Décrit le chemin : par la Méssiba jusqu’aux toits des Ta’im, le long de l’ouest et du sud, jusqu’à la porte de l’Aliya, qui s’ouvre au sud. Deux mâts de cèdre près de la porte mènent au toit.' },
+      { work: 'Michna Midoth', note: 'Compte quarante coudées pour l’Aliya, cinq pour son plafond, trois pour le Maaké et une pour le Kaleh Orev.' },
+      { work: 'Rabbi Chémaya sur Midoth', note: 'Explique que l’on marche au nord et au sud du Héikhal sur les toits des Ta’im, jusqu’à une porte située entre le Kodesh HaKodachim et le Héikhal. À l’intérieur de la porte se dressent deux mâts, épais en bas et minces en haut, reliés par des barreaux.' },
+      { work: 'Roch sur Midoth', note: 'Fait aussi passer le chemin sur le toit du Ta, à l’ouest et au sud. Les deux mâts se trouvent à l’extérieur de la porte de l’Aliya, et des appuis pour le pied y sont creusés.' },
+      { work: 'Tiféreth Israël sur Midoth', note: 'Décrit une autre forme. La rampe du nord atteint les toits des Ta’im de l’ouest, et une seconde rampe monte de l’angle sud-ouest, au-dessus des toits du sud, jusqu’à la porte. Les toits descendent vers le sud. Ils sont plus bas que les 40 coudées du Héikhal, pour laisser la place à ses fenêtres, et le mur au-dessus d’eux a quatre coudées d’épaisseur (Boaz).' },
+      { work: 'Rambam, Commentaire de la Michna, Midoth', note: 'Indique que le circuit autour du Héikhal jusqu’à l’Aliya se trouve dans les chambres qui l’entourent.' },
+    ],
+  },
   azarah_amah_channel: {
     title: 'Amah de l’Azara · canal d’évacuation du sang',
     dimension: '1 coudée de large · 0,48 m · du sud de l’Azara au Cédron',

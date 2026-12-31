@@ -47,7 +47,7 @@ import {
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { AMAH_STANDARDS, SCALE_PIVOT_AMOS, templeAmosToWorldMeters } from '../data/units';
 import { RISHON_VEIL_X } from '../data/eraLayout';
-import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
+import { DEFAULT_SHITTAH, aliyahStandsAlone, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, HULDAH_HOOD, RISHON_SOUTH_GATE, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, huldahHoodPosts, parochesEdgeAt,
@@ -1462,10 +1462,14 @@ class StaticEraBatch {
   }
 }
 
+/** Geometry that `Kit.exposed` has marked. */
+const EXPOSED = new WeakSet<THREE.BufferGeometry>();
+
 class Kit {
   /** Geometry by source entry and material. */
   private readonly parts = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
   private entry = '';
+  private open = false;
 
   constructor(readonly root: THREE.Group) {}
 
@@ -1478,6 +1482,17 @@ class Kit {
     this.entry = source;
     build();
     this.entry = before;
+  }
+
+  /**
+   * What `build` adds shows from outside, although it lies within the bounds of the house. So it stays in the picture when the
+   * rooms are left out of it (`screenParts`).
+   */
+  exposed(build: () => void): void {
+    const before = this.open;
+    this.open = true;
+    build();
+    this.open = before;
   }
 
   /** Adds a geometry that is already positioned in amos. Library materials get metric box UVs. */
@@ -1497,6 +1512,7 @@ class Kit {
       const white = new Float32Array(count * 3).fill(1);
       geo.setAttribute('color', new THREE.BufferAttribute(white, 3));
     }
+    if (this.open) EXPOSED.add(geo);
     let byMaterial = this.parts.get(this.entry);
     if (!byMaterial) this.parts.set(this.entry, byMaterial = new Map());
     const list = byMaterial.get(mat);
@@ -1582,6 +1598,7 @@ class Kit {
   flush(shade: Shade | null, house: Screens | null, batch?: StaticEraBatch): void {
     const plain = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; spans: Span[] }>();
     const put = (geos: THREE.BufferGeometry[], mat: THREE.Material, spans: Span[]): void => {
+      const open = geos.some((geo) => EXPOSED.has(geo));
       const faces = spans.at(-1)!.end;
       const merged = batch && faces >= 512 ? batch.merge(geos, faces) : mergeGeometries(geos, false);
       if (!merged) return;
@@ -1594,13 +1611,14 @@ class Kit {
       mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
       mesh.receiveShadow = !mesh.material || !(mesh.material as THREE.Material).userData?.noReceiveShadow;
       if (source) tagSource(mesh, source);
+      if (open) mesh.userData.exposed = true;
       this.root.add(mesh);
     };
     for (const [source, byMaterial] of this.parts) {
       for (const [mat, all] of byMaterial) {
         const housed = all.map((geo) => {
           geo.computeBoundingBox();
-          return house !== null && withinScreens(geo.boundingBox!, house, 1);
+          return house !== null && !EXPOSED.has(geo) && withinScreens(geo.boundingBox!, house, 1);
         });
         for (const indoors of [false, true]) {
           const geos = all.filter((_, i) => housed[i] === indoors);
@@ -1631,7 +1649,7 @@ class Kit {
 // ---------------------------------------------------------------------------
 
 /** Marks that the builders of the Third model leave for `engine/visibility.ts`, which does not cover the earlier eras. */
-interface Marks { detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string }
+interface Marks { detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string; exposed?: boolean }
 const marksOf = (o: THREE.Object3D): Marks => o.userData as Marks;
 const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true;
 
@@ -1756,7 +1774,7 @@ function screenParts(root: THREE.Object3D, screens: Screens): void {
     // Some room to spare, since the test follows one line to the middle of the part.
     const reach = box.getSize(new THREE.Vector3()).length() / 2 / AMAH + 0.3;
     // The whole of it: bars and carts on both sides of the house have their middle in the house too.
-    const housed = withinScreens(box, screens);
+    const housed = !marksOf(lod.levels[0]!.object).exposed && withinScreens(box, screens);
     const ball = new THREE.Sphere(p.clone().multiplyScalar(AMAH), reach * AMAH);
     const choose = lod.update.bind(lod);
     lod.update = (camera) => {
@@ -2158,7 +2176,7 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
         if (last) copies.push({ shape, from: (cell * STRAY) / (marksOf(mesh).pixel ?? PIXEL) });
       }
     }
-    const inRooms = screens && !(screens.windows && mesh.name.startsWith('era-')) && withinScreens(box.setFromObject(mesh), screens);
+    const inRooms = screens && !marksOf(mesh).exposed && !(screens.windows && mesh.name.startsWith('era-')) && withinScreens(box.setFromObject(mesh), screens);
     if (!copies.length && !inRooms) continue;
 
     const parent = mesh.parent!;
@@ -3817,12 +3835,11 @@ export class Workshop {
     }
     if (options.roofMaakehHeight !== undefined) {
       const four = options.roofMaakehHeight === 'four_excluded';
-      for (const plan of ['stepped', 'rambam_taper'] as const) {
+      for (const plan of ROOF_PLANS) {
         setVariant(`sheni-blade-${plan}-3`, !four && options.kolehOrev === 'rambam_blade');
         setVariant(`sheni-blade-${plan}-4`, four && options.kolehOrev === 'rambam_blade');
+        setVariant(FOURTH_AMAH[plan], four);
       }
-      setVariant('sheni-maakeh-four', four);
-      setVariant('sheni-maakeh-four-taper', four);
     }
     if (options.nikanorStepsCurve !== undefined) {
       const wide = options.nikanorStepsCurve === 'tiferes_full_width';
@@ -5103,11 +5120,12 @@ export function foldedDrape(
   half: number,
   out: 1 | -1,
   open: 1 | -1,
-  { tiers = 2, depth = 0.28 } = {},
+  /** `top` is how far the free edge reaches under the rod. Less than `half` draws the curtain back over its full height. */
+  { tiers = 2, depth = 0.28, top = half } = {},
 ): void {
   const { smoothstep } = THREE.MathUtils;
   const clasp = y0 + Math.min(11, (y1 - y0) * 0.35);
-  const edge = (y: number): number => parochesEdgeAt(y - y0, clasp - y0, y1 - y0, half);
+  const edge = (y: number): number => parochesEdgeAt(y - y0, clasp - y0, y1 - y0, top);
   const cloth = (nu: number, nv: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
@@ -5181,9 +5199,10 @@ export function foldedDrape(
   const xHalf = (xMax - xMin) / 2;
   k.add(w.m.gold, rolledEllipticalCuff(xHalf, zHalf, 0.15, 0.055, 0.032).translate(cx, clasp, claspZ), false);
   k.add(w.m.gold, new THREE.SphereGeometry(0.12, 14, 10).scale(0.5, 1, 1).translate(x + out * (xMax + 0.02), clasp, claspZ), false);
-  k.rod(w.m.gold, [x, y1 + 0.22, -half - 0.1], [x, y1 + 0.22, half + 0.1], 0.12, 12);
+  const [z0, z1] = open > 0 ? [-half, top] : [-top, half];
+  k.rod(w.m.gold, [x, y1 + 0.22, z0 - 0.1], [x, y1 + 0.22, z1 + 0.1], 0.12, 12);
   for (let i = 0; i < 18; i++) {
-    const rz = lerp(-half + 0.25, half - 0.25, i / 17);
+    const rz = lerp(z0 + 0.25, z1 - 0.25, i / 17);
     k.add(w.m.gold, new THREE.TorusGeometry(0.2, 0.04, 6, 12).rotateY(Math.PI / 2).translate(x, y1 + 0.14, rz), false);
   }
 }
@@ -16827,9 +16846,10 @@ export function pierced(kit: Kit, mat: THREE.Material, [x0, x1, z0, z1]: Sheet, 
 /**
  * The five amos above a storey (Middos 4:6, Beis HaBechirah 4:3): the Kiyor, an amah; Beis Dilfa, two amos that are hollow but
  * for the bearers; the Tikrah of cedar, an amah; and the Ma'azivah of lime, an amah, which is the floor or the roof above.
- * Each opening has a lining of stone from the bottom to the top, so that no hollow shows in its sides.
+ * Each opening has a lining of stone from the bottom to the top, so that no hollow shows in its sides. `above` is the source
+ * entry of the floor or roof on top, where it has one of its own.
  */
-export function ceilingAssembly(kit: Kit, m: Mats, area: Sheet, y: number, holes: readonly Sheet[] = []): void {
+export function ceilingAssembly(kit: Kit, m: Mats, area: Sheet, y: number, holes: readonly Sheet[] = [], above = kit.source): void {
   const rim = 1, skin = 0.12;
   const inner = grown(area, -rim);
   const lined = holes.map((hole) => grown(hole, skin));
@@ -16851,7 +16871,7 @@ export function ceilingAssembly(kit: Kit, m: Mats, area: Sheet, y: number, holes
     pierced(kit, m.cedar, [x - pitch * 0.3, x + pitch * 0.3, inner[2], inner[3]], y + 3, y + 3.6, lined);
   }
   pierced(kit, m.cedar, inner, y + 3.6, y + 4, lined);
-  pierced(kit, m.lime, inner, y + 4, y + 5, lined);
+  kit.about(above, () => pierced(kit, m.lime, inner, y + 4, y + 5, lined));
 }
 
 /** The outline of a building on the plan as [x, z], in the order that has the building on the right hand of who walks along it. */
@@ -16859,23 +16879,26 @@ type Outline = readonly UV[];
 
 /**
  * One profile swept round an outline with mitred corners. Its points are [out of the line, height]. They go up on the outside
- * and come down on the inside.
+ * and come down on the inside. With `open` it runs from the first point to the last and has no end faces, so both ends must
+ * stand within other masonry.
  */
-function swept(kit: Kit, mat: THREE.Material, outline: Outline, profile: readonly UV[], uv = true): void {
+function swept(kit: Kit, mat: THREE.Material, outline: Outline, profile: readonly UV[], uv = true, open = false): void {
   const n = outline.length;
-  const normals = outline.map(([x, z], i) => {
-    const [a, b] = outline[(i + 1) % n]!;
+  const sides = open ? n - 1 : n;
+  const normals = outline.map((_, i) => {
+    const [x, z] = outline[Math.min(i, sides - 1)]!;
+    const [a, b] = outline[(Math.min(i, sides - 1) + 1) % n]!;
     const length = Math.hypot(a - x, b - z);
     return [(b - z) / length, (x - a) / length] as const;
   });
   const corner = (i: number, [d, y]: UV): V3 => {
     const [x, z] = outline[i % n]!;
-    const [p, q] = [normals[(i + n - 1) % n]!, normals[i % n]!];
+    const [p, q] = [normals[open ? Math.max(0, i - 1) : (i + n - 1) % n]!, normals[i % n]!];
     const t = d / (1 + p[0] * q[0] + p[1] * q[1]);
     return [x + t * (p[0] + q[0]), y, z + t * (p[1] + q[1])];
   };
   const at: number[] = [];
-  for (let i = 0; i < n; i++) for (let j = 1; j < profile.length; j++) {
+  for (let i = 0; i < sides; i++) for (let j = 1; j < profile.length; j++) {
     const [a, b, c, d] = [corner(i, profile[j - 1]!), corner(i + 1, profile[j - 1]!), corner(i + 1, profile[j]!), corner(i, profile[j]!)];
     at.push(...a, ...c, ...b, ...a, ...d, ...c);
   }
@@ -16893,15 +16916,44 @@ function standing(kit: Kit, mat: THREE.Material, outline: Outline, lo: number, h
 }
 
 /**
+ * Courses of a low wall one upon the other, each as [material, half of its width, top], from the height `y`. Only what shows is
+ * made: the two sides, the ledges where the width changes, and the top. So no two faces lie in one plane between the courses.
+ */
+function coursed(kit: Kit, outline: Outline, y: number, courses: readonly (readonly [THREE.Material, number, number])[], open = false): void {
+  let lo = y;
+  courses.forEach(([mat, d, top], i) => {
+    const hi = y + top, under = courses[i - 1]?.[1] ?? d, over = courses[i + 1]?.[1] ?? 0;
+    const side: UV[] = [...(under < d ? [[under, lo] as const] : []), [d, lo], [d, hi]];
+    if (i === courses.length - 1) swept(kit, mat, outline, [...side, ...side.map(([u, v]): UV => [-u, v]).reverse()], true, open);
+    else {
+      if (over < d) side.push([over, hi]);
+      swept(kit, mat, outline, side, true, open);
+      swept(kit, mat, outline, side.map(([u, v]): UV => [-u, v]).reverse(), true, open);
+    }
+    lo = hi;
+  });
+}
+
+/** A Ma'akeh of 3 amos with its foot and its coping, centred on the outline. A gilded band runs under the coping. */
+export function maakeh(kit: Kit, m: Pick<Mats, 'shish' | 'gold'>, outline: Outline, y: number, open = false): void {
+  coursed(kit, outline, y, [[m.shish, 0.5, 0.4], [m.shish, 0.35, 2.45], [m.gold, 0.4, 2.65], [m.shish, 0.5, 3]], open);
+}
+
+/** The outlines that the roof of the Heichal can have: the two of the lion-shaped plan, and that of an Aliyah which stands alone. */
+const ROOF_PLANS = ['stepped', 'rambam_taper', 'gag_hataim'] as const;
+type RoofPlan = (typeof ROOF_PLANS)[number];
+const roofPlanOf = (options: ShittahOptions): RoofPlan => (aliyahStandsAlone(options) ? 'gag_hataim' : options.lionFootprint);
+/** The group with the fourth amah of the Ma'akeh on each of them. */
+const FOURTH_AMAH: Readonly<Record<RoofPlan, string>> = {
+  stepped: 'sheni-maakeh-four', rambam_taper: 'sheni-maakeh-four-taper', gag_hataim: 'sheni-maakeh-four-gag-hataim',
+};
+
+/**
  * The top of the roof of the Heichal: the Ma'akeh of 3 amos, and Koleh Orev above it, one blade of iron "like a sword", an
  * amah high, all the way round (Middos 4:6, Rambam, Beis HaBechirah 4:3).
  */
-function roofEdge(w: Workshop, m: Mats, iron: THREE.Material, outline: Outline, y: number, plan: ShittahOptions['lionFootprint']): void {
-  const kit = w.kit;
-  // The ma'akeh with its foot and its coping. A gilded band runs under the coping.
-  for (const [mat, d, lo, hi] of [[m.shish, 0.5, 0, 0.4], [m.shish, 0.35, 0.4, 2.65], [m.gold, 0.4, 2.45, 2.65], [m.shish, 0.5, 2.65, 3]] as const) {
-    swept(kit, mat, outline, [[-d, y + lo], [d, y + lo], [d, y + hi], [-d, y + hi], [-d, y + lo]]);
-  }
+function roofEdge(w: Workshop, m: Pick<Mats, 'shish' | 'gold'>, iron: THREE.Material, outline: Outline, y: number, plan: RoofPlan): void {
+  maakeh(w.kit, m, outline, y);
   const blade = (height: 3 | 4): void => {
     const edge = [[0.2, 0], [0.2, 0.08], [0.09, 0.16], [0.075, 0.6], [0, 1]] as const;
     const profile = [...edge, ...edge.slice(0, -1).reverse().map(([d, h]) => [-d, h] as const)];
@@ -16911,17 +16963,14 @@ function roofEdge(w: Workshop, m: Mats, iron: THREE.Material, outline: Outline, 
   };
   blade(3);
   // R. Yehudah (Middos 4:6) counts a fourth amah of parapet below the iron.
-  const raised = plan === 'stepped' ? 'sheni-maakeh-four' : 'sheni-maakeh-four-taper';
-  w.variant(raised, false, () => {
-    for (const [mat, d, lo, hi] of [[m.shish, 0.38, 3, 3.65], [m.gold, 0.43, 3.45, 3.65], [m.shish, 0.52, 3.65, 4]] as const) {
-      swept(w.kit, mat, outline, [[-d, y + lo], [d, y + lo], [d, y + hi], [-d, y + hi], [-d, y + lo]]);
-    }
+  w.variant(FOURTH_AMAH[plan], false, () => {
+    coursed(w.kit, outline, y + 3, [[m.shish, 0.38, 0.45], [m.gold, 0.43, 0.65], [m.shish, 0.52, 1]]);
     blade(4);
   });
 }
 
 /** Between the 100 amos of the front and the 94 at the back, as a reconstruction of the Rambam's drawing to Middos 4:7. */
-const TAPER = { east: 50, west: 47 } as const;
+const TAPER = ERA_LAYOUT.bayis_sheni.taper;
 
 /**
  * The flanks of a House that narrows little by little toward the west, like a lion (Commentary to Middos 4:7, Beis HaBechirah
@@ -17852,11 +17901,15 @@ function buildSheni(store: Store): BuiltEra {
   const top100 = lowerTop + 5 + 40 + 5; // 112, under the parapet
   const floor = U + 0.08;
   /** The middles of the windows of the Ulam, two on each side, between the piers of the front. A crown lies in each. */
+  const { aliyah } = L;
+  // For what only the open sky lights: the lamps within the House do not reach it.
+  const skyLit = { ...m, shish: w.noPointLights(m.shish), gold: w.noPointLights(m.gold), cedar: w.noPointLights(m.cedar) };
   const crownsAt = signs.flatMap((s) => [s * 21, s * 31.25]);
   const crownWindows = crownsAt.map((z): Hole => ({ a: z - 2, b: z + 2, y0: U + 24, y1: U + 29 }));
   w.about('sheni_lion_sanctuary', () => {
     const innerSub = U - 0.35;
-    pierced(k, m.limestone, [-73, E, -50, 50], base, U, [[-67, -56, -45, 45], [-56, E, -10, 10]]);
+    // Behind its wings the back of the Ulam stands in the open, and so does its foot.
+    k.exposed(() => pierced(k, m.limestone, [-73, E, -50, 50], base, U, [[-67, -56, -45, 45], [-56, E, -10, 10]]));
     k.slab(m.limestone, -67, -56, base, innerSub, -45, 45);
     k.slab(m.limestone, -56, E, base, innerSub, -10, 10);
     pierced(k, m.limestone, [-151, -73, -35, 35], base, U, [[-134, -73, -10, 10]]);
@@ -17872,7 +17925,7 @@ function buildSheni(store: Store): BuiltEra {
     });
     k.wall(m.wave, 'z', -50, -45, -73, -56, U, lowerTop);
     k.wall(m.wave, 'z', 45, 50, -73, -56, U, lowerTop);
-    sheniChambers(w, U, lowerTop, top100);
+    sheniChambers(w, U, lowerTop, top100, skyLit);
     // Plinth, string courses and cornice. Those of the long walls belong to the reading of the plan, and those of the Ulam to
     // the reading of its Rovadin.
     const courseHeights = [[U, U + 1.2, 0.5], [lowerTop + 44, lowerTop + 45, 0.5], [top100 - 1.4, top100, 0.9]] as const;
@@ -17881,11 +17934,11 @@ function buildSheni(store: Store): BuiltEra {
       for (const s of signs) kit.slab(m.shish, -73, E + d, lo, hi, s < 0 ? -50 - d : 50, s < 0 ? -50 : 50 + d);
       kit.wall(m.shish, 'z', -50, 50, E, E + d, lo, hi, gaps.filter((g) => g.y0 < hi && g.y1 > lo).map((g) => ({ ...g, y0: Math.max(lo, g.y0), y1: Math.min(hi, g.y1) })));
     };
-    /** The long walls and the back, up to the Ulam. */
-    const houseCourse = (kit: Kit, east: number, west: number, lo: number, hi: number, d: number): void => {
+    /** The long walls and the back, up to the Ulam. `back` is the outer face of the western wall. */
+    const houseCourse = (kit: Kit, east: number, west: number, lo: number, hi: number, d: number, back = -151, stone = m.shish): void => {
       for (const s of signs) {
-        const pts: UV[] = [[-151, s * west], [-73, s * east], [-73, s * (east + d)], [-151 - d, s * (west + d)], [-151 - d, 0], [-151, 0]];
-        standing(kit, m.shish, s > 0 ? pts : pts.reverse(), lo, hi);
+        const pts: UV[] = [[back, s * west], [-73, s * east], [-73, s * (east + d)], [back - d, s * (west + d)], [back - d, 0], [back, 0]];
+        standing(kit, stone, s > 0 ? pts : pts.reverse(), lo, hi);
       }
     };
     const lowered = courseHeights.slice(0, 1), raised = courseHeights.slice(1);
@@ -17930,7 +17983,14 @@ function buildSheni(store: Store): BuiltEra {
         piers(w.kit, lowerTop + 5, lowerTop + 44, lowerTop + 6, lowerTop + 42);
       });
       w.variant('sheni-ulam-wall-bands', false, () => bands(w.kit, lowerTop, top100));
-      w.variant('sheni-lion-stepped', true, () => { for (const [lo, hi, d] of raised) houseCourse(w.kit, 35, 35, lo, hi, d); });
+      w.variant('sheni-lion-stepped-high', true, () => { for (const [lo, hi, d] of raised) houseCourse(w.kit, 35, 35, lo, hi, d); });
+      w.about('sheni_gag_hataim', () => w.variant('sheni-aliyah-stepped', false, () => {
+        for (const [lo, hi, d] of raised) {
+          houseCourse(w.kit, aliyah.half, aliyah.half, lo, hi, d, aliyah.west, skyLit.shish);
+          // The back of the Ulam stands free from the Aliyah to its corners, so they go on along it.
+          for (const s of signs) w.kit.slab(skyLit.shish, -73 - d, -73, lo, hi, ...(s < 0 ? [-50 - d, -aliyah.half - d] : [aliyah.half + d, 50 + d]) as [number, number]);
+        }
+      }));
       w.variant('sheni-lion-rambam-taper', false, () => {
         taperedFlanks(w.kit, m, 'upper', base, U, lowerTop, top100);
         // The first carries on the edge of the ceiling of the House, which juts out 0.6.
@@ -17944,26 +18004,39 @@ function buildSheni(store: Store): BuiltEra {
     const steppedOutline: Outline = [
       [E, -50], [E, 50], [-73, 50], [-73, 35], [-151, 35], [-151, -35], [-73, -35], [-73, -50],
     ];
+    // Round the Ulam, and from it round the Aliyah alone.
+    const aliyahOutline: Outline = [
+      [E, -50], [E, 50], [-73, 50], [-73, aliyah.half], [aliyah.west, aliyah.half], [aliyah.west, -aliyah.half], [-73, -aliyah.half], [-73, -50],
+    ];
     const taperedOutline: Outline = [
       [E, -TAPER.east], [E, TAPER.east], [-73, TAPER.east], [-151, TAPER.west], [-151, -TAPER.west], [-73, -TAPER.east],
     ];
     w.roof(() => {
       const solids = w.solids;
-      const fields = new Map<string, THREE.InstancedMesh>();
-      w.onShittah(({ kolehOrev, lionFootprint }) => {
-        for (const [plan, mesh] of fields) mesh.visible = kolehOrev === 'rashi_plates' && plan === lionFootprint;
-        if (kolehOrev !== 'rashi_plates' || fields.has(lionFootprint)) return;
-        const plates = ironPlates(iron, top100, -151, E,
-          x => x > -73 ? 50 : lionFootprint === 'stepped' ? 35 : lerp(TAPER.west, TAPER.east, (x + 151) / 78),
-          (x, z) => (x > -90 && x < -85 && z > 25 && z < 31) || (Math.abs(x + 76) < 1.5 && Math.abs(z - 29.2) < 1.5));
-        fields.set(lionFootprint, plates);
+      const fields = new Map<RoofPlan, THREE.InstancedMesh>();
+      w.onShittah((options) => {
+        const drawn = options.kolehOrev === 'rashi_plates', now = roofPlanOf(options);
+        for (const [plan, mesh] of fields) mesh.visible = drawn && plan === now;
+        if (!drawn || fields.has(now)) return;
+        const [h0, h1, h2, h3] = aliyah.hatch;
+        const plates = now === 'gag_hataim'
+          // Clear of the opening with its rim and cover, and of the Ma'akeh along the back of the Ulam.
+          ? ironPlates(iron, top100, aliyah.west, E, x => x > -73 ? 50 : aliyah.half,
+            (x, z) => (x > h0 - 1 && x < h1 + 1 && z > h2 - 1.6 && z < h3 + 1) || (x > -73 && x < -72 && Math.abs(z) > aliyah.half - 1))
+          : ironPlates(iron, top100, -151, E,
+            x => x > -73 ? 50 : now === 'stepped' ? 35 : lerp(TAPER.west, TAPER.east, (x + 151) / 78),
+            (x, z) => (x > -90 && x < -85 && z > 25 && z < 31) || (Math.abs(x + 76) < 1.5 && Math.abs(z - 29.2) < 1.5));
+        fields.set(now, plates);
         solids.add(plates);
         // The roof is already static when this reading is first selected.
         // Inherit its amah transform even if the next frame skips the subtree.
         plates.updateWorldMatrix(true, false);
       });
-      w.variant('sheni-lion-stepped', true, () => {
+      w.variant('sheni-lion-stepped-high', true, () => {
         roofEdge(w, m, iron, steppedOutline, top100, 'stepped');
+      });
+      w.variant('sheni-aliyah-stepped', false, () => {
+        roofEdge(w, skyLit, iron, aliyahOutline, top100, 'gag_hataim');
       });
       w.variant('sheni-lion-rambam-taper', false, () => {
         roofEdge(w, m, iron, taperedOutline, top100, 'rambam_taper');
@@ -18042,8 +18115,10 @@ function buildSheni(store: Store): BuiltEra {
     k.slab(m.shish, -56, E, U - 0.35, U + 0.02, -10, 10);
     const northWicket: Hole = { a: -20.25, b: -17.75, y0: U, y1: U + 6 };
     const southWicket: Hole = { a: 17.75, b: 20.25, y0: U, y1: U + 6 };
-    k.wall(m.wave, 'z', -45, -10, -73, -67, U, lowerTop, [northWicket]);
-    k.wall(m.wave, 'z', 10, 45, -73, -67, U, lowerTop, [southWicket]);
+    k.exposed(() => {
+      k.wall(m.wave, 'z', -45, -10, -73, -67, U, lowerTop, [northWicket]);
+      k.wall(m.wave, 'z', 10, 45, -73, -67, U, lowerTop, [southWicket]);
+    });
     // Between the walls of the Heichal the marble begins behind its gold, which is 0.2 thick.
     k.wall(m.wave, 'z', -10, 10, -72.8, -67, U, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });

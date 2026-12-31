@@ -840,6 +840,7 @@ export const YI_COMPARE_BAR_WORDS: Readonly<Record<string, string>> = {
   compareOpacity: 'שטאַרקייט פון דער שיכט',
   compareDiffCount: 'אונטערשיידן',
   compareIdentical: 'ביידע שיטות שטימען אין יעדן געוויזענעם פּרט.',
+  compareVersus: 'קעגן:',
   compareGhostBadge: '3־די',
   compareCollapse: 'ווייזן אָדער באַהאַלטן פּרטים',
   compareClose: 'פאַרמאַכן דעם פאַרגלייך',

@@ -18,7 +18,7 @@ import {
   YI_SHIUR_WORDS,
   YI_TOUR_BAR_LABELS,
 } from './yiContentUi';
-import { YI_ERAS, YI_SHITTAH_SUMMARIES, YI_SOURCE_TITLES } from './yiContentData';
+import { YI_ERAS, YI_SHITTAH_FACTS, YI_SHITTAH_SUMMARIES, YI_SOURCE_TITLES } from './yiContentData';
 import {
   YI_CERTAINTY_LENS,
   YI_CONTEXT_PINS,
@@ -58,6 +58,7 @@ export const LOCALE_CONTENT: LocaleContentPack = {
   shiurWords: YI_SHIUR_WORDS,
   miscUi: YI_MISC_UI,
   shittahSummaries: YI_SHITTAH_SUMMARIES,
+  shittahFacts: YI_SHITTAH_FACTS,
   eras: YI_ERAS,
   sourceTitles: YI_SOURCE_TITLES,
   keilimUi: YI_KEILIM_UI,

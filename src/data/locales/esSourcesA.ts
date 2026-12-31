@@ -522,6 +522,22 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     reconciliation:
       'Se acopla a la planta ahusada en forma de león para que los Yetzi’im de 5, 6 y 7 amot permanezcan estrictamente dentro del muro exterior lateral (42 amot). Los tabiques de 0.8 amot y el acceso pishpesh en X = −100 son reconstrucciones.',
   },
+  sheni_gag_hataim: {
+    title: 'Tejados de los Ta’im y camino a la Aliyá',
+    dimension: 'Aliyá de 40 amot de alto · reconstruido: tejados planos a 45 amot sobre el suelo, Aliyá de 32 amot de ancho, parapeto inferior de 3 amot',
+    summary:
+      'La Mesibá sube por el norte hasta los tejados de los Ta’im. Desde allí el camino rodea el oeste y el sur hasta la puerta de la Aliyá, que se abre al sur. Según R’ Shemayá, el camino pasa sobre los tejados de los Ta’im hasta una puerta entre el Kodesh HaKodashim y el Heijal. Por eso el modelo puede mostrar la Aliyá sola sobre tejados al aire libre. El Rambam sitúa todo el circuito dentro de las cámaras que rodean el Heijal, y por eso el modelo muestra la Casa como un solo bloque.',
+    reconciliation:
+      'La forma escalonada es una reconstrucción a partir de las palabras de R’ Shemayá. Los tejados planos a 45 amot sobre el suelo, los muros de seis amot que dan a la Aliyá 32 amot de ancho y el Maaké de 3 amot en los tejados inferiores son del modelo; ninguna fuente citada aquí da su medida. Los postes siguen a R’ Shemayá y no al Rosh. La forma que describe Tiféret Israel, con tejados inclinados y una segunda rampa, no está modelada. También en la otra forma, los muros exteriores a la altura total de la Casa se deducen de las palabras del Rambam. El muro bajo alrededor de la escalera, el marco de la puerta y el desagüe son ilustrativos.',
+    citationNotes: [
+      { work: 'Mishná Middot', note: 'Describe el camino: por la Mesibá a los tejados de los Ta’im, a lo largo del oeste y del sur, hasta la puerta de la Aliyá, que se abre al sur. Dos postes de cedro junto a la puerta llevan al tejado.' },
+      { work: 'Mishná Middot', note: 'Cuenta cuarenta amot para la Aliyá, cinco para su techo, tres para el Maaké y una para el Kalé Orev.' },
+      { work: 'R’ Shemayá sobre Middot', note: 'Explica que se camina por el norte y el sur del Heijal sobre los tejados de los Ta’im, hasta una puerta entre el Kodesh HaKodashim y el Heijal. Dentro de la puerta hay dos postes, gruesos abajo y delgados arriba, con travesaños entre ellos.' },
+      { work: 'Rosh sobre Middot', note: 'También lleva el camino sobre el tejado del Ta por el oeste y el sur. Los dos postes están fuera de la puerta de la Aliyá y tienen tallados lugares para apoyar el pie.' },
+      { work: 'Tiféret Israel sobre Middot', note: 'Describe otra forma. La rampa del norte llega a los tejados de los Ta’im occidentales, y una segunda rampa sube desde la esquina suroeste sobre los tejados del sur hasta la puerta. Los tejados descienden hacia el sur. Son más bajos que las 40 amot del Heijal, para dejar sitio a sus ventanas, y el muro que se alza sobre ellos tiene cuatro amot de grosor (Boaz).' },
+      { work: 'Rambam, Comentario a la Mishná, Middot', note: 'Dice que el circuito alrededor del Heijal hasta la Aliyá está dentro de las cámaras que lo rodean.' },
+    ],
+  },
   azarah_amah_channel: {
     title: 'Amá de la Azará · canal de drenaje de sangre',
     dimension: '1 amá de ancho · 0.48 m · Azará sur hacia el Cedrón',

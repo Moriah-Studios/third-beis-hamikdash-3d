@@ -18,7 +18,7 @@ import {
   RU_SHIUR_WORDS,
   RU_TOUR_BAR_LABELS,
 } from './ruContentUi';
-import { RU_ERAS, RU_SHITTAH_SUMMARIES, RU_SOURCE_TITLES } from './ruContentData';
+import { RU_ERAS, RU_SHITTAH_FACTS, RU_SHITTAH_SUMMARIES, RU_SOURCE_TITLES } from './ruContentData';
 import {
   RU_CERTAINTY_LENS,
   RU_CONTEXT_PINS,
@@ -60,6 +60,7 @@ export const LOCALE_CONTENT: LocaleContentPack = {
   starterShiurim: RU_STARTER_SHIURIM,
   miscUi: RU_MISC_UI,
   shittahSummaries: RU_SHITTAH_SUMMARIES,
+  shittahFacts: RU_SHITTAH_FACTS,
   eras: RU_ERAS,
   sourceTitles: RU_SOURCE_TITLES,
   keilimUi: RU_KEILIM_UI,

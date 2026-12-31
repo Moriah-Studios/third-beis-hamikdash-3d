@@ -499,8 +499,8 @@ const HIGHEST: Readonly<Record<TempleEraId, number>> = {
   givon: 3.15,
   bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.altarTopY + 0.1, bayis_sheni: ERA_LAYOUT.bayis_sheni.altarTopY + 0.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
-/** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah. */
-const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.1 };
+/** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah, and the boards on its floor. */
+const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.2 };
 /** Half the width of the approach terrace, up to its parapet (134 m). */
 const TERRACE = 134 / AMAH;
 /** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m north/east/west; ~936 m south for the 600 m Pilgrimage Road & Shiloach Pool). */
@@ -2664,7 +2664,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       body(-64.7, -58.3, s * 44.7 - 0.3, s * 44.7 + 0.3, hall, hall + 3.9),
     ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
-    ...herodianHouse(reading.taimPlan, reading.lionFootprint), ...lionFlanks(reading, lv.kohanim),
+    ...herodianHouse(reading.taimPlan, reading.lionFootprint, reading.sheniAliyahProfile), ...lionFlanks(reading, lv.kohanim),
     // Paroches separating Heichal and Devir (Yoma 5:1):
     // Default: opposite-folded Double Parochos (Amah Traksin — outer open SOUTH +Z, inner open NORTH -Z beyond `AMAH_TRAKSIN.clearEdge`).
     // R' Yose (Yoma 51b): the north fold is widest at the hem. blocked() adds shoulder clearance.
@@ -2864,7 +2864,7 @@ function groundOf(
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
     ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}:${reading.nikanorStepsCurve}:${reading.hakhelBimahLocation}`
     : '';
-  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}:${reading.lishkasHaEtzLayout}:${reading.beisHaMokedLambsCorner}:${reading.chelGeometry}:${reading.chelStepsWrap}` : '';
+  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.sheniAliyahProfile}:${reading.ezrasNashimGallery}:${reading.lishkasHaEtzLayout}:${reading.beisHaMokedLambsCorner}:${reading.chelGeometry}:${reading.chelStepsWrap}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}:${era === 'mishkan' && reading.mishkanTwoAronos}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
   const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}:${reading.rishonYatziaStairs}:${amahMeters}` : '';
@@ -3296,7 +3296,9 @@ export class WalkGround {
     // so walkers get ±0.17 amos of steering margin while all curtain faces stay 100% blocked.
     const inTraksin = (this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')
       && x >= -114.4 && x <= -112.6 && Math.abs(z) <= 10.2
-      && feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0;
+      && ((feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0)
+        // The two upper Parochos of the Aliyah stand as close together.
+        || (this.era === 'bayis_sheni' && Math.abs(feet - ERA_LAYOUT.bayis_sheni.mesibah.aliyahY) <= 2));
     const girth = inTraksin ? Math.min(this.girthAmos, 0.28) : this.girthAmos;
     const g2 = girth * girth;
     for (let s = 0, n = this.query(x, z, girth); s < n; s++) {

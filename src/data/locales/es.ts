@@ -683,11 +683,11 @@ export const LOCALE_ES = {
     },
     tiferes_yisrael: {
       name: 'Tiféret Israel · Yajín uBoaz y Tzurat Beit HaMikdash',
-      summary: 'Sigue la silueta escalonada de león (100 y 70 amot) y el orden de las cámaras de Middot, con siete puertas de la Azará y los quince escalones a todo lo ancho de Ezrat Nashim. El pedestal cuadrado de la Menorah y el borde (misguéret) sobre la tabla del Shulján provienen de Rashi y Rabí Yosi.',
+      summary: 'Sigue la silueta escalonada de león (100 y 70 amot) y el orden de las cámaras de Middot, con siete puertas de la Azará y los quince escalones a todo lo ancho de Ezrat Nashim. El modelo no muestra su propia forma del piso superior. El pedestal cuadrado de la Menorah y el borde (misguéret) sobre la tabla del Shulján provienen de Rashi y Rabí Yosi.',
     },
     rosh_shemayah: {
       name: 'Rosh y R’ Shemayá · Plano de Middot',
-      summary: 'Sigue el plano escalonado de león (100 y 70 amot), las filas horizontales de 38 celdas Ta’im y el orden de cámaras de Middot, junto con las trece puertas de la Azará de Abba Yosi ben Janán y R’ Shemayá y pedestal cuadrado de la Menorah.',
+      summary: 'Sigue el plano escalonado de león (100 y 70 amot), las filas horizontales de 38 celdas Ta’im y el orden de cámaras de Middot, junto con las trece puertas de la Azará de Abba Yosi ben Janán y R’ Shemayá y pedestal cuadrado de la Menorah. La Aliyá se alza sola sobre los tejados de los Ta’im, como reconstrucción. Los dos postes de cedro de su puerta siguen a R’ Shemayá: dentro y con travesaños. Según el Rosh están fuera y tienen tallados lugares para el pie.',
     },
     ramban_mishkan: {
       name: 'Rambán · Jumash y síntesis del Mishkán',
@@ -890,6 +890,13 @@ export const LOCALE_ES = {
       options: {
         row_cells: 'Hilera de cámaras a lo largo de la Casa',
         rambam_nested: 'Rambam · espacios paralelos anidados y Yetzi’im',
+      },
+    },
+    sheniAliyahProfile: {
+      title: 'Piso superior del Segundo Templo · Aliyá y tejados de los Ta’im',
+      options: {
+        unified_70: 'Un solo bloque · el camino sube por dentro',
+        stepped_taim_roof: 'Aliyá sola sobre los tejados de los Ta’im',
       },
     },
     kohenHedyotAvnet: {

@@ -249,6 +249,25 @@ class MiniDocument extends MiniTarget {
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 }
 
+/**
+ * Fills an element from markup, for page code that writes `innerHTML`: tags with quoted or bare attributes, and text. There are no
+ * entities, comments or scripts. `MiniElement` has no `innerHTML` of its own, so a test asks for this where it wants the parts.
+ */
+export function fillFromHtml(element, html) {
+  element.replaceChildren();
+  let at = element;
+  for (const [, closing, tag, rest = '', text] of html.matchAll(/<(\/?)([a-z][\w-]*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)/giy)) {
+    if (text !== undefined) { if (text.trim()) at.append(text.trim()); continue; }
+    if (closing) { if (at.localName !== tag.toLowerCase()) throw new Error(`miniDom: </${tag}> closes <${at.localName}>`); at = at.parentElement; continue; }
+    const node = element.ownerDocument.createElement(tag.toLowerCase());
+    for (const [, name, value = ''] of rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) node.setAttribute(name, value);
+    if (node.localName === 'input') node.value = node.getAttribute('value') ?? '';
+    at.append(node);
+    if (!['input', 'path', 'br', 'img'].includes(node.localName)) at = node;
+  }
+  if (at !== element) throw new Error(`miniDom: <${at.localName}> is not closed`);
+}
+
 class MiniStorage {
   #kept = new Map();
   getItem(key) { return this.#kept.get(key) ?? null; }
