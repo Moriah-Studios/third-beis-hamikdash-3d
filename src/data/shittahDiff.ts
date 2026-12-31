@@ -205,7 +205,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   sheniAliyahProfile: {
     unified_70: { en: 'Outer walls and roof deck reach 96 amos above the Azarah together (90 above the floor of the House); the Ma’akeh of 3 and the Koleh Orev of 1 make 100 (Middos 4:6–7). The full height of the outer walls is inferred from the Rambam’s inner circuit', he: 'הכתלים החיצונים והגג עולים יחד עד 96 אמה מן העזרה (90 מרצפת הבית); עם מעקה בן 3 אמות וכלה עורב בן אמה הם 100 (מדות ד, ו–ז). גובהם המלא של הכתלים החיצונים הוא מסקנה מן ההיקף הפנימי שברמב״ם' },
-    stepped_taim_roof: { en: 'Roofs of the Ta’im 51 amos above the Azarah (45 above the floor of the House); only an Aliyah 32 amos wide goes higher, to the same deck at 96 and top at 100. The lower roofs and this width are a reconstruction on R’ Shemayah', he: 'גגות התאים בגובה 51 אמה מן העזרה (45 מרצפת הבית), ולמעלה מהם עולה רק עלייה ברוחב 32 אמה, עד אותו גג בגובה 96 ואותו ראש בגובה 100. הגגות התחתונים והרוחב הזה הם שחזור על פי רבי שמעיה' },
+    stepped_taim_roof: { en: 'Roofs of the Ta’im 51 amos above the Azarah (45 above the floor of the House); only an Aliyah 32 amos wide goes higher, to the same deck at 96 and top at 100. The lower roofs, their 3-amah Ma’akeh and this width are a reconstruction on R’ Shemayah', he: 'גגות התאים בגובה 51 אמה מן העזרה (45 מרצפת הבית), ולמעלה מהם עולה רק עלייה ברוחב 32 אמה, עד אותו גג בגובה 96 ואותו ראש בגובה 100. הגגות התחתונים, המעקה בן 3 אמות שסביבם והרוחב הזה הם שחזור על פי רבי שמעיה' },
   },
   kohenHedyotAvnet: {
     rambam_shaatnez: { en: 'Avnet of dyed wool and linen', he: 'אבנט של צמר צבוע ופשתן' },

@@ -499,8 +499,8 @@ const HIGHEST: Readonly<Record<TempleEraId, number>> = {
   givon: 3.15,
   bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.altarTopY + 0.1, bayis_sheni: ERA_LAYOUT.bayis_sheni.altarTopY + 0.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
-/** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah. */
-const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.1 };
+/** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah, and the boards on its floor. */
+const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.2 };
 /** Half the width of the approach terrace, up to its parapet (134 m). */
 const TERRACE = 134 / AMAH;
 /** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m north/east/west; ~936 m south for the 600 m Pilgrimage Road & Shiloach Pool). */

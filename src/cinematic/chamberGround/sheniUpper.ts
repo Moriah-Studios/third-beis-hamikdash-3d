@@ -22,7 +22,7 @@ export function herodianHouse(
   lionFootprint: ShittahOptions['lionFootprint'] = 'stepped',
   sheniAliyahProfile: ShittahOptions['sheniAliyahProfile'] = 'unified_70',
 ): Solid[] {
-  const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY } } = ERA_LAYOUT.bayis_sheni;
+  const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY }, boards, passagePoles: poles } = ERA_LAYOUT.bayis_sheni;
   const alone = aliyahStandsAlone({ sheniAliyahProfile, lionFootprint, taimPlan });
   const ceiling = aliyahY - 5; // the ceiling is five amos thick
   const high = aliyahY + 40; // the Aliyah is forty amos high
@@ -88,6 +88,11 @@ export function herodianHouse(
     slope('x', startX, endX, u, aliyahY, z0, z1),
     // The floor of the Aliyah, with the two openings above the Devir.
     deck(-134, -73, -10, 10, aliyahY, (x, z) => x > -125.3 && x < -122.7 && Math.abs(Math.abs(z) - 5) < 1.3),
+    // The ends of the boards between the two parts of the Aliyah. One steps on them or over them.
+    ...Array.from({ length: 2 * boards.reach + 1 }, (_, i): Solid => {
+      const z = i - boards.reach;
+      return { x: boards.x, z: [z - boards.half, z + boards.half], base: ceiling, top: () => aliyahY + boards.high, tread: true };
+    }),
     // Its two Parochos, open at opposite ends like those below them.
     body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, aliyahY, high),
     body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, aliyahY, high),
@@ -101,6 +106,8 @@ export function herodianHouse(
     ...wall('x', -141, -73, 10, 27, aliyahY, high, [doorAt(-85, aliyahY)]),
     // The rest of its floor: the door, the passage that runs round the west and the south, and the head of the Mesibah.
     deck(-86.25, -83.75, 10, 27, aliyahY), deck(-146, -73, 27, 30, aliyahY), deck(-146, -141, -30, 30, aliyahY),
+    // The two poles in the southern passage. One goes by on either side of them.
+    ...[-poles.apart, poles.apart].map((d) => body(poles.x + d - poles.thick, poles.x + d + poles.thick, poles.z - poles.thick, poles.z + poles.thick, aliyahY, high)),
   );
   return solids;
 }

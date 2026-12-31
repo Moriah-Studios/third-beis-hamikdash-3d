@@ -74,7 +74,7 @@ function checkPairs(css, file) {
 }
 
 function checkStaticCssHygiene() {
-  console.log('1/6 Checking source & compiled CSS backdrop-filter parity across all bundles...');
+  console.log('1/7 Checking source & compiled CSS backdrop-filter parity across all bundles...');
   const styleDir = join(ROOT, 'src', 'styles');
   const sourceCssFiles = readdirSync(styleDir)
     .filter((f) => f.endsWith('.css'))
@@ -500,6 +500,46 @@ async function checkBoundaryCompass(page, url, locale) {
   console.log(`  PASS  ${label}: map/compass gap ${gap}px, drawer compass at ${under.y}px`);
 }
 
+/** Every visible button and list on the screen whose centre something else covers, and how much of the scene's title the Compare bar covers. */
+async function readCompareLayout(page) {
+  return page.evaluate(() => {
+    const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const bar = document.querySelector('.cmp-bar').getBoundingClientRect();
+    const card = document.querySelector('.hud-card');
+    const box = card.getBoundingClientRect();
+    const across = (from, to) => Math.max(0, to - from);
+    const covered = [];
+    let buttons = 0;
+    for (const e of document.querySelectorAll('button, select, input, a[href], summary')) {
+      const r = e.getBoundingClientRect();
+      if (!seen(e) || !r.width || !r.height) continue;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      // The rows of the bar scroll, so one that is scrolled out of it is not on the screen.
+      if (e.closest('.cmp-bar') && (y < bar.top || y > bar.bottom)) continue;
+      buttons += 1;
+      const top = document.elementFromPoint(x, y);
+      if (!top || !(e.contains(top) || top.closest('label')?.control === e)) covered.push(`${e.className || e.dataset.action || e.tagName} under ${top?.className || top?.tagName}`);
+    }
+    return {
+      card: seen(card), words: card.innerText.trim(), modes: seen(document.querySelector('.hud-modes-float')), buttons, covered,
+      overlap: seen(card) ? across(Math.max(box.left, bar.left), Math.min(box.right, bar.right)) * across(Math.max(box.top, bar.top), Math.min(box.bottom, bar.bottom)) : 0,
+      under: across(Math.max(box.left, bar.left), Math.min(box.right, bar.right)) * across(Math.max(box.top, bar.top), Math.min(box.bottom, bar.bottom)),
+    };
+  });
+}
+
+/** A shared link to a shittah opens the scene with its title on, and Compare is opened from its drawer. */
+async function openCompare(page) {
+  await page.evaluate(() => window.__TEMPLE_APP__.openTab('shittos'));
+  await page.locator('[data-action="compareShittos"]').first().click();
+  await page.waitForSelector('.cmp-bar:not([hidden])', { state: 'visible', timeout: 30_000 });
+  await page.locator('.cmp-select-a').selectOption('rosh_shemayah');
+  await page.locator('.cmp-select-b').selectOption('tiferes_yisrael');
+  await page.waitForTimeout(400);
+}
+
 async function withBrowser(chromium, fn) {
   const browser = await chromium.launch({
     headless: true,
@@ -519,10 +559,10 @@ async function main() {
   await withServer(async ({ chromium, url }) => {
     const pageErrors = [];
     // ------------------------------------------------------------------
-    // 2/6 Desktop 1280x800: native ?q=high REAL live DOM positive blur controls
+    // 2/7 Desktop 1280x800: native ?q=high REAL live DOM positive blur controls
     //     + low / ultra_low / reduced-transparency gating (zero synthetic probes)
     // ------------------------------------------------------------------
-    console.log('2/6 Testing desktop 1280x800 real high-tier blur controls vs low, ultra_low & reduced-transparency...');
+    console.log('2/7 Testing desktop 1280x800 real high-tier blur controls vs low, ultra_low & reduced-transparency...');
     await withBrowser(chromium, async (browser) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
@@ -609,9 +649,9 @@ async function main() {
     });
 
     // ------------------------------------------------------------------
-    // 3/6 Review Workbench (/translate.html) .rv-sticky-bar blur gating
+    // 3/7 Review Workbench (/translate.html) .rv-sticky-bar blur gating
     // ------------------------------------------------------------------
-    console.log('3/6 Testing /translate.html .rv-sticky-bar backdrop-filter gating...');
+    console.log('3/7 Testing /translate.html .rv-sticky-bar backdrop-filter gating...');
     await withBrowser(chromium, async (browser) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
@@ -648,9 +688,9 @@ async function main() {
     });
 
     // ------------------------------------------------------------------
-    // 4/6 Desktop EN & HE RTL (1280x800): Present-Day + Live + Blood + Compass + Reviewer + Drawer
+    // 4/7 Desktop EN & HE RTL (1280x800): Present-Day + Live + Blood + Compass + Reviewer + Drawer
     // ------------------------------------------------------------------
-    console.log('4/6 Testing Desktop EN & HE RTL (1280x800) with Present-Day, Compass, Reviewer & Drawer...');
+    console.log('4/7 Testing Desktop EN & HE RTL (1280x800) with Present-Day, Compass, Reviewer & Drawer...');
     for (const locale of [
       { id: '01_desktop_1280x800_en', lang: 'en', rtl: false },
       { id: '02_desktop_1280x800_he_rtl', lang: 'he', rtl: true },
@@ -716,10 +756,10 @@ async function main() {
     }
 
     // ------------------------------------------------------------------
-    // 5/6 Mobile Portrait (390x844) & Landscape (844x390 & 667x375) in EN & HE RTL:
+    // 5/7 Mobile Portrait (390x844) & Landscape (844x390 & 667x375) in EN & HE RTL:
     //     Present-Day + Reviewer + Guest Compass + Wrapped Blood WASM w/ Explore Drawer + Blur Gating
     // ------------------------------------------------------------------
-    console.log('5/6 Testing Mobile Portrait (390x844), Landscape (844x390) & Narrow Landscape (667x375) in EN & HE RTL...');
+    console.log('5/7 Testing Mobile Portrait (390x844), Landscape (844x390) & Narrow Landscape (667x375) in EN & HE RTL...');
     for (const locale of [
       { lang: 'en', rtl: false, testBlur: true, testNarrow667: true },
       { lang: 'he', rtl: true, testBlur: false, testNarrow667: false },
@@ -1035,9 +1075,83 @@ async function main() {
     }
 
     // ------------------------------------------------------------------
-    // 6/6 Final error summary check
+    // 6/7 The Compare bar over a shared link, on phones and while the language changes
     // ------------------------------------------------------------------
-    console.log('6/6 Verifying zero uncaught page errors across all viewports...');
+    console.log('6/7 Testing the Compare bar over the title of the scene, and a change of language while it is open...');
+    const shared = 'era=bayis_sheni&deterministic=1&autoplay=0&live=0&q=ultra_low&tab=shittos&shittah=sheniAliyahProfile:stepped_taim_roof';
+    await withBrowser(chromium, async (browser) => {
+      for (const lang of ['en', 'he']) {
+        const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+        const page = await ctx.newPage();
+        page.on('pageerror', (err) => pageErrors.push(`compare-${lang}: ${err.message}`));
+        await openViewer(page, url, `?lang=${lang}&${shared}`);
+        const before = await page.evaluate(() => {
+          const card = document.querySelector('.hud-card');
+          return { card: card.checkVisibility({ visibilityProperty: true, opacityProperty: true }), words: card.innerText.trim() };
+        });
+        assert.ok(before.card && before.words, `${lang}: this check needs a link that shows the title of a scene`);
+        await openCompare(page);
+        const counts = [];
+        for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(500);
+          const now = await readCompareLayout(page);
+          const label = `Compare ${lang} ${width}x${height}`;
+          assert.ok(now.under > 0, `${label}: the bar stands where the title was, else there is nothing to check`);
+          assert.ok(!now.card && now.overlap === 0, `${label}: the bar covers ${Math.round(now.overlap)} square px of the title of the scene`);
+          assert.ok(now.buttons >= 8, `${label}: only ${now.buttons} buttons were found`);
+          assert.deepEqual(now.covered, [], `${label}: buttons that cannot be pressed`);
+          counts.push(now.buttons);
+          await takeShot(page, `06_compare_${width}x${height}_${lang}`);
+        }
+        await page.click('.cmp-close');
+        await page.waitForTimeout(500);
+        const after = await readCompareLayout(page);
+        assert.ok(after.card && after.words === before.words && after.modes, `${lang}: the title and the camera buttons come back when Compare closes`);
+        console.log(`  PASS  Compare ${lang.toUpperCase()}: 0 px over the title, ${counts.join(', ')} buttons, none covered, at 844x390, 667x375 and 390x844`);
+        await ctx.close();
+      }
+
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      page.on('pageerror', (err) => pageErrors.push(`compare-language: ${err.message}`));
+      // Each language is a file of its own. It waits here until the bar has been read without it.
+      let release = () => {};
+      let gate = Promise.resolve();
+      await page.route(/assets\/(es|fr|ru|yi)[A-Za-z]*-/, async (route) => { await gate; await route.continue(); });
+      await openViewer(page, url, `?lang=he&${shared}`);
+      await openCompare(page);
+      const read = () => page.evaluate(() => {
+        const bar = document.querySelector('.cmp-bar');
+        const row = bar.querySelector('[data-diff-key="sheniAliyahProfile"]');
+        return ['.cmp-title', '[data-cmp="base"]', '[data-cmp="ghost"]', 'label[for="cmp-opacity"]'].map((part) => bar.querySelector(part).textContent)
+          .concat(row.querySelector('.cmp-row-title').textContent, row.querySelector('.cmp-delta').textContent);
+      });
+      const choose = (lang) => page.evaluate((l) => { window.__TEMPLE_APP__.setLanguage(l); }, lang);
+      const hebrew = await read();
+      await choose('en');
+      await page.waitForFunction((was) => document.querySelector('.cmp-title').textContent !== was, hebrew[0], { timeout: 15_000 });
+      const english = await read();
+      for (const lang of ['fr', 'es', 'ru', 'yi']) {
+        gate = new Promise((resolve) => { release = resolve; });
+        await choose(lang);
+        await page.waitForFunction((l) => document.querySelector('.cmp-bar').lang === l, lang, { timeout: 15_000 });
+        assert.deepEqual(await read(), lang === 'yi' ? hebrew : english, `${lang}: until its file arrives`);
+        release();
+        await page.waitForFunction((was) => document.querySelector('.cmp-title').textContent !== was, (lang === 'yi' ? hebrew : english)[0], { timeout: 30_000 })
+          .catch(() => assert.fail(`${lang}: its file has arrived, and the open Compare bar still speaks the language before`));
+        const words = await read();
+        words.forEach((text, i) => assert.ok(text && text !== english[i] && text !== hebrew[i], `${lang}: the open Compare bar still says “${text}”`));
+        await takeShot(page, `06_compare_language_${lang}`);
+      }
+      console.log('  PASS  Compare stays open while FR, ES, RU and YI arrive late, and then speaks each of them');
+      await ctx.close();
+    });
+
+    // ------------------------------------------------------------------
+    // 7/7 Final error summary check
+    // ------------------------------------------------------------------
+    console.log('7/7 Verifying zero uncaught page errors across all viewports...');
     assert.deepEqual(pageErrors, [], `Uncaught page errors:\n${pageErrors.join('\n')}`);
     console.log('  PASS  0 uncaught page errors');
   });

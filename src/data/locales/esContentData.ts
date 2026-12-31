@@ -10,7 +10,7 @@ import type { LocaleEraOverlay } from './types';
 export const ES_SHITTAH_FACTS: Readonly<Record<string, readonly string[]>> = {
   sheniAliyahProfile: [
     'Los muros exteriores y la cubierta llegan juntos a 96 amot sobre la Azará (90 sobre el suelo de la Casa); con 3 del Maaké y 1 del Kalé Orev son 100 (Middot 4:6–7). La altura total de los muros exteriores se deduce del circuito interior del Rambam',
-    'Los tejados de los Ta’im están a 51 amot sobre la Azará (45 sobre el suelo de la Casa), y sobre ellos solo sube una Aliyá de 32 amot de ancho, hasta la misma cubierta a 96 y la misma cima a 100. Los tejados inferiores y este ancho son una reconstrucción según R’ Shemayá',
+    'Los tejados de los Ta’im están a 51 amot sobre la Azará (45 sobre el suelo de la Casa), y sobre ellos solo sube una Aliyá de 32 amot de ancho, hasta la misma cubierta a 96 y la misma cima a 100. Los tejados inferiores, el Maaké de 3 amot que los rodea y este ancho son una reconstrucción según R’ Shemayá',
   ],
 };
 

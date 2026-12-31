@@ -180,7 +180,7 @@ export function beisHaTevilah(w: Workshop, x: number, y: number, z: number): voi
 // `skyLit` is for what stands under the open sky, out of reach of the lamps of the House.
 export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: number, skyLit: Mats): void {
   const { kit: k, m } = w;
-  const { startX, endX, headX, steps, z0, z1, aliyahY } = ERA_LAYOUT.bayis_sheni.mesibah;
+  const { mesibah: { startX, endX, headX, steps, z0, z1, aliyahY }, boards, passagePoles } = ERA_LAYOUT.bayis_sheni;
   const door = (center: number, y: number): Hole => ({ a: center - 1.25, b: center + 1.25, y0: y, y1: y + 6 });
   const span = (side: number, a: number, b: number): [number, number] => side < 0 ? [-b, -a] : [a, b];
   // A horizontal deck with a through opening, including its four exposed reveals.
@@ -336,7 +336,7 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
       vk.slab(m.wave, -141, -134, aliyahY, high, -10, 10);
       vk.wall(m.wave, 'x', -141, -73, 10, 27, aliyahY, high, [door(-85, aliyahY)]);
       // Two cedar poles beside the door lead to the roof opening.
-      for (const side of signs) vk.cyl(m.cedar, -87.5 + side * 0.85, aliyahY, 28.5, 0.14, roof - aliyahY + 1);
+      for (const side of signs) vk.cyl(m.cedar, passagePoles.x + side * passagePoles.apart, aliyahY, passagePoles.z, passagePoles.thick, roof - aliyahY + 1);
       ceilingAssembly(vk, m, [-151, -73, -35, 35], high, [[-88.9, -86.1, 27.1, 29.9]]);
       vk.ring(m.lime, -88.9, -86.1, 27.1, 29.9, 0.3, roof, roof + 1);
       vk.slab(m.cedar, -89.2, -85.8, roof + 1, roof + 1.25, 26.2, 27.1);
@@ -345,8 +345,8 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
     rk.slab(m.wave, -73, -67, aliyahY, high, -50, 50);
     for (const side of signs) rk.slab(m.wave, -67, -51, aliyahY, high, ...span(side, 45, 50));
     rk.slab(m.wave, -56, -51, aliyahY, high, -45, 45);
-    // The projecting ends distinguish the area above the Devir.
-    for (let i = -9; i <= 9; i++) rk.slab(m.cedar, -114, -113, aliyahY, aliyahY + 0.4, i - 0.18, i + 0.18);
+    // The ends of the boards, which part the place above the Devir from that above the Heichal.
+    for (let i = -boards.reach; i <= boards.reach; i++) rk.slab(m.cedar, ...boards.x, aliyahY, aliyahY + boards.high, i - boards.half, i + boards.half);
     // Two upper Parochos in the Aliyah directly above the Amah Traksin divider (Klei HaMikdash 7:16–19).
     // Preserves opposite-end folding (outer open south +Z, inner open north -Z) and lifts with Sanctuary Cutaway.
     w.about('thirteen_parochos', () => {

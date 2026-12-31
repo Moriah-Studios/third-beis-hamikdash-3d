@@ -4,7 +4,7 @@ import type { LocaleEraOverlay } from './types';
 export const FR_SHITTAH_FACTS: Readonly<Record<string, readonly string[]>> = {
   sheniAliyahProfile: [
     'Les murs extérieurs et le toit montent ensemble à 96 coudées au-dessus de l’Azara (90 au-dessus du sol de la Maison) ; avec 3 pour le Maaké et 1 pour le Kaleh Orev, 100 en tout (Midoth 4:6–7). La pleine hauteur des murs extérieurs est déduite du circuit intérieur du Rambam',
-    'Les toits des Ta’im sont à 51 coudées au-dessus de l’Azara (45 au-dessus du sol de la Maison) ; seule une Aliya large de 32 coudées monte plus haut, jusqu’au même toit à 96 et au même sommet à 100. Les toits inférieurs et cette largeur sont une reconstitution d’après Rabbi Chémaya',
+    'Les toits des Ta’im sont à 51 coudées au-dessus de l’Azara (45 au-dessus du sol de la Maison) ; seule une Aliya large de 32 coudées monte plus haut, jusqu’au même toit à 96 et au même sommet à 100. Les toits inférieurs, le Maaké de 3 coudées qui les entoure et cette largeur sont une reconstitution d’après Rabbi Chémaya',
   ],
 };
 

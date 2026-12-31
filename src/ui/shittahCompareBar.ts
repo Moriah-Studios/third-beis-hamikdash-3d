@@ -5,7 +5,7 @@
  * Loaded on demand. It never touches the scene: `ShittahCompareBarHost` does. Its styles are the `.cmp-*` rules in main.css.
  */
 import type { TempleEraId } from '../data/eras';
-import { baseLang, getLocaleContent, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
+import { baseLang, getLocaleContent, isLocalePackLoaded, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
 import { diffShittahPresets } from '../data/shittahDiff';
 import type { ShittahDiffRow, ShittahDiffSummary, ShittahFocusCamera } from '../data/shittahDiff';
@@ -29,6 +29,7 @@ export interface ShittahCompareBarController {
   /** Does nothing when the bar is closed. */
   close(): void;
   isOpen(): boolean;
+  /** Call it again when the words of the language have arrived: until then the bar speaks English or Hebrew. */
   setLang(lang: Lang): void;
   setEra(era: TempleEraId): void;
   /** The solid model was changed elsewhere. Never calls `onApplyPresetA`. */
@@ -169,6 +170,8 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
   const { signal } = listening;
 
   let lang = host.getLang();
+  /** Whether the words of `lang` were there when the bar was last written. */
+  let complete = false;
   let opened = false;
   let expanded = true;
   let presetA = DEFAULT_A;
@@ -232,6 +235,7 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     slider.setAttribute('aria-valuetext', text);
   };
   const render = (): void => {
+    complete = isLocalePackLoaded(lang);
     root.lang = lang;
     root.dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     root.setAttribute('aria-label', word(lang, 'compareTitle'));
@@ -331,7 +335,7 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     close,
     isOpen: () => opened,
     setLang(next) {
-      if (next === lang) return;
+      if (next === lang && complete === isLocalePackLoaded(next)) return;
       lang = next;
       render();
     },

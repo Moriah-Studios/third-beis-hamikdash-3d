@@ -172,6 +172,11 @@ export const ERA_LAYOUT = {
     // begins, and it is 2.5 amos wide. Within it stand the two poles of cedar with rungs between them, in line with the Amah
     // Traksin. `hatch` is the opening above them, [x0, x1, z0, z1].
     aliyah: { west: -140, half: 16, wall: 6, doorX: -112.75, hatch: [-114, -111.8, 7.2, 9.4], poles: { x: -113.5, z: 8.3, apart: 0.6 } },
+    // In one block, two poles of cedar stand in the passage south of the Aliyah.
+    passagePoles: { x: -87.5, z: 28.5, apart: 0.85, thick: 0.14 },
+    // On the floor of the Aliyah the ends of boards part the Heichal from the Kodesh HaKodashim (Middos 4:5), one to each amah. No source
+    // gives their height. They are low enough to step over: less than 10 cm in each length of the amah.
+    boards: { x: [-114, -113], reach: 9, half: 0.18, high: 0.16 },
     // The roofs of the Ta'im round it: the line of their Ma'akeh, its height, and the low wall round the head of the stair, which is
     // ten tefachim high (Devarim 22:8).
     taimRoof: { west: -151, half: 35, maakeh: 3, guard: { high: 10 / 6, thick: 0.4 } },
