@@ -6,8 +6,10 @@
  */
 import * as THREE from 'three';
 import { AZARAH_GATES } from '../../cinematic/flythrough';
-import { HAETZ_REAR, gazisWay } from '../../cinematic/chamberGround/sheniCourt';
-import type { CourtPlan } from '../../cinematic/chamberGround/sheniCourt';
+import {
+  CHAMBER, CHAMBER_FLOOR, HAETZ, HAETZ_REAR, MEDICHIN, MELACH, PARVAH, PARVAH_WAY, gazisWay, parvahArch, parvahFlightEnd, parvahFlightTop, parvahLane,
+} from '../../cinematic/chamberGround/sheniCourt';
+import type { CourtPlan, Fitting, ParvahFlight, Vessel } from '../../cinematic/chamberGround/sheniCourt';
 import { MOKED_BEDDING, MOKED_LAMBS } from '../../data/chamberCatalog';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { HERODIAN_AMOS } from '../../data/herodianMount';
@@ -231,6 +233,819 @@ function doorSteps(w: Workshop, x: number, z: number, s: 1 | -1, low: number, hi
   }
 }
 
+// ---------------------------------------------------------------------------
+// The insides of the four roofed chambers (Middos 5:3-4)
+// ---------------------------------------------------------------------------
+
+type Kit = Workshop['kit'];
+type Pair = readonly [number, number];
+
+/**
+ * A chamber on the wall of the Azarah, for work on what is in it. Places are told as in `Fitting`: `x` along the wall, `h` over the floor of
+ * Ezras Kohanim, and `d` from the wall into the court. So one plan serves the south and the north.
+ */
+class Room {
+  readonly kit: Kit;
+  /** Where the flames of its lamps are. */
+  private readonly flames: readonly V3[];
+
+  /** With `stock`, the stones, the wood and the salt carry the light of the lamps. Without it, they stand in the open. */
+  constructor(kit: Kit, readonly s: 1 | -1, private readonly half: number, private readonly y: number, readonly x: Pair, private readonly lamps: readonly Lamp[], private readonly stock: InsideStock | null) {
+    this.kit = kit;
+    this.flames = lamps.map(([wall, at, h]) => {
+      const out = CHAMBER.wall + 0.6;
+      return wall === 'back' || wall === 'front' ? this.at(at, h + 0.3, wall === 'back' ? out : CHAMBER.deep - out) : this.at(wall === 'west' ? x[0] + out : x[1] - out, h + 0.3, at);
+    });
+    if (!stock) return;
+    this.kit = Object.create(kit) as Kit;
+    this.kit.add = (mat, geo, uv) => {
+      const inside = stock.indoor.get(mat);
+      kit.add(inside ?? mat, inside ? this.light(geo) : geo, uv);
+    };
+  }
+
+  /** The same chamber, drawn into another kit. */
+  into(kit: Kit): Room { return new Room(kit, this.s, this.half, this.y, this.x, this.lamps, this.stock); }
+  /** The same places for what stands before the chamber. */
+  outside(kit: Kit): Room { return new Room(kit, this.s, this.half, this.y, this.x, this.lamps, null); }
+
+  /**
+   * The light within the chamber, laid into the colours of the corners. The open sky does not reach a floor under a roof, so what looks up is
+   * warmer than in the court, the more so the farther it is from the door. The ceiling is dimmer. Each lamp adds its own warmth round it.
+   */
+  private light(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+    const [at, n, old] = [geo.getAttribute('position'), geo.getAttribute('normal'), geo.getAttribute('color')];
+    const colours = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z, up] = [at.getX(i), at.getY(i), at.getZ(i), n.getY(i)];
+      const within = 1 - smoothstep(this.half - Math.abs(z), CHAMBER.deep - 5, CHAMBER.deep);
+      let warm = 0;
+      for (const [a, b, c] of this.flames) warm += Math.exp(-((x - a) ** 2 + ((y - b) * 0.8) ** 2 + (z - c) ** 2) / 9);
+      for (const [k, sky, side, low, lamp] of [[0, 0.42, 1.02, 0.66, 0.3], [1, 0.08, 0.96, 0.6, 0.14], [2, -0.32, 0.9, 0.54, 0.01]] as const) {
+        const open = 1 + sky * (0.35 + 0.65 * within);
+        const shade = up > 0 ? side + (open - side) * up : side + (low - side) * -up;
+        colours[i * 3 + k] = (shade + lamp * Math.min(1.4, warm)) * (old ? old.getComponent(i, k) : 1);
+      }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    return geo;
+  }
+
+  z(d: number): number { return this.s * (this.half - d); }
+  at(x: number, h: number, d: number): V3 { return [x, this.y + h, this.z(d)]; }
+
+  box(mat: THREE.Material, [x0, x1]: Pair, [d0, d1]: Pair, [h0, h1]: Pair): void {
+    const [a, b] = [this.z(d0), this.z(d1)];
+    this.kit.slab(mat, x0, x1, this.y + h0, this.y + h1, Math.min(a, b), Math.max(a, b));
+  }
+
+  /** A shape in x and height, from one distance to another. */
+  along(mat: THREE.Material, outline: readonly UV[], [d0, d1]: Pair): void {
+    const depth = d1 - d0;
+    this.kit.add(mat, new THREE.ExtrudeGeometry(polygon(outline), { depth, bevelEnabled: false }).translate(0, this.y, Math.min(this.z(d0), this.z(d1))));
+  }
+
+  /** A shape in distance and height, from one place along the wall to another. */
+  across(mat: THREE.Material, outline: readonly UV[], [x0, x1]: Pair): void {
+    this.kit.prismZY(mat, x0, x1, outline.map(([d, h]) => [this.z(d), this.y + h]));
+  }
+
+  lathe(mat: THREE.Material, x: number, h: number, d: number, outline: readonly UV[], seg = 18): void { this.kit.lathe(mat, ...this.at(x, h, d), outline, seg); }
+  rod(mat: THREE.Material, a: V3, b: V3, r: number, seg = 6): void { this.kit.rod(mat, this.at(...a), this.at(...b), r, seg); }
+
+  /** A thing made round its own foot. Its +Z looks into the court, turned by `turn`. */
+  put(mat: THREE.Material, geo: THREE.BufferGeometry, x: number, h: number, d: number, turn = 0, uv = false): void {
+    this.kit.add(mat, geo.applyMatrix4(mx(this.at(x, h, d), [0, (this.s > 0 ? NORTH : SOUTH) + turn, 0])), uv);
+  }
+
+  /** The inner face of one of the four walls, at a place along it. */
+  face(wall: Wall, at: number, h: number): Face {
+    const [x0, x1] = [this.x[0] + CHAMBER.wall, this.x[1] - CHAMBER.wall];
+    const inward = this.s > 0 ? NORTH : SOUTH;
+    if (wall === 'back') return new Face(this.kit, this.at(at, h, CHAMBER.wall), inward);
+    if (wall === 'front') return new Face(this.kit, this.at(at, h, CHAMBER.deep - CHAMBER.wall), inward + Math.PI);
+    return new Face(this.kit, this.at(wall === 'west' ? x0 : x1, h, at), wall === 'west' ? Math.PI / 2 : WEST);
+  }
+}
+type Wall = 'back' | 'front' | 'west' | 'east';
+/** A lamp: its wall, the place along it, and the height of its shelf. */
+type Lamp = readonly [Wall, number, number];
+
+/** The materials of the insides. Both orders of the chambers share them. */
+interface InsideStock {
+  /** The masonry of the stair, in courses that fit a room. */
+  ashlar: THREE.Material;
+  salt: THREE.Material; chalk: THREE.Material; parchment: THREE.Material; hides: readonly THREE.Material[]; wood: THREE.Material; flame: THREE.Material;
+  /** For each material the one that takes the light of the lamps. */
+  indoor: ReadonlyMap<THREE.Material, THREE.Material>;
+}
+const insideStocks = new WeakMap<Workshop, InsideStock>();
+function insideStock(w: Workshop): InsideStock {
+  let stock = insideStocks.get(w);
+  if (!stock) {
+    const { m } = w;
+    const lit = (from: THREE.Material, name: string): THREE.MeshStandardMaterial => {
+      const stone = from as THREE.MeshStandardMaterial;
+      const mat = w.ownMaterial(copyProgram(stone.clone(), stone));
+      mat.name = name;
+      mat.vertexColors = true;
+      // A clone does not keep the defines.
+      mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+      return mat;
+    };
+    const tone = (name: string, r: number, g: number, b: number, roughness = 0.95): THREE.MeshStandardMaterial => {
+      const mat = lit(m.lime, name);
+      mat.color.setRGB(r, g, b);
+      mat.roughness = roughness;
+      return mat;
+    };
+    const wood = lit(m.clay, 'azarah-cut-wood');
+    wood.color.set('#ffffff');
+    const flame = lit(EMBERS, 'azarah-lamp-flame');
+    flame.vertexColors = false;
+    flame.emissive.set('#ffb04a');
+    flame.emissiveIntensity = 2.2;
+    const ashlar = lit(m.limestone, 'azarah-indoor-ashlar');
+    ashlar.userData.tileMeters = [5.8, 4.6];
+    // The salt of Sedom is white where the plaster is of a warm cream.
+    const salt = tone('azarah-melach-sedomis', 1.4, 1.6, 2, 0.86);
+    // Soft limestone, dressed smooth: the jars, the bins, the supports and the corbels.
+    const chalk = lit(m.shish, 'azarah-dressed-limestone');
+    chalk.color.setRGB(0.98, 0.93, 0.84);
+    const parchment = tone('azarah-parchment', 1, 0.88, 0.68);
+    const hides = [tone('azarah-hide-pale', 0.98, 0.84, 0.66), tone('azarah-hide-tawny', 0.88, 0.7, 0.52)];
+    const indoor = new Map<THREE.Material, THREE.Material>([ashlar, salt, chalk, parchment, ...hides, wood].map((mat) => [mat, mat]));
+    for (const [from, name] of [[m.shish, 'shish'], [m.limestone, 'limestone'], [m.pave, 'pave'], [m.kachal, 'kachal'], [m.marmora, 'marmora'], [m.cedar, 'cedar']] as const) {
+      indoor.set(from, lit(from, `azarah-indoor-${name}`));
+    }
+    insideStocks.set(w, stock = { ashlar, salt, chalk, parchment, hides, wood, flame, indoor });
+  }
+  return stock;
+}
+
+/** Something flat on the floor that shows its top and its four edges. */
+const tile = (wide: number, high: number, deep: number): THREE.BufferGeometry => boss(wide, high, deep, [0, 1, 2, 4, 5]).translate(0, 0, -deep / 2);
+
+/**
+ * A floor of dressed tiles on a bed of stone. `cells` says for each place of the grid of what stone its tile is, and whether a diamond is let
+ * into it. A runnel at `keep` stays free.
+ */
+function inlaidFloor(
+  r: Room, m: Workshop['m'], bed: THREE.Material, size: Pair,
+  cells: (column: number, row: number) => { stone: THREE.Material; diamond?: THREE.Material },
+  { shift = 0, keep, hidden = [] }: { shift?: number; keep?: Pair; hidden?: readonly { x: Pair; d: Pair }[] } = {},
+): void {
+  const [x0, x1] = [r.x[0] + CHAMBER.wall, r.x[1] - CHAMBER.wall];
+  const [d0, d1] = [CHAMBER.wall, CHAMBER.deep - CHAMBER.wall];
+  const low = 0.085, joint = 0.05, top = CHAMBER_FLOOR;
+  // The bed stands open where water runs in it.
+  const beds: Pair[] = keep ? [[x0, keep[0]], [keep[1], x1]] : [[x0, x1]];
+  for (const x of beds) r.box(bed, x, [d0, d1], [0.02, low]);
+  const [columns, rows] = [Math.floor((x1 - x0 - 0.3) / size[0]), Math.floor((d1 - d0 - 0.3) / size[1])];
+  const [side, end] = [(x1 - x0 - columns * size[0]) / 2, (d1 - d0 - rows * size[1]) / 2];
+  const lay = (stone: THREE.Material, x: Pair, d: Pair): void => {
+    // Nothing is laid where a solid thing covers it.
+    if (hidden.some((h) => x[0] >= h.x[0] && x[1] <= h.x[1] && d[0] >= h.d[0] && d[1] <= h.d[1])) return;
+    // Beside the runnel the tiles stop a little before the edge of the bed.
+    for (const [a, b] of keep && x[0] < keep[1] && x[1] > keep[0] ? [[x[0], keep[0] - 0.012], [keep[1] + 0.012, x[1]]] as const : [x]) {
+      if (b - a > 0.06) r.put(stone, tile(b - a, top - low + 0.01, d[1] - d[0]), mid(a, b), low - 0.01, mid(...d), 0, true);
+    }
+  };
+  // A border along the four walls.
+  const rim = joint;
+  lay(m.limestone, [x0, x1], [d0, d0 + end - rim]);
+  lay(m.limestone, [x0, x1], [d1 - end + rim, d1]);
+  lay(m.limestone, [x0, x0 + side - rim], [d0 + end, d1 - end]);
+  lay(m.limestone, [x1 - side + rim, x1], [d0 + end, d1 - end]);
+  for (let row = 0; row < rows; row++) {
+    const d: Pair = [d0 + end + row * size[1], d0 + end + (row + 1) * size[1] - joint];
+    const slide = row % 2 ? shift * size[0] : 0;
+    for (let column = slide ? -1 : 0; column < columns; column++) {
+      const x: Pair = [Math.max(x0 + side, x0 + side + column * size[0] + slide), Math.min(x1 - side, x0 + side + (column + 1) * size[0] + slide - joint)];
+      if (x[1] - x[0] < 0.1) continue;
+      const { stone, diamond } = cells(column, row);
+      lay(stone, x, d);
+      const wide = Math.min(...size) * 0.52;
+      const [c, e] = [mid(...x), mid(...d)];
+      if (!diamond || (keep && c + wide > keep[0] && c - wide < keep[1]) || hidden.some((h) => c > h.x[0] - 0.1 && c < h.x[1] + 0.1 && e > h.d[0] - 0.1 && e < h.d[1] + 0.1)) continue;
+      r.put(diamond, tile(wide, 0.04, wide).rotateY(Math.PI / 4), c, top - 0.02, e, 0, true);
+    }
+  }
+  // The sill between the jambs of the door.
+  const c = mid(...r.x);
+  for (const [a, b] of keep ? [[c - 2, keep[0]], [keep[1], c + 2]] as const : [[c - 2, c + 2]] as const) r.box(m.shish, [a, b], [d1, CHAMBER.deep], [0.02, top - 0.015]);
+}
+
+/**
+ * Beams of cedar from wall to wall under boards of cedar. They lie wholly within the stone walls and under the stone roof, so that no wood juts
+ * out in the Azarah (Tamid 28b, Beis HaBechirah 1:9).
+ */
+function cedarCeiling(r: Room, m: Workshop['m']): void {
+  const [x0, x1] = [r.x[0] + CHAMBER.wall, r.x[1] - CHAMBER.wall];
+  const [d0, d1] = [CHAMBER.wall, CHAMBER.deep - CHAMBER.wall];
+  const boards = 11, wide = (d1 - d0) / boards;
+  // The boards, with a narrow open joint between them. Their upper side lies in the slab of the roof.
+  for (let i = 0; i < boards; i++) r.box(m.cedar, [x0 - 0.05, x1 + 0.05], [d0 + i * wide + 0.02, d0 + (i + 1) * wide - 0.02], [11.88 + (i % 2) * 0.012, 12.04]);
+  const beams = Math.round((x1 - x0) / 1.25);
+  for (let i = 0; i < beams; i++) {
+    const x = x0 + ((i + 0.5) * (x1 - x0)) / beams;
+    r.box(m.cedar, [x - 0.2, x + 0.2], [d0 - 0.1, d1 + 0.1], [BEAM_FOOT, 11.9]);
+  }
+  // A shelf of dressed stone that takes the ends of the beams.
+  for (const d of [[d0 - 0.02, d0 + 0.2], [d1 - 0.2, d1 + 0.02]] as const) r.box(m.shish, [x0 - 0.02, x1 + 0.02], d, [BEAM_FOOT - 0.24, BEAM_FOOT + 0.02]);
+}
+/** The underside of the beams. */
+const BEAM_FOOT = 11.44;
+
+/** A lamp of clay for oil on a corbel of stone in the wall. The light on the wall and round the flame goes into `glows`. No light of the scene stands there. */
+function wallLamp(r: Room, m: Workshop['m'], { chalk, flame }: InsideStock, [wall, at, h]: Lamp, glows: THREE.BufferGeometry[]): void {
+  const f = r.face(wall, at, h);
+  const wide = 0.34;
+  const corbel = polygon([[-0.06, -0.72], [0.03, -0.72], [0.07, -0.56], [0.15, -0.4], [0.32, -0.24], [0.42, -0.14], [0.42, 0], [-0.06, 0]]);
+  f.add(chalk, new THREE.ExtrudeGeometry(corbel, { depth: wide, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(wide / 2, 0, 0), false);
+  f.box(m.shish, -0.25, 0.25, -0.02, 0.07, -0.06, 0.56);
+  const out = 0.29;
+  f.add(m.clay, new THREE.LatheGeometry(([[0.001, 0], [0.11, 0], [0.12, 0.02], [0.19, 0.07], [0.195, 0.1], [0.14, 0.145], [0.07, 0.15], [0.055, 0.125], [0.001, 0.12]] as const).map(([a, b]) => new THREE.Vector2(a, b)), 14).translate(0, 0.07, out), false);
+  f.add(m.clay, new THREE.CylinderGeometry(0.052, 0.075, 0.2, 8).rotateX(Math.PI / 2).translate(0, 0.165, out + 0.2), false);
+  f.add(m.clay, new THREE.TorusGeometry(0.055, 0.018, 5, 10).rotateY(Math.PI / 2).translate(0, 0.19, out - 0.2), false);
+  const tip = out + 0.27;
+  f.add(flame, new THREE.LatheGeometry(([[0.001, 0], [0.028, 0.02], [0.046, 0.07], [0.034, 0.14], [0.014, 0.21], [0.001, 0.26]] as const).map(([a, b]) => new THREE.Vector2(a, b)), 8).translate(0, 0.19, tip), false);
+  const [x, y, z] = wall === 'back' ? r.at(at, h, CHAMBER.wall) : wall === 'front' ? r.at(at, h, CHAMBER.deep - CHAMBER.wall)
+    : r.at(wall === 'west' ? r.x[0] + CHAMBER.wall : r.x[1] - CHAMBER.wall, h, at);
+  const inward = r.s > 0 ? NORTH : SOUTH;
+  const yaw = wall === 'back' ? inward : wall === 'front' ? inward + Math.PI : wall === 'west' ? Math.PI / 2 : WEST;
+  const shine = (radius: number, strength: number, up: number, off: number): void => {
+    glows.push(glowDisc(radius, strength).translate(0, up, off).applyMatrix4(mx([x, y, z], [0, yaw, 0])));
+  };
+  shine(2.5, 0.4, 0.45, 0.04);
+  shine(0.5, 0.75, 0.3, tip + 0.06);
+}
+
+// --- Vessels -------------------------------------------------------------------------------------
+
+/** A large jar of soft stone, turned on a lathe, on a foot: stone takes no Tumah (Keilim 10:1). */
+function stoneJar(r: Room, mat: THREE.Material, { x, d, r: wide, high }: Vessel): void {
+  const [a, h] = [wide, high];
+  r.lathe(mat, x, CHAMBER_FLOOR - 0.01, d, [
+    [0.001, 0], [a * 0.62, 0], [a * 0.64, h * 0.05], [a * 0.44, h * 0.1], [a * 0.42, h * 0.15], [a * 0.74, h * 0.27], [a * 0.94, h * 0.5], [a * 0.97, h * 0.52], [a * 0.97, h * 0.56], [a * 0.93, h * 0.58],
+    [a * 0.94, h * 0.84], [a, h * 0.87], [a, h * 0.985], [a * 0.96, h], [a * 0.84, h], [a * 0.8, h * 0.9], [a * 0.78, h * 0.55], [a * 0.5, h * 0.3], [0.001, h * 0.28],
+  ], 22);
+}
+/** A cup or measure of stone. */
+const stoneCup = (r: Room, mat: THREE.Material, x: number, h: number, d: number, wide: number, high: number): void => r.lathe(mat, x, h, d, [
+  [0.001, 0], [wide * 0.86, 0], [wide * 0.92, high * 0.08], [wide * 0.94, high * 0.46], [wide * 1.02, high * 0.5], [wide * 0.96, high * 0.55], [wide, high], [wide * 0.8, high], [wide * 0.78, high * 0.14], [0.001, high * 0.12],
+], 16);
+/** A basin of bronze. */
+const basin = (r: Room, mat: THREE.Material, x: number, h: number, d: number, wide: number, high: number): void => r.lathe(mat, x, h, d, [
+  [0.001, 0], [wide * 0.42, 0], [wide * 0.4, high * 0.12], [wide * 0.78, high * 0.5], [wide * 0.94, high * 0.94], [wide * 1.04, high], [wide, high * 1.04], [wide * 0.88, high * 0.96], [wide * 0.7, high * 0.52], [wide * 0.34, high * 0.2], [0.001, high * 0.18],
+], 24);
+/** A pitcher of bronze with its handle, which stands on the side of `turn`. */
+function pitcher(r: Room, mat: THREE.Material, x: number, h: number, d: number, high: number, turn: number): void {
+  const a = high;
+  r.lathe(mat, x, h, d, [[0.001, 0], [a * 0.2, 0], [a * 0.18, a * 0.05], [a * 0.33, a * 0.3], [a * 0.31, a * 0.5], [a * 0.14, a * 0.74], [a * 0.13, a * 0.88], [a * 0.21, a], [a * 0.18, a], [a * 0.1, a * 0.86], [0.001, a * 0.84]], 18);
+  const curve = new THREE.CatmullRomCurve3(([[0.17, 0.97], [0.36, 0.95], [0.45, 0.76], [0.4, 0.55], [0.3, 0.46]] as const).map(([u, v]) => new THREE.Vector3(u * a, v * a, 0)));
+  r.put(mat, new THREE.TubeGeometry(curve, 10, a * 0.028, 6), x, h, d, turn);
+}
+/** A scoop of bronze that lies on something, with its handle to the side of `turn`. */
+function scoop(r: Room, mat: THREE.Material, x: number, h: number, d: number, turn: number, tilt = 0): void {
+  const bowl = new THREE.LatheGeometry(([[0.001, 0], [0.1, 0.015], [0.17, 0.07], [0.2, 0.15], [0.185, 0.15], [0.155, 0.08], [0.09, 0.032], [0.001, 0.02]] as const).map(([a, b]) => new THREE.Vector2(a, b)), 14).scale(1.25, 1, 1);
+  const shaft = new THREE.CylinderGeometry(0.022, 0.03, 0.62, 6).rotateZ(Math.PI / 2 - 0.12).translate(0.52, 0.15, 0);
+  for (const part of [bowl, shaft]) r.put(mat, part.rotateZ(tilt), x, h, d, turn);
+}
+
+/** Lumps of the rock from which the salt was broken, on a surface of the height `rise`. */
+function saltLumps(r: Room, salt: THREE.Material, count: number, largest: number, random: () => number, place: () => Pair, rise: (x: number, d: number) => number): void {
+  for (let i = 0; i < count; i++) {
+    const [x, d] = place();
+    const big = largest * (0.25 + 0.75 * random() ** 3);
+    const lump = new THREE.IcosahedronGeometry(big, 0).scale(1, 0.75 + 0.4 * random(), 0.8 + 0.5 * random()).rotateY(random() * TAU).rotateZ(random() * 1.2);
+    r.put(salt, lump, x, rise(x, d) + big * 0.25, d);
+  }
+}
+
+/**
+ * The salt in a bin, as it lies when it is poured: a cone with sides of about 35 degrees against the wall behind it, on a layer over `foot`.
+ * Gives the height of its surface at a place, so that lumps and scoops lie on it.
+ */
+function saltHeap(r: Room, salt: THREE.Material, [x0, x1]: Pair, [d0, d1]: Pair, foot: number, peak: number, seed: number, from: 'back' | 'west', lumps: number): (x: number, d: number) => number {
+  const random = seededRandom(seed);
+  const [wide, long] = [x1 - x0, d1 - d0];
+  const [cx, cd] = from === 'west' ? [x0 + 0.1, d0 + long * (0.4 + 0.2 * random())] : [x0 + wide * (0.4 + 0.2 * random()), d0 + 0.1];
+  // Hollows where it was taken, and small slides.
+  const waves = range(12).map(() => [x0 + wide * random(), d0 + long * random(), (0.1 + 0.16 * random()) * Math.max(wide, long), (random() - 0.62) * 0.34 * peak] as const);
+  const rise = (x: number, d: number): number => {
+    let h = Math.max(0.16 + 0.05 * Math.sin(x * 2.3 + d * 1.7), peak + 0.2 - 0.7 * Math.hypot(x - cx, d - cd, 0.3));
+    for (const [a, b, reach, high] of waves) h += high * Math.exp(-((x - a) ** 2 + (d - b) ** 2) / (reach * reach)) * Math.min(1, h / peak);
+    return foot + Math.max(0.05, h);
+  };
+  const [across, deep] = [Math.max(6, Math.round(wide / 0.17)), Math.max(6, Math.round(long / 0.17))];
+  const [points, uvs, index]: [number[], number[], number[]] = [[], [], []];
+  for (let j = 0; j <= deep; j++) for (let i = 0; i <= across; i++) {
+    const [x, d] = [x0 + (i / across) * wide, d0 + (j / deep) * long];
+    points.push(...r.at(x, rise(x, d) + (random() - 0.5) * Math.min(0.05, peak * 0.07), d));
+    uvs.push(x / 5, d / 5);
+  }
+  for (let j = 0; j < deep; j++) for (let i = 0; i < across; i++) {
+    const a = j * (across + 1) + i, [b, c, e] = [a + 1, a + across + 1, a + across + 2];
+    // The other side of the court turns the grid over.
+    if (r.s > 0) index.push(a, b, c, b, e, c);
+    else index.push(a, c, b, b, c, e);
+  }
+  const heap = new THREE.BufferGeometry();
+  heap.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  heap.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  heap.setIndex(index);
+  heap.computeVertexNormals();
+  r.kit.add(salt, heap, false);
+  // Most lumps roll to the foot.
+  saltLumps(r, salt, lumps, Math.min(0.16, peak * 0.16), random, () => (from === 'back'
+    ? [x0 + wide * (0.06 + 0.88 * random()), d0 + long * (0.12 + 0.82 * Math.sqrt(random()))]
+    : [x0 + wide * (0.12 + 0.82 * Math.sqrt(random())), d0 + long * (0.06 + 0.88 * random())]), rise);
+  return rise;
+}
+
+/** A handful of salt that lies in the open: a round heap whose edge comes down to `foot`. */
+function saltPile(r: Room, salt: THREE.Material, x: number, d: number, foot: number, wide: number, peak: number, seed: number, lumps = 5): void {
+  const random = seededRandom(seed);
+  const [rings, around] = [4, 13];
+  const reach = range(around).map(() => 0.8 + 0.4 * random());
+  const outline = range(rings + 1).map((j) => new THREE.Vector2(Math.max(0.001, (wide * j) / rings), peak * (1 - j / rings) ** 1.15)).reverse();
+  const pile = new THREE.LatheGeometry(outline, around);
+  const at = pile.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const [column, row] = [Math.floor(i / (rings + 1)) % around, i % (rings + 1)];
+    const out = row === rings ? 1 : reach[column]!;
+    at.setXYZ(i, at.getX(i) * out, at.getY(i) * (row === 0 ? 1 : 0.88 + 0.24 * reach[(column * 5 + row) % around]!), at.getZ(i) * out);
+  }
+  pile.computeVertexNormals();
+  r.put(salt, pile, x, foot - 0.004, d);
+  saltLumps(r, salt, lumps, Math.min(0.08, wide * 0.2), random, () => {
+    const [a, off] = [random() * TAU, wide * (0.3 + 0.75 * random())];
+    return [x + Math.cos(a) * off, d + Math.sin(a) * off];
+  }, () => foot);
+}
+
+/** A block of dressed stone on a plinth, with a slab over it that juts out a little. */
+function counter(r: Room, stone: THREE.Material, slab: THREE.Material, { x, d, h }: Fitting, thick = 0.2, set = 0.1): void {
+  r.box(stone, x, d, [h[0] - 0.03, h[0] + 0.16]);
+  r.box(stone, [x[0] + set, x[1] - set], [d[0] + set, d[1] - set], [h[0] + 0.1, h[1] - thick + 0.02]);
+  r.box(slab, x, d, [h[1] - thick, h[1]]);
+}
+
+/** A table of stone: a slab on two carved supports. `lip` leaves a raised edge round its top. */
+function stoneTable(r: Room, slab: THREE.Material, legs: THREE.Material, { x, d, h }: Fitting, lip = false): void {
+  const top = h[1] - (lip ? 0.07 : 0);
+  const c = mid(...x);
+  for (const e of [d[0] + 0.55, d[1] - 0.55]) {
+    r.box(legs, [x[0] + 0.12, x[1] - 0.12], [e - 0.24, e + 0.24], [h[0] - 0.03, h[0] + 0.14]);
+    // Each support is narrow in the middle, as the tables that were found in the Upper City.
+    const [low, high, half] = [h[0] + 0.1, top - 0.2, (x[1] - x[0]) / 2];
+    r.along(legs, [[c - half * 0.72, low], [c + half * 0.72, low], [c + half * 0.66, low + 0.16], [c + half * 0.4, low + 0.4], [c + half * 0.4, high - 0.42], [c + half * 0.74, high - 0.14], [c + half * 0.74, high],
+      [c - half * 0.74, high], [c - half * 0.74, high - 0.14], [c - half * 0.4, high - 0.42], [c - half * 0.4, low + 0.4], [c - half * 0.66, low + 0.16]], [e - 0.17, e + 0.17]);
+  }
+  r.box(slab, x, d, [top - 0.22, top]);
+  r.box(slab, [x[0] + 0.07, x[1] - 0.07], [d[0] + 0.07, d[1] - 0.07], [top - 0.32, top - 0.2]);
+  if (!lip) return;
+  for (const a of [[x[0], x[0] + 0.09], [x[1] - 0.09, x[1]]] as const) r.box(slab, a, d, [top - 0.02, h[1]]);
+  for (const a of [[d[0], d[0] + 0.09], [d[1] - 0.09, d[1]]] as const) r.box(slab, [x[0] + 0.09, x[1] - 0.09], a, [top - 0.02, h[1]]);
+}
+
+/** A box of stone slabs that is open above. `cope` is the height of the rounded edge round it. */
+function trough(r: Room, stone: THREE.Material, edge: THREE.Material, { x, d, h }: Fitting, side: number, floor: number, cope = 0.12): void {
+  const top = h[1] - cope;
+  r.box(stone, x, d, [h[0] - 0.03, floor]);
+  for (const a of [[x[0], x[0] + side], [x[1] - side, x[1]]] as const) r.box(stone, a, d, [floor, top]);
+  for (const a of [[d[0], d[0] + side], [d[1] - side, d[1]]] as const) r.box(stone, [x[0] + side, x[1] - side], a, [floor, top]);
+  const j = 0.05;
+  for (const a of [[x[0] - j, x[0] + side + j], [x[1] - side - j, x[1] + j]] as const) r.box(edge, a, [d[0] - j, d[1] + j], [top, h[1]]);
+  for (const a of [[d[0] - j, d[0] + side + j], [d[1] - side - j, d[1] + j]] as const) r.box(edge, [x[0] + side + j, x[1] - side - j], a, [top, h[1]]);
+}
+
+// --- The four chambers ----------------------------------------------------------------------------
+
+/** The Mesibah of Middos 5:3, from the floor of HaMedichin to the edge of the roof of HaParvah. Its plan and what is known of it are at `PARVAH_WAY`. */
+function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void {
+  const { m } = w;
+  const { first, second, bridge, landings, recess, pier, wicket, posts, tread, rail, cope, jut, thick, roof, door, corner, head } = PARVAH_WAY;
+  const foot = 0.05, paver = 0.08, sunk = 0.06;
+  // The stair goes up in the chamber, and then out before the wall.
+  let [r, stone] = [inside, ashlar];
+  /** The line over the treads of a flight, and the steps under their pavers. */
+  const steps = (flight: ParvahFlight): UV[] => range(flight.risers - 1).flatMap((i): UV[] => {
+    const at = flight.from + i * tread, top = parvahFlightTop(flight, at + tread / 2) - sunk;
+    return [[at, top], [at + tread, top]];
+  });
+  const pave = (flight: ParvahFlight): void => {
+    for (let i = 0; i < flight.risers - 1; i++) {
+      const at = flight.from + i * tread, top = parvahFlightTop(flight, at + tread / 2);
+      const run: Pair = [at - 0.035, at + tread], lane = parvahLane(flight, i);
+      r.box(m.shish, flight.axis === 'x' ? run : lane, flight.axis === 'x' ? lane : run, [top - paver, top]);
+    }
+  };
+  /** A Ma'akeh whose top follows `line`, and which goes down to `low`, with its coping. */
+  const parapet = (axis: 'x' | 'd', line: readonly UV[], low: readonly UV[], [a, b]: Pair): void => {
+    const raise = (up: number): UV[] => line.map(([u, h]) => [u, h + rail + up]);
+    const cut = (mat: THREE.Material, outline: readonly UV[], side: Pair): void => (axis === 'x' ? r.along(mat, outline, side) : r.across(mat, outline, side));
+    cut(stone, [...raise(0), ...low], [a, b]);
+    cut(m.shish, [...raise(cope), ...raise(0).reverse()], [a - jut, b + jut]);
+  };
+  const newel = ([x0, x1]: Pair, [d0, d1]: Pair, low: number, high: number): void => {
+    r.box(stone, [x0, x1], [d0, d1], [low, high]);
+    r.box(m.shish, [x0 - 0.06, x1 + 0.06], [d0 - 0.06, d1 + 0.06], [high, high + 0.2]);
+  };
+  const rise = (flight: ParvahFlight): number => (flight.high - flight.low) / flight.risers;
+
+  // Up along the back wall.
+  const [end1, end2] = [parvahFlightEnd(first), parvahFlightEnd(second)];
+  r.along(stone, [[first.from, foot], ...steps(first), [end1, foot]], first.lane);
+  // The lowest steps are wider, and open to the room.
+  const guard: Pair = [first.lane[1], first.lane[1] + thick], opened = first.from + first.open * tread;
+  r.along(stone, [[first.from, foot], ...steps(first).slice(0, first.open * 2), [opened, foot]], [guard[0], first.wide - 0.02]);
+  pave(first);
+  parapet('x', [[opened + 0.4, parvahFlightTop(first, opened + 0.4, true)], [end1, corner]], [[end1, foot], [opened + 0.4, foot]], guard);
+  newel([opened, opened + 0.42], [guard[0] - 0.03, guard[1] + 0.03], foot, parvahFlightTop(first, opened, true) + rail + cope + 0.08);
+  // The landing in the corner, and up along the east wall.
+  const edge: Pair = [landings.door.x[0], landings.door.x[0] + thick];
+  r.box(stone, landings.corner.x, [landings.corner.d[0], guard[0]], [foot, corner - sunk]);
+  r.box(stone, [edge[1], landings.corner.x[1]], [guard[0], landings.corner.d[1]], [foot, corner - sunk]);
+  r.box(m.shish, landings.corner.x, [landings.corner.d[0], guard[0]], [corner - paver, corner]);
+  r.box(m.shish, [edge[1], landings.corner.x[1]], [guard[0], landings.corner.d[1]], [corner - paver, corner]);
+  newel(edge, guard, foot, corner + rise(second) + rail + cope + 0.08);
+  r.across(stone, [[second.from, foot], ...steps(second), [end2, foot]], second.lane);
+  pave(second);
+  const [near, far] = landings.door.d;
+  parapet('d', [[second.from, corner + rise(second)], [end2, door], [far, door]], [[far, door - sunk], [near, door - sunk], [near, foot], [second.from, foot]], edge);
+  // The landing before the door, with an arched recess below it.
+  const middle = mid(near, far);
+  const front = new Face(r.kit, r.at(landings.door.x[0], 0, middle), WEST);
+  const bay: Bay = { c: (r.s > 0 ? -1 : 1) * (recess.d - middle), r: recess.r, spring: recess.spring };
+  front.cut(stone, archedOutline(near - middle, far - middle, foot, door - sunk, [bay]), -recess.deep, 0, 10);
+  front.cut(m.shish, archRing(bay.c, bay.spring, bay.r - 0.02, bay.r + 0.3), -0.04, 0.06, 10);
+  for (const e of signs) front.box(m.shish, bay.c + e * (bay.r + 0.14) - 0.2, bay.c + e * (bay.r + 0.14) + 0.2, bay.spring - 0.22, bay.spring, -0.04, 0.09);
+  r.box(stone, [landings.door.x[0] + recess.deep, landings.door.x[1]], landings.door.d, [foot, door - sunk]);
+  r.box(m.shish, [edge[1], landings.sill.x[0]], landings.door.d, [door - paver, door]);
+  r.box(m.shish, [landings.sill.x[0], bridge.from], bridge.lane, [door - paver, door]);
+  [r, stone] = [inside.outside(w.kit), m.limestone];
+  // A lintel over the door, outside.
+  r.box(m.shish, [landings.sill.x[1] - 0.04, landings.sill.x[1] + 0.14], [bridge.lane[0] - 0.4, bridge.lane[1] + 0.4], [head + 0.012, head + 0.5]);
+
+  // The rising arch over the way before the gate.
+  const west = landings.bridge.x[0];
+  const eave = PARVAH.x[0] - 0.25;
+  const sides: Pair = [bridge.lane[0] - thick, bridge.lane[1] + thick];
+  const arch = range(29).map((i): UV => parvahArch(1 - i / 28));
+  r.along(m.limestone, [[west - 0.05, door - sunk], [bridge.from, door - sunk], ...steps(bridge), [parvahFlightEnd(bridge), roof - sunk], [eave, roof - sunk], [eave, CHAMBER.high - 0.02], [arch[0]![0], CHAMBER.high - 0.02], ...arch, [west - 0.05, pier.h[1]]], sides);
+  pave(bridge);
+  // The level part, as far as over the edge of the roof.
+  r.box(m.shish, [landings.roof.x[0], PARVAH.x[0] + 0.3], bridge.lane, [roof - paver, roof + 0.012]);
+  const line: readonly UV[] = [[west, door], [bridge.from - tread, door], [parvahFlightEnd(bridge), roof], [posts[0]!.x[0], roof]];
+  for (const [a, b] of [[sides[0] - 0.03, bridge.lane[0]], [bridge.lane[1], sides[1] + 0.03]] as const) {
+    parapet('x', line, [[posts[0]!.x[0], roof - 0.1], [parvahFlightEnd(bridge) + 0.7, roof - 0.1], [parvahFlightEnd(bridge), roof - 0.66], [bridge.from - tread, door - 0.66], [west, door - 0.66]], [a, b]);
+  }
+  // A band of marble along the edge of the arch, on both sides.
+  const band = (up: number): UV[] => range(29).map((i): UV => {
+    const t = i / 28, [x, h] = parvahArch(t);
+    const [p, q] = [parvahArch(Math.max(0, t - 0.01)), parvahArch(Math.min(1, t + 0.01))];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [Math.min(-13.02, Math.max(west + 0.02, x - ((q[1] - p[1]) / long) * up)), h + ((q[0] - p[0]) / long) * up];
+  });
+  for (const d of [[sides[0] - 0.06, sides[0] + 0.02], [sides[1] - 0.02, sides[1] + 0.06]] as const) r.along(m.shish, [...band(0.02), ...band(0.42).reverse()], d);
+  // The pier that carries its foot.
+  r.box(m.limestone, pier.x, pier.d, [0.02, pier.h[1] - 0.3]);
+  r.box(m.shish, [pier.x[0], pier.x[1] + 0.12], [pier.d[0] - 0.12, pier.d[1] + 0.12], [0.02, 0.5]);
+  r.box(m.shish, [pier.x[0], pier.x[1] + 0.14], [pier.d[0] - 0.14, pier.d[1] + 0.14], [pier.h[1] - 0.34, pier.h[1] + 0.03]);
+  // The gate of bronze at the head, closed: bars in a frame between two posts.
+  for (const { x, d, h } of posts) newel(x, d, h[0] - 0.02, h[1] - 0.2);
+  const [gx, [g0, g1]] = [mid(...wicket.x), wicket.d];
+  for (const h of [0.14, 0.86, 1.6]) r.box(m.bronze, [gx - 0.045, gx + 0.045], [g0, g1], [roof + h, roof + h + 0.09]);
+  for (let i = 0; i <= 12; i++) {
+    const d = g0 + 0.07 + (i * (g1 - g0 - 0.14)) / 12;
+    r.rod(m.bronze, [gx, roof + 0.18, d], [gx, roof + (i % 2 ? 1.66 : 1.84), d], 0.024, 6);
+  }
+}
+
+/** The shell of HaMedichin. It is that of `chamber`, with a second door, high in its east wall, for the Mesibah. */
+function medichinShell(w: Workshop, r: Room): void {
+  const { m } = w;
+  const [[x0, x1], t, c] = [r.x, CHAMBER.wall, mid(...r.x)];
+  const { deep, high } = CHAMBER;
+  const door = 9;
+  r.box(m.limestone, [x0, x1], [0, t], [0, high]);
+  for (const x of [[x0, c - 2], [c + 2, x1]] as const) r.box(m.limestone, x, [deep - t, deep], [0, high]);
+  r.box(m.limestone, [c - 2, c + 2], [deep - t, deep], [door, high]);
+  r.box(m.limestone, [x0, x0 + t], [t, deep - t], [0, high]);
+  const { lane, head, door: sill } = PARVAH_WAY;
+  for (const d of [[t, lane[0]], [lane[1], deep - t]] as const) r.box(m.limestone, [x1 - t, x1], d, [0, high]);
+  r.box(m.limestone, [x1 - t, x1], lane, [0, sill - 0.06]);
+  r.box(m.limestone, [x1 - t, x1], lane, [head, high]);
+  for (const e of signs) r.box(m.limestone, [c + e * 2.35 - 0.35, c + e * 2.35 + 0.35], [deep - t, deep + 0.22], [0, door]);
+  r.box(m.limestone, [c - 3, c + 3], [deep - t, deep + 0.3], [door, door + 0.7]);
+  r.box(m.shish, [x0 - 0.25, x1 + 0.25], [-0.25, deep + 0.25], [high, high + 0.45]);
+  r.box(m.pave, [x0 - 0.1, x1 + 0.1], [-0.1, deep + 0.1], [high + 0.45, high + 0.8]);
+}
+
+/** Lishkas HaMedichin: "there they rinsed the innards of the offerings" (Middos 5:3), on tables of marble (Tamid 4:2). */
+function medichinInside(w: Workshop, r: Room, stock: InsideStock): void {
+  const { m } = w;
+  const { trough: tub, water, spouts, table, drain, jars } = MEDICHIN;
+  const { corner, door } = PARVAH_WAY.landings;
+  inlaidFloor(r, m, m.limestone, [1.2, 1.2], (i, j) => ({ stone: (i + j) % 2 ? m.shish : m.marmora }), {
+    keep: [drain.x[0] - 0.02, drain.x[1] + 0.02], hidden: [tub, corner, door, { x: [PARVAH_WAY.first.from, corner.x[0]], d: [0.8, 2.85] }, { x: corner.x, d: [3.2, 6.2] }],
+  });
+  parvahMesibah(w, r, stock);
+  // Water from the aqueduct runs out of two spouts of bronze into a trough of marble.
+  trough(r, m.shish, m.shish, tub, 0.26, 0.42, 0.14);
+  const inner: { x: Pair; d: Pair } = { x: [tub.x[0] + 0.24, tub.x[1] - 0.24], d: [tub.d[0] + 0.24, tub.d[1] - 0.24] };
+  const sheet = (x: Pair, d: Pair, h: number): void => r.put(w.water, new THREE.PlaneGeometry(x[1] - x[0], d[1] - d[0]).rotateX(-Math.PI / 2), mid(...x), h, mid(...d));
+  sheet(inner.x, inner.d, water);
+  const panel: Pair = [mid(...tub.x) - 2.7, mid(...tub.x) + 2.7];
+  r.box(m.marmora, panel, [0.78, 0.9], [tub.h[1] - 0.02, 3.5]);
+  for (const h of [[tub.h[1] - 0.02, tub.h[1] + 0.12], [3.42, 3.62]] as const) r.box(m.shish, [panel[0] - 0.1, panel[1] + 0.1], [0.78, 0.98], h);
+  for (const x of [panel[0], mid(...panel), panel[1]]) r.box(m.shish, [x - 0.12, x + 0.12], [0.78, 0.96], [tub.h[1] + 0.1, 3.44]);
+  // The runnel for what flows over goes to a grating in the doorway, and from there under the paving to the channel of the Azarah.
+  const keep: Pair = [drain.x[0] - 0.02, drain.x[1] + 0.02];
+  r.box(m.kachal, [keep[0] - 0.02, keep[1] + 0.02], [tub.d[1] - 0.1, CHAMBER.deep], [0.01, drain.h[1]]);
+  sheet(keep, [tub.d[1], drain.d[1]], drain.h[1] + 0.028);
+  stoneTable(r, m.shish, stock.chalk, table, true);
+
+  fine(w, 'azarah-medichin-fittings', 26, (kit) => {
+    const q = r.into(kit);
+    for (const x of spouts) {
+      // A rosette on the panel, the pipe, its mouth, and the peg that shuts it.
+      const rose = q.face('back', x, 2.86);
+      rose.add(m.bronze, new THREE.CylinderGeometry(0.24, 0.27, 0.07, 20).rotateX(Math.PI / 2).translate(0, 0, 0.13), false);
+      for (let i = 0; i < 8; i++) rose.add(m.bronze, new THREE.SphereGeometry(0.075, 8, 5).scale(1, 0.62, 0.5).translate(0.155, 0, 0.17).rotateZ((i * TAU) / 8), false);
+      const pipe = new THREE.CatmullRomCurve3([[0, 0, 0.12], [0, 0.02, 0.42], [0, -0.02, 0.66], [0, -0.17, 0.76], [0, -0.26, 0.77]].map(([a, b, c]) => new THREE.Vector3(a, b, c)));
+      rose.add(m.bronze, new THREE.TubeGeometry(pipe, 14, 0.068, 10), false);
+      rose.add(m.bronze, new THREE.TorusGeometry(0.072, 0.022, 6, 14).rotateX(Math.PI / 2).translate(0, -0.26, 0.77), false);
+      rose.add(m.bronze, new THREE.CylinderGeometry(0.045, 0.06, 0.2, 8).translate(0, 0.13, 0.4), false);
+      rose.add(m.bronze, new THREE.CylinderGeometry(0.026, 0.026, 0.32, 8).rotateZ(Math.PI / 2).translate(0, 0.24, 0.4), false);
+      const [top, d] = [2.86 - 0.27, CHAMBER.wall + 0.77];
+      q.put(w.water, new THREE.CylinderGeometry(0.042, 0.032, top - water, 8, 1, true), x, mid(top, water), d);
+      q.put(w.water, new THREE.TorusGeometry(0.07, 0.014, 4, 16).rotateX(Math.PI / 2), x, water + 0.004, d);
+    }
+    // The grating.
+    for (let i = 0; i < 6; i++) q.box(m.bronze, [keep[0], keep[1]], [drain.d[1] + 0.02 + i * 0.075, drain.d[1] + 0.06 + i * 0.075], [0.05, 0.106]);
+    q.box(m.bronze, [mid(...tub.x) + 1.25, mid(...tub.x) + 1.45], [tub.d[1] - 0.05, tub.d[1] + 0.12], [0.3, 0.44]);
+    const [c, on] = [mid(...table.x), table.h[1] - 0.075];
+    basin(q, m.bronze, c - 0.05, on, 5.6, 0.46, 0.34);
+    basin(q, m.bronze, c + 0.08, on, 7.65, 0.4, 0.3);
+    pitcher(q, m.bronze, c + 0.3, on, 6.6, 0.72, 0.5);
+    stoneCup(q, stock.chalk, c - 0.4, on, 6.55, 0.15, 0.34);
+    stoneCup(q, stock.chalk, c - 0.36, on, 6.98, 0.12, 0.26);
+    pitcher(q, m.bronze, -33.75, CHAMBER_FLOOR - 0.01, 1.35, 1.05, -0.6);
+    for (const jar of jars) stoneJar(q, stock.chalk, jar);
+  });
+}
+
+/** Lishkas HaMelach: "there they put salt on the offering" (Middos 5:3), the salt of Sedom (Menachos 21a). */
+function melachInside(w: Workshop, r: Room, stock: InsideStock): void {
+  const { m } = w;
+  const { back, parts, flank, flankPart, bench, jars } = MELACH;
+  inlaidFloor(r, m, m.limestone, [1.75, 1.08], (_, j) => (j % 3 === 2 ? { stone: m.shish, diamond: m.marmora } : { stone: m.pave }), { shift: 0.5, hidden: [back, flank, bench] });
+  // Bins of dressed slabs along two walls.
+  const side = 0.3;
+  trough(r, stock.chalk, m.shish, back, side, 0.3);
+  trough(r, stock.chalk, m.shish, flank, side, 0.3);
+  const top = back.h[1];
+  for (const x of parts) r.box(stock.chalk, [x - side / 2, x + side / 2], [back.d[0] + side, back.d[1] - side], [0.3, top - 0.03]);
+  r.box(stock.chalk, [flank.x[0] + side, flank.x[1] - side], [flankPart - side / 2, flankPart + side / 2], [0.3, top - 0.03]);
+  // Low piers before the partitions.
+  for (const x of parts) r.box(m.shish, [x - 0.22, x + 0.22], [back.d[1] - 0.1, back.d[1] + 0.04], [0.1, top - 0.1]);
+  counter(r, stock.chalk, m.shish, bench, 0.24);
+  const walls = [back.x[0] + side / 2, ...parts, back.x[1] - side / 2];
+  const peaks = [1.75, 1.5, 1.95, 1.6];
+  const heaps = range(4).map((i) => saltHeap(r, stock.salt, [walls[i]! + side * 0.4, walls[i + 1]! - side * 0.4], [back.d[0] + side * 0.7, back.d[1] - side * 0.8], 1, peaks[i]!, 40 + i, 'back', 34));
+  saltHeap(r, stock.salt, [flank.x[0] + side * 0.7, flank.x[1] - side * 0.8], [flank.d[0] + side * 0.8, flankPart - side * 0.4], 1, 1.55, 51, 'west', 26);
+  saltHeap(r, stock.salt, [flank.x[0] + side * 0.7, flank.x[1] - side * 0.8], [flankPart + side * 0.4, flank.d[1] - side * 0.8], 1, 1.3, 52, 'west', 26);
+
+  fine(w, 'azarah-melach-fittings', 26, (kit) => {
+    const q = r.into(kit);
+    const [c, on] = [mid(...bench.x), bench.h[1] - 0.005];
+    // Measures of stone, from the largest to the smallest, each half of the one before.
+    [[0.4, 0.62], [0.32, 0.5], [0.25, 0.4], [0.2, 0.31], [0.155, 0.25]].forEach(([wide, high], i) => stoneCup(q, stock.chalk, c + 0.42, on, 5.35 + i * 0.72 - i * i * 0.035, wide!, high!));
+    saltPile(q, stock.salt, c - 0.42, 6.05, on, 0.42, 0.3, 61, 8);
+    scoop(q, m.bronze, c - 0.45, on, 7.25, r.s > 0 ? 0.4 : -0.4);
+    scoop(q, m.bronze, c - 0.5, on, 7.8, r.s > 0 ? 0.15 : -0.15);
+    basin(q, m.bronze, c - 0.2, on, 8.85, 0.5, 0.28);
+    saltPile(q, stock.salt, c - 0.2, 8.85, on + 0.17, 0.36, 0.17, 62, 0);
+    // Scoops that stand in the salt, and one on the edge of a bin.
+    scoop(q, m.bronze, 11.6, heaps[1]!(11.6, 2.5) - 0.04, 2.5, r.s > 0 ? -1.2 : 1.2, 0.35);
+    scoop(q, m.bronze, 16.3, heaps[2]!(16.3, 2.6) - 0.04, 2.6, r.s > 0 ? -1.75 : 1.75, 0.35);
+    for (const jar of jars) stoneJar(q, stock.chalk, jar);
+    const [full] = jars;
+    saltPile(q, stock.salt, full.x, full.d, CHAMBER_FLOOR + full.high * 0.88, full.r * 0.72, 0.26, 63, 0);
+  });
+}
+
+/** The outline of a hide that lies flat: the back, with the skin of the neck, the four legs and the tail. */
+function hideShape(long: number, wide: number, seed: number): THREE.Shape {
+  const random = seededRandom(seed);
+  const half: UV[] = [[0.06, 0.52], [0.14, 0.49], [0.17, 0.4], [0.3, 0.38], [0.45, 0.44], [0.5, 0.37], [0.4, 0.27], [0.36, 0.12], [0.38, -0.08], [0.37, -0.24], [0.47, -0.36], [0.44, -0.46], [0.3, -0.4], [0.12, -0.43], [0.04, -0.52]];
+  const edge = [...half, ...[...half].reverse().map(([u, v]): UV => [-u, v])].map(([u, v]) => new THREE.Vector2((u + (random() - 0.5) * 0.03) * wide, (v + (random() - 0.5) * 0.03) * long));
+  const smooth = new THREE.SplineCurve([...edge, edge[0]!]).getPoints(44);
+  return new THREE.Shape(smooth.slice(0, -1));
+}
+
+/** A soft thing that lies flat: a block with round edges, whose top is uneven and sinks towards its sides. */
+function softBlock(wide: number, high: number, deep: number, random: () => number): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(wide, high, deep, 7, 2, 5);
+  const [at, normal] = [geo.getAttribute('position'), geo.getAttribute('normal')];
+  const round = high * 0.5;
+  const [a, b, c, e] = [random() * 6, random() * 6, 3 + 2 * random(), 4 + 2 * random()];
+  const [p, core] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i);
+    core.set(THREE.MathUtils.clamp(p.x, round - wide / 2, wide / 2 - round), 0, THREE.MathUtils.clamp(p.z, round - deep / 2, deep / 2 - round));
+    p.sub(core).normalize();
+    normal.setXYZ(i, p.x, p.y, p.z);
+    p.multiplyScalar(round).add(core);
+    const edge = Math.max(Math.abs(p.x) * 2 / wide, Math.abs(p.z) * 2 / deep);
+    if (p.y > 0) p.y += high * (0.16 * Math.sin(p.x * c + a) * Math.sin(p.z * e + b) - 0.22 * edge ** 4);
+    at.setXYZ(i, p.x, p.y + high / 2, p.z);
+  }
+  return geo;
+}
+/** Hides that were salted and folded, one on the other, with the fold towards the room. */
+function foldedHides(r: Room, stock: InsideStock, x: number, h: number, d: number, count: number, seed: number): void {
+  const random = seededRandom(seed);
+  let at = h;
+  for (let i = 0; i < count; i++) {
+    const [deep, wide, thick] = [0.88 + 0.16 * random(), 1.22 + 0.36 * random(), 0.2 + 0.13 * random()];
+    const [turn, off, back] = [(random() - 0.5) * 0.24, (random() - 0.5) * 0.16, (random() - 0.5) * 0.12];
+    // The two halves of each hide, one on the other. The upper one is a little shorter.
+    for (const [k, part] of [[0, 1], [1, 0.95]] as const) {
+      const half = softBlock(deep * part, thick * 0.56, wide * part, random).translate((k * deep * (1 - part)) / 2, 0, 0);
+      r.kit.add(stock.hides[(i + seed) % 2]!, half.applyMatrix4(mx(r.at(x + back, at + k * thick * 0.44, d + off), [0, turn, 0])), false);
+    }
+    at += thick * 0.9;
+  }
+}
+
+/** Beis HaParvah: "there they salted the hides of the offerings", and on its roof the Kohen Gadol immersed on Yom Kippur (Middos 5:3). */
+function parvahInside(w: Workshop, r: Room, stock: InsideStock): void {
+  const { m } = w;
+  const { slabs, troughs, benches, jars } = PARVAH;
+  const middle = mid(...r.x);
+  inlaidFloor(r, m, m.limestone, [1.3, 1.3], (i) => {
+    const x = r.x[0] + CHAMBER.wall + 0.35 + (i + 0.5) * 1.3;
+    return Math.abs(x - middle) < 2.2 ? { stone: m.shish, diamond: m.kachal } : { stone: m.pave };
+  }, { hidden: [...slabs, ...troughs, ...benches] });
+  for (const slab of slabs) {
+    // The top is of marble with a low edge, open towards the trough, so that the brine runs off.
+    counter(r, stock.chalk, m.shish, { ...slab, h: [slab.h[0], slab.h[1] - 0.08] }, 0.22);
+    r.box(m.shish, [slab.x[0], slab.x[0] + 0.12], slab.d, [slab.h[1] - 0.1, slab.h[1]]);
+    for (const d of [[slab.d[0], slab.d[0] + 0.12], [slab.d[1] - 0.12, slab.d[1]]] as const) r.box(m.shish, [slab.x[0] + 0.12, slab.x[1]], d, [slab.h[1] - 0.1, slab.h[1]]);
+  }
+  const heaps = troughs.map((bin, i) => {
+    trough(r, stock.chalk, m.shish, bin, 0.16, 0.4, 0.09);
+    return saltHeap(r, stock.salt, [bin.x[0] + 0.14, bin.x[1] - 0.14], [bin.d[0] + 0.14, bin.d[1] - 0.14], 0.58, 0.26, 71 + i, 'west', 12);
+  });
+  for (const bench of benches) counter(r, stock.chalk, m.shish, bench, 0.18, 0.14);
+
+  fine(w, 'azarah-parvah-fittings', 26, (kit) => {
+    const q = r.into(kit);
+    // Hides that lie on the slabs, with salt on them.
+    [[3.45, 3.7, 1.86, 5], [7.45, 1.9, 1.8, 6], [9.35, 1.9, 1.8, 9]].forEach(([d, long, wide, seed], i) => {
+      const thin = new THREE.ExtrudeGeometry(hideShape(long!, wide!, seed!), { depth: 0.02, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.02, bevelSegments: 2 }).rotateX(-Math.PI / 2);
+      const on = slabs[0].h[1] - 0.08;
+      q.put(stock.hides[i % 2]!, thin, -10.92, on + 0.012, d!);
+      const count = i ? 5 : 10;
+      for (let k = 0; k < count; k++) saltPile(q, stock.salt, -10.92 + 0.3 * Math.sin(k * 2.4), d! + long! * 0.3 * ((2 * k + 1) / count - 1), on + 0.058, 0.09 + 0.035 * ((k * 7) % 4), 0.07, 80 + i * 11 + k, 7);
+    });
+    // Folded hides on the benches.
+    const on = benches[0].h[1];
+    [[2.35, 5, 3], [4.45, 4, 4], [7.2, 4, 6], [9.25, 6, 7]].forEach(([d, count, seed]) => foldedHides(q, stock, 1.45, on - 0.01, d!, count!, seed!));
+    ([[-8.95, 4.2, 0.5], [-8.9, 8.9, -0.3]] as const).forEach(([x, d, turn], i) => scoop(q, m.bronze, x, heaps[i]!(x, d) - 0.02, d, r.s * turn, 0.12));
+    for (const jar of jars) stoneJar(q, stock.chalk, jar);
+    const [full] = jars;
+    saltPile(q, stock.salt, full.x, full.d, CHAMBER_FLOOR + full.high * 0.88, full.r * 0.72, 0.26, 90, 0);
+  });
+}
+
+/** A split log that lies along X, with its bark behind and the rings of the wood at its end. */
+function log(kit: Kit, bark: THREE.Material, wood: THREE.Material, [x0, x1]: Pair, y: number, z: number, r: number, random: () => number): void {
+  const n = 7, turn = random() * TAU;
+  const round = range(n).map((i) => {
+    const [a, wide] = [turn + (i / n) * TAU, r * (0.92 + 0.14 * random())];
+    return [Math.cos(a) * wide, Math.sin(a) * wide] as const;
+  });
+  const sides: number[] = [], normals: number[] = [], uvs: number[] = [], face: number[] = [], colours: number[] = [];
+  const tone = 0.82 + 0.26 * random();
+  const cut = [0.86 * tone, 0.65 * tone, 0.4 * tone], heart = [0.6 * tone, 0.37 * tone, 0.19 * tone], ring = [0.74 * tone, 0.52 * tone, 0.29 * tone];
+  for (let i = 0; i < n; i++) {
+    const [[ay, az], [by, bz]] = [round[i]!, round[(i + 1) % n]!];
+    sides.push(x0, y + ay, z + az, x1, y + ay, z + az, x1, y + by, z + bz, x0, y + ay, z + az, x1, y + by, z + bz, x0, y + by, z + bz);
+    for (const [ny, nz] of [[ay, az], [ay, az], [by, bz], [ay, az], [by, bz], [by, bz]] as const) normals.push(0, ny / Math.hypot(ny, nz), nz / Math.hypot(ny, nz));
+    const [u, v] = [i / n, (i + 1) / n];
+    uvs.push(0, u, 1, u, 1, v, 0, u, 1, v, 0, v);
+    // The end: a dark heart, a ring, and the pale wood under the bark.
+    for (const [p, q, inner, outer] of [[0, 0.45, heart, ring], [0.45, 1, ring, cut]] as const) {
+      const pts = [[ay * p, az * p], [ay * q, az * q], [by * q, bz * q], [by * p, bz * p]] as const;
+      for (const k of p ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
+        face.push(x1, y + pts[k]![0], z + pts[k]![1]);
+        colours.push(...(k === 0 || k === 3 ? inner : outer));
+      }
+    }
+  }
+  const make = (points: number[], extra: Record<string, [number[], number]>): THREE.BufferGeometry => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    for (const [name, [values, size]] of Object.entries(extra)) g.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+    return g;
+  };
+  kit.add(bark, make(sides, { normal: [normals, 3], uv: [uvs, 2] }), false);
+  const count = face.length / 3;
+  kit.add(wood, make(face, { normal: [range(count).flatMap(() => [1, 0, 0]), 3], uv: [Array<number>(count * 2).fill(0), 2], color: [colours, 3] }), false);
+}
+
+/** Lishkas HaEtz, which is also Lishkas Parhedrin: wood on one side, and the table and the seat of the Kohen Gadol on the other. See `HAETZ`. */
+function haetzInside(w: Workshop, r: Room, stock: InsideStock): void {
+  const { m } = w;
+  const { bearers, stacks, table, bench, jars } = HAETZ;
+  inlaidFloor(r, m, m.limestone, [1.28, 1.28], (i, j) => ({ stone: m.shish, diamond: (i + j) % 2 ? m.kachal : m.marmora }), { hidden: [bench] });
+  for (const { x, d, h } of bearers) r.box(stock.chalk, x, d, [h[0] - 0.03, h[1]]);
+  stoneTable(r, m.shish, m.marmora, table);
+  // The seat along the wall, with a back of marble.
+  counter(r, stock.chalk, m.shish, bench, 0.2, 0.09);
+  r.box(m.shish, [bench.x[1] - 0.16, bench.x[1] + 0.02], [bench.d[0] + 0.05, bench.d[1] - 0.05], [bench.h[1] - 0.02, 2.55]);
+  r.box(m.marmora, [bench.x[1] - 0.2, bench.x[1] - 0.12], [bench.d[0] + 0.4, bench.d[1] - 0.4], [bench.h[1] + 0.25, 2.25]);
+  r.box(m.shish, [bench.x[1] - 0.24, bench.x[1] + 0.02], [bench.d[0] - 0.03, bench.d[1] + 0.03], [2.53, 2.7]);
+
+  fine(w, 'azarah-haetz-fittings', 26, (kit) => {
+    const q = r.into(kit);
+    const random = seededRandom(1905);
+    for (const { x, d, h } of stacks) {
+      const size = 0.165, pitch = size * 1.88;
+      const rows = Math.floor((h[1] - h[0] - size * 2) / (pitch * 0.87)) + 1;
+      let end: number = d[0];
+      for (let row = 0; row < rows; row++) {
+        const inset = size + (row % 2 ? pitch / 2 : 0);
+        const count = Math.floor((d[1] - d[0] - inset - size) / pitch) + 1;
+        for (let i = 0; i < count; i++) {
+          const place = q.at(0, h[0] + size * 0.97 + row * pitch * 0.87, d[0] + inset + i * pitch);
+          end = Math.max(end, d[0] + inset + i * pitch + size);
+          log(q.kit, m.bark, stock.wood, [x[0] + 0.02 + 0.06 * random(), x[1] - 0.09 * random()], place[1], place[2], size, random);
+        }
+      }
+      // Two ropes round each stack.
+      const top = h[0] + size * 1.95 + (rows - 1) * pitch * 0.87;
+      for (const at of [x[0] + 0.38, x[1] - 0.36]) {
+        const corners: V3[] = [[at, h[0] - 0.02, d[0] - 0.03], [at, top + 0.02, d[0] - 0.01], [at, top + 0.02, end + 0.01], [at, h[0] - 0.02, end + 0.03]];
+        corners.forEach((from, i) => {
+          const [a, b] = [q.at(...from), q.at(...corners[(i + 1) % 4]!)];
+          q.kit.add(m.rope, ropeGeometry(12, 4, 3).applyMatrix4(link(a, b, 0.04)), false);
+        });
+        q.kit.sph(m.rope, ...q.at(at, top + 0.06, mid(d[0], d[1])), 0.09, 8);
+      }
+    }
+    // On the table: the scroll that is read before him (Yoma 1:3), a pitcher and a cup.
+    const [c, on] = [mid(...table.x), table.h[1]];
+    const at = 6.1;
+    q.box(stock.parchment, [c - 0.42, c + 0.42], [at - 0.36, at + 0.36], [on - 0.01, on + 0.022]);
+    for (const e of signs) {
+      q.rod(stock.parchment, [c - 0.42, on + 0.115, at + e * 0.42], [c + 0.42, on + 0.115, at + e * 0.42], 0.115, 16);
+      q.rod(w.m.olive, [c - 0.62, on + 0.115, at + e * 0.42], [c + 0.62, on + 0.115, at + e * 0.42], 0.03, 8);
+      for (const f of signs) q.rod(w.m.olive, [c + f * 0.44, on + 0.115, at + e * 0.42], [c + f * 0.475, on + 0.115, at + e * 0.42], 0.13, 14);
+    }
+    for (let line = 0; line < 9; line++) q.box(m.dark, [c - 0.33, c + 0.33 - (line % 4) * 0.04], [at - 0.25 + line * 0.06, at - 0.232 + line * 0.06], [on + 0.02, on + 0.0245]);
+    pitcher(q, m.bronze, c + 0.2, on - 0.005, 4.4, 0.66, 0.9);
+    stoneCup(q, stock.chalk, c - 0.25, on - 0.005, 4.65, 0.13, 0.3);
+    basin(q, m.bronze, c, on - 0.005, 7.6, 0.4, 0.24);
+    for (const jar of jars) stoneJar(q, stock.chalk, jar);
+  });
+}
+
+/** The lamps of each chamber: the wall, the place along it, and the height of the shelf. None hangs over the wood. */
+const LAMPS: Readonly<Record<'medichin' | 'melach' | 'parvah' | 'haetz', readonly Lamp[]>> = {
+  medichin: [['back', -37.4, 5.1], ['back', -32.9, 5.1], ['west', 6.6, 5.1], ['east', 5.1, 9.1]],
+  melach: [['back', 6.4, 5.1], ['back', 13, 5.1], ['back', 19.6, 5.1], ['west', 6.5, 5.1], ['east', 7.2, 5.1]],
+  parvah: [['back', -8, 5.1], ['back', -2, 5.1], ['west', 6, 5.1], ['east', 6, 5.1]],
+  haetz: [['back', -36, 5.1], ['back', -30.5, 5.1], ['east', 4.4, 5.1], ['east', 7.6, 5.1]],
+};
+
+/** What is in the four chambers with a roof: HaEtz on the side of HaGazis, and HaMedichin, HaParvah and HaMelach opposite. */
+function chamberInsides(w: Workshop, half: number, y: number, side: 1 | -1): void {
+  const { m } = w;
+  const stock = insideStock(w);
+  const glows: THREE.BufferGeometry[] = [];
+  for (const [name, s, { x }, furnish] of [
+    ['haetz', side, HAETZ, haetzInside], ['medichin', -side as 1 | -1, MEDICHIN, medichinInside], ['parvah', -side as 1 | -1, PARVAH, parvahInside], ['melach', -side as 1 | -1, MELACH, melachInside],
+  ] as const) {
+    const r = new Room(w.kit, s, half, y, x, LAMPS[name], stock);
+    if (name === 'medichin') medichinShell(w, r.outside(w.kit));
+    cedarCeiling(r, m);
+    furnish(w, r, stock);
+    fine(w, `azarah-${name}-lamps`, 40, (kit) => { for (const lamp of LAMPS[name]) wallLamp(r.into(kit), m, stock, lamp, glows); });
+  }
+  const merged = mergeGeometries(glows, false)!;
+  for (const glow of glows) glow.dispose();
+  const shine = new THREE.Mesh(merged, GLOW);
+  shine.name = 'azarah-chamber-lamp-glow';
+  shine.raycast = () => undefined;
+  w.solids.add(shine);
+}
+
 /**
  * The six chambers of the Azarah, in its eastern part (Middos 5:3-4). The Mishnah, as it stands, has HaGazis, HaGolah and
  * HaEtz in the south. The Rambam has them in the north (Beis HaBechirah 5:17, Commentary to Middos 5:3).
@@ -289,7 +1104,7 @@ export function azarahChambers(w: Workshop, half: number, levels: { kohanim: num
     k.slab(m.shish, -13.28, -12.64, y + 11.62, y + 11.98, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);
   }
   room(-42, -26, side); // HaEtz
-  room(-42, -26, other); // HaMedichin
+  chamberInsides(w, half, y, side); // The shell of HaMedichin too, since the Mesibah leaves it by a door of its own.
   // The bath of the Kohen Gadol on the roof of HaParvah. Middos 5:3.
   // Shifted 0.5 amos east (x: -6.5..-2.5, outer kerb -7.1..-1.9) to clear the immersion screen post at (-7.68, -59.02).
   const bath = span(other, half - 8, half - 4);
