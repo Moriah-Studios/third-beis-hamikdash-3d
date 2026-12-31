@@ -59,8 +59,9 @@ export interface GitHubFeedbackContact {
   number: number;
   name: string;
   email: string;
-  /** The account that the sender was signed in with. */
+  /** The account that the sender was signed in with. Its `users.id` is 0 when there is none, or when the note does not say. */
   accountEmail: string;
+  accountId: number;
   /** `emailHash` of both addresses, or '' for one that is missing. */
   emailHash: string;
   accountHash: string;
@@ -287,9 +288,10 @@ export async function parsePrivateContact(issue: Json, repo: string): Promise<Gi
   };
   const valid = (email: string): string => (email.length <= LIMITS.email && EMAIL_RE.test(email) ? email : '');
   const [email, accountEmail] = [address('Email'), address('Account')];
+  const accountId = Number(/^[1-9]\d{0,14}$/.exec(uncode(row(lines, 'Account ID')) ?? '')?.[0] ?? 0);
   if (!name && !email && !accountEmail) return null;
   return {
-    number, name, email: valid(email), accountEmail: valid(accountEmail), emailHash: await emailHash(email), accountHash: await emailHash(accountEmail),
+    number, name, email: valid(email), accountEmail: valid(accountEmail), accountId, emailHash: await emailHash(email), accountHash: await emailHash(accountEmail),
   };
 }
 
@@ -392,26 +394,19 @@ export interface SqlStatement {
 }
 
 /**
- * Addresses of deleted accounts, as `emailHash`. The private notes on GitHub still have those addresses, so without this list a sync
- * would bring them back with any report that has no record. Migration 0012 is the same.
- *
- * `all`: the account had verified its address, so every note with it, as the address or as the account, is about that person.
- * `account_only`: it had not, so the address can belong to somebody else. Only the reports that this account sent are left out: those
- * that name it as the account and are not newer than its deletion. Later ones are from another account with the same address.
+ * Deleted accounts: `accountKey` for each, and `emailHash` for a verified address. The private notes on GitHub still have the details
+ * of these people, so without this list a sync would bring them back with any report that has no record. Migration 0012 is the same.
  */
 export const ERASED_CONTACTS_DDL = `CREATE TABLE IF NOT EXISTS erased_contact_hashes (
   email_hash TEXT PRIMARY KEY,
-  scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'account_only')),
   erased_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`;
 
-/** `all` stays `all`. After a second unverified account with one address, the later deletion counts. */
-export function eraseStatement(hash: string, scope: 'all' | 'account_only'): SqlStatement {
-  return {
-    sql: `INSERT INTO erased_contact_hashes (email_hash, scope) VALUES (?1, ?2)
-ON CONFLICT (email_hash) DO UPDATE SET scope = excluded.scope, erased_at = excluded.erased_at WHERE scope = 'account_only'`,
-    args: [hash, scope],
-  };
+/** `users.id` is AUTOINCREMENT, so no later account gets the id of a deleted one. '' for a sender without an account. */
+export const accountKey = (userId: number): string => (userId ? `uid:${userId}` : '');
+
+export function eraseStatement(key: string): SqlStatement {
+  return { sql: 'INSERT OR IGNORE INTO erased_contact_hashes (email_hash) VALUES (?1)', args: [key] };
 }
 
 /** The form saves a record and then files its issue, so the record is the older one. This allows for clocks that differ. */
@@ -465,23 +460,24 @@ RETURNING id`,
 }
 
 /**
- * Adds a report that no record can be. The contact details stay out when `erased_contact_hashes` has the sender. An account can be
- * deleted while its report is on the way to GitHub, so an issue may be a little newer than the deletion.
+ * Adds a report that no record can be. The contact details stay out when `erased_contact_hashes` has the account or an address of
+ * the sender. The id of an account that exists is kept, so that deleting it later also clears this record.
  */
 function insertStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
-  const unlessErased = (value: string): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes
-    WHERE (scope = 'all' AND email_hash IN (?14, ?15)) OR (email_hash = ?15 AND ?13 <= datetime(erased_at, '+${SAVED_BEFORE_S} seconds'))) THEN '' ELSE ${value} END`;
+  const unlessErased = (value: string, empty = "''"): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash IN (?14, ?15, ?16)) THEN ${empty} ELSE ${value} END`;
   return {
     sql: `INSERT INTO feedback_contacts (
-  public_issue_number, public_issue_url, name, email, account_email, category, title, excerpt, source_id, era, page_url, status, created_at
-) SELECT ?1, ?2, ${['?3', '?4', '?5'].map(unlessErased).join(',\n  ')}, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+  public_issue_number, public_issue_url, name, email, account_email, user_id, category, title, excerpt, source_id, era, page_url, status, created_at
+) SELECT ?1, ?2, ${['?3', '?4', '?5'].map((value) => unlessErased(value)).join(',\n  ')},
+  ${unlessErased('(SELECT id FROM users WHERE id = ?17)', 'NULL')}, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
 WHERE NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE public_issue_number = ?1)
   AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE ${saved('?6', '?13')}
-    AND (${sameWords('?16', '?7')}${canBeRenamed(report) ? ` OR ${maybeRenamed('?10', '?11')}` : ''}))
+    AND (${sameWords('?18', '?7')}${canBeRenamed(report) ? ` OR ${maybeRenamed('?10', '?11')}` : ''}))
 RETURNING id`,
     args: [
       report.number, report.url, contact?.name ?? '', contact?.email ?? '', contact?.accountEmail ?? '', report.category, report.title, report.excerpt,
-      report.sourceId, report.era, report.pageUrl, report.status, report.createdAt, contact?.emailHash ?? '', contact?.accountHash ?? '', squeeze(report.excerpt),
+      report.sourceId, report.era, report.pageUrl, report.status, report.createdAt,
+      contact?.emailHash ?? '', contact?.accountHash ?? '', accountKey(contact?.accountId ?? 0), contact?.accountId ?? 0, squeeze(report.excerpt),
     ],
   };
 }

@@ -580,7 +580,7 @@ async function handleFeedback(
     signedInIdentity = await resolveRequestIdentity(request, env, url);
   } catch {
     // D1 did not answer. The cookie is signed, so it still tells whose report this is. The private note must name the account: only
-    // then can the details be left out of a later sync if that account is deleted. A session that D1 refuses does not get here.
+    // then does a later sync leave the details out if that account is deleted. A session that D1 refuses does not get here.
     unconfirmed = await readSessionCookie(request, env, url);
   }
 
@@ -589,9 +589,9 @@ async function handleFeedback(
   // Personal info (name, email, signed-in account email) is NEVER included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
   const sender = signedInIdentity ?? unconfirmed;
-  const accountEmail = canonicalEmail(sender?.email ?? '');
+  const account = { id: sender?.userId ?? null, email: canonicalEmail(sender?.email ?? '') };
   const effectiveName = report.name || sender?.name || '';
-  const effectiveEmail = report.email || accountEmail;
+  const effectiveEmail = report.email || account.email;
   let saved: { saved: boolean; id: number | null } = { saved: false, id: null };
   if (env.DB) {
     saved = await recordFeedbackContact(env.DB, {
@@ -602,7 +602,7 @@ async function handleFeedback(
       screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
       email: effectiveEmail,
-      accountEmail,
+      accountEmail: account.email,
       category: report.category,
       title: report.title,
       excerpt: feedbackExcerpt(report.details, report.torahSource),
@@ -618,7 +618,7 @@ async function handleFeedback(
 
   // The report can no longer get lost, so the visitor does not have to wait for GitHub and the emails. Without `ctx` (in tests) the
   // rest is awaited, with the same limits. Without a record in D1, the visitor may see success only when GitHub has the report.
-  const delivery = deliverFeedback(env, url, ctx, saved, { ...report, name: effectiveName, email: effectiveEmail }, accountEmail);
+  const delivery = deliverFeedback(env, url, ctx, saved, { ...report, name: effectiveName, email: effectiveEmail }, account);
   if (saved.saved && ctx) {
     ctx.waitUntil(delivery.then(() => undefined, (error) => console.error('feedback: delivery failed', error)));
   } else {
@@ -663,7 +663,7 @@ async function deliverFeedback(
   ctx: Background | undefined,
   saved: { saved: boolean; id: number | null },
   report: Report,
-  accountEmail: string,
+  account: ReportAccount,
 ): Promise<{ filed: boolean; contact: boolean }> {
   const meta = CATEGORIES[report.category];
   const github = feedbackGitHub(env, url);
@@ -693,7 +693,7 @@ async function deliverFeedback(
     torahSource: report.torahSource,
     senderName: report.name,
     senderEmail: report.email,
-    accountEmail,
+    accountEmail: account.email,
     publicIssueNumber: publicNumber,
     publicIssueUrl: publicUrl,
     era: report.context.era || report.context.eraId || '',
@@ -706,7 +706,7 @@ async function deliverFeedback(
     notes,
   }).then(({ sent }) => sent), false, ctx));
   const results = await Promise.allSettled([
-    filePrivateNote(contactRepo(github), report, accountEmail, { number: publicNumber, url: publicUrl }),
+    filePrivateNote(contactRepo(github), report, account, { number: publicNumber, url: publicUrl }),
     ...emails,
   ]);
   return { filed: issue !== null, contact: results.some((result) => result.status === 'fulfilled' && result.value) };
@@ -716,7 +716,7 @@ async function deliverFeedback(
 async function filePrivateNote(
   to: ReturnType<typeof contactRepo>,
   report: Report,
-  accountEmail: string,
+  account: ReportAccount,
   publicIssue: { number?: number; url: string },
 ): Promise<boolean> {
   if (!report.name && !report.email) return false;
@@ -727,7 +727,7 @@ async function filePrivateNote(
   try {
     const answer = await postIssue(to.repo, to.token, {
       title: `[Contact] ${publicIssue.number ? `#${publicIssue.number}: ` : ''}${report.title}`,
-      body: privateMarkdown(report, accountEmail, publicIssue),
+      body: privateMarkdown(report, account, publicIssue),
       labels: ['private-contact', CATEGORIES[report.category].label],
     });
     if (answer.status === 201) return true;
@@ -988,8 +988,14 @@ function markdown(report: Report): string {
   return lines.join('\n');
 }
 
+/** The account that a report was sent with. The id is null for a sender who is not signed in, and for a cookie without one. */
+interface ReportAccount {
+  id: number | null;
+  email: string;
+}
+
 /** Private owner-only note linking optional submitter contact details to the public issue. */
-function privateMarkdown(report: Report, accountEmail: string, publicIssue: { number?: number; url: string }): string {
+function privateMarkdown(report: Report, account: ReportAccount, publicIssue: { number?: number; url: string }): string {
   const lines: string[] = [
     `**${CATEGORIES[report.category].badge}**`,
     '',
@@ -997,8 +1003,9 @@ function privateMarkdown(report: Report, accountEmail: string, publicIssue: { nu
   ];
   if (report.name) lines.push(`- **Name:** ${inertLine(report.name)}`);
   if (report.email) lines.push(`- **Email:** ${code(report.email)}`);
-  // The reply address can be another one. The account is what `erased_contact_hashes` knows after somebody deletes it.
-  if (accountEmail) lines.push(`- **Account:** ${code(accountEmail)}`);
+  // The reply address can be another one. The id is what `erased_contact_hashes` knows after somebody deletes the account.
+  if (account.email) lines.push(`- **Account:** ${code(account.email)}`);
+  if (account.id !== null) lines.push(`- **Account ID:** ${code(String(account.id))}`);
   lines.push('', '### Linked Public Report');
   if (publicIssue.url) {
     lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${inertLine(report.title)}](${publicIssue.url})`);
@@ -2070,7 +2077,7 @@ async function readSessionCookie(
   request: Request,
   env: Env,
   url: URL,
-): Promise<{ sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
+): Promise<{ userId: number | null; sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
   const token = readCookie(request, cookieNames(url).session);
   const sessionSecret = getSessionSecret(env);
   if (!token || !sessionSecret) return null;
@@ -2081,7 +2088,9 @@ async function readSessionCookie(
   if (!sub || !email || !EMAIL_RE.test(email)) return null;
   const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
   const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
-  return { sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
+  // Cookies that were signed before `uid` existed do not have it. The last of them ends after `SESSION_TTL_SECONDS`.
+  const userId = Number.isSafeInteger(payload.uid) && Number(payload.uid) > 0 ? Number(payload.uid) : null;
+  return { userId, sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
 }
 
 /**
@@ -2122,8 +2131,8 @@ export async function resolveRequestIdentity(
           throw new Rejected(503, 'auth_lookup_failed');
         }
       }
-      // Fail closed: deleted users cannot keep using an old cookie.
-      if (!row) return null;
+      // Fail closed: deleted users cannot keep using an old cookie, also not when somebody signed up with the same address since.
+      if (!row || (session.userId !== null && session.userId !== row.id)) return null;
       if (sessionVersion === null || sessionVersion !== Number(row.session_version)) {
         return null;
       }
@@ -3092,7 +3101,7 @@ async function changeGoogleAccess(request: Request, env: Env, url: URL, headers:
       ).bind(new Date().toISOString(), identity.userId, identity.sessionVersion).first<{ session_version: number }>();
       if (!saved) return fail(401, 'not_authenticated');
       const session = await signCookiePayload({
-        v: 1, sub: identity.email, email: identity.email, name: identity.name, authProvider: 'password',
+        v: 1, uid: identity.userId, sub: identity.email, email: identity.email, name: identity.name, authProvider: 'password',
         sv: saved.session_version, iat: now, exp: now + SESSION_TTL_SECONDS,
       }, secret);
       response.headers.append('Set-Cookie', buildCookieHeader(names.session, session, SESSION_TTL_SECONDS, names.secure));
@@ -3255,6 +3264,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       return fail(403, 'id_token_invalid');
     }
 
+    let sessionUserId: number | undefined;
     let sessionVersion = 1;
     let sessionName = user.name;
     let sessionEmail = user.email;
@@ -3285,6 +3295,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         } else {
           await sendGoogleLinkNotification(env, linked.email, true);
         }
+        sessionUserId = linkSession.userId;
         sessionVersion = linkSession.sessionVersion;
         sessionName = linked?.display_name || linkSession.name;
         sessionEmail = linkSession.email;
@@ -3292,6 +3303,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const saved = await upsertGoogleUser(env.DB, user, isAdminEmail(user.email, env), tx.emailConsent === true);
         if (!saved) return fail(409, 'google_link_exists');
         if (saved.newly_linked) await sendGoogleLinkNotification(env, saved.email, true);
+        sessionUserId = saved.id;
         sessionVersion = saved.session_version;
         sessionName = saved.display_name || user.name;
         sessionEmail = saved.email;
@@ -3303,7 +3315,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
 
     const nowSec = Math.floor(Date.now() / 1000);
     const sessionValue = await signCookiePayload(
-      { v: 1, sub: linkSession?.sub ?? user.sub, email: sessionEmail, name: sessionName,
+      { v: 1, uid: sessionUserId, sub: linkSession?.sub ?? user.sub, email: sessionEmail, name: sessionName,
         authProvider: linkSession?.authProvider ?? 'google_oidc', sv: sessionVersion, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
       google.sessionSecret,
     );
@@ -3446,7 +3458,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         }
       }
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: created.id, sub: email, email, name: created.display_name, authProvider: 'password', sv: Number(created.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3518,7 +3530,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const redeemed = await redeemReviewerInvite(env.DB, token, targetEmail, passwordHash, displayName, isAdminEmail(targetEmail, env));
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: targetEmail, email: targetEmail, name: redeemed.display_name, authProvider: 'password', sv: Number(redeemed.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: redeemed.id, sub: targetEmail, email: targetEmail, name: redeemed.display_name, authProvider: 'password', sv: Number(redeemed.session_version ?? 1), iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3640,7 +3652,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       await clearAccountLockout(env.DB, ip, email);
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload(
-        { v: 1, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
+        { v: 1, uid: authenticated.id, sub: authenticated.sub, email, name: authenticated.name, authProvider: 'password', sv: authenticated.sv, iat: nowSec, exp: nowSec + SESSION_TTL_SECONDS },
         sessionSecret,
       );
       const names = cookieNames(url);
@@ -3736,6 +3748,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
         const refreshed = await signCookiePayload(
           {
             v: 1,
+            uid: saved.id,
             sub: identity.sub,
             email: identity.email,
             name: saved.display_name || identity.name,
@@ -4013,6 +4026,7 @@ async function handleAuthRoute(request: Request, env: Env, url: URL): Promise<Re
       const nowSec = Math.floor(Date.now() / 1000);
       const sessionValue = await signCookiePayload({
         v: 1,
+        uid: updated.id,
         sub: updated.provider_sub || updated.email,
         email: updated.email,
         name: updated.display_name || updated.email.split('@')[0]!,

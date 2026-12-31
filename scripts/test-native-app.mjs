@@ -170,6 +170,8 @@ export async function checkNativeAuth(vite) {
     assert.equal(answer.headers.get('Access-Control-Allow-Credentials'), null);
     assert.deepEqual(answer.headers.getSetCookie(), []);
     const { token, user, expiresAt } = await answer.json();
+    const uidOf = (value) => JSON.parse(Buffer.from(value.split('.')[0], 'base64url')).uid;
+    assert.ok(user.id > 0 && uidOf(token) === user.id, 'the token names the account by its id');
     assert.equal(user.email, 'chaya@example.org');
     assert.ok(Date.parse(expiresAt) > Date.now());
     assert.equal(db.prepare('SELECT code_hash FROM native_auth_codes WHERE used_at IS NULL').all().length, 0);
@@ -307,6 +309,7 @@ export async function checkNativeAuth(vite) {
       assert.equal(renamed.status, 200);
       const { token: newer } = await renamed.json();
       assert.equal(sessionIdOf(newer), sessionIdOf(older), 'a renewed token keeps its id');
+      assert.ok(uidOf(older) > 0 && uidOf(newer) === uidOf(older));
       assert.equal((await app('/api/tours', { token: newer })).status, 200);
       assert.equal((await app('/auth/logout', { method: 'POST', token: older, body: {} })).status, 200);
       const row = db.prepare('SELECT expires_at, revoked_at FROM native_revoked_sessions WHERE session_id = ?').get(sessionIdOf(older));
@@ -344,6 +347,14 @@ export async function checkNativeAuth(vite) {
     assert.equal(changed.status, 200, JSON.stringify(renewed));
     assert.equal((await app('/api/tours', { token: renewed.token })).status, 200);
     assert.equal((await app('/api/tours', { token: first.token })).status, 401);
+    assert.deepEqual([first.token, login.token, renewed.token].map(uidOf), Array(3).fill(login.user.id));
+
+    // The token of a deleted account is not a session of the next account with the same address.
+    const leaving = { ...account, email: 'leaving@example.org' };
+    const { token: left } = await (await app('/auth/register', { method: 'POST', body: leaving })).json();
+    assert.equal((await app('/api/account', { method: 'DELETE', token: left, body: { password: leaving.password } })).status, 200);
+    const { token: next } = await (await app('/auth/register', { method: 'POST', body: leaving })).json();
+    assert.deepEqual([(await app('/api/tours', { token: left })).status, (await app('/api/tours', { token: next })).status], [401, 200]);
 
     // Without the tables of migration 0009, the app is told so. The website goes on working.
     db.exec('DROP TABLE native_revoked_sessions');

@@ -7,8 +7,7 @@
  */
 import type { BaseIdentity, D1Database } from './index';
 import { isEmailConfigured, type EmailEnv } from './emailService';
-import { ensureErasedContacts } from './adminApi';
-import { canonicalEmail, emailHash, emailKey, eraseStatement } from './feedbackGithub';
+import { accountKey, canonicalEmail, emailHash, emailKey, eraseStatement, ERASED_CONTACTS_DDL } from './feedbackGithub';
 
 export interface AccountEnv extends EmailEnv {
   DB?: D1Database;
@@ -585,12 +584,11 @@ const FEEDBACK_PERSONAL_COLUMNS: Readonly<Record<string, "''" | 'NULL'>> = {
 
 /**
  * Clears the sender from the private feedback rows of an account that is being deleted. It has to run before the user row goes,
- * because that sets `user_id` to NULL. The private notes on GitHub keep the address, so its hash goes into `erased_contact_hashes`,
- * and "Sync GitHub" cannot bring those details back.
+ * because that sets `user_id` to NULL. The private notes on GitHub keep the details, so `erased_contact_hashes` gets the id of the
+ * account, and "Sync GitHub" cannot bring them back. No later account gets that id.
  *
- * Anybody can sign up with the address of another person, or type it into a report. So an account that has not verified its address
- * clears only the reports that were sent with it, and never a report because of the address that the sender typed. When another
- * account has the same address, written in another way, only `user_id` tells whose report it is.
+ * An address counts only when the account has verified it, because anybody can sign up with the address of another person. Then
+ * it also covers what that person sent without signing in.
  *
  * Databases without the table or its later columns (migrations 0007, 0008 and 0010) clear what they have.
  */
@@ -598,37 +596,25 @@ async function feedbackPurge(db: D1Database, user: AccountRow, email: string): P
   const info = await db.prepare('PRAGMA table_info(feedback_contacts)').all<{ name: string }>();
   const columns = new Set((info.results ?? []).map(({ name }) => name));
   const set = Object.entries(FEEDBACK_PERSONAL_COLUMNS).filter(([name]) => columns.has(name)).map(([name, empty]) => `${name} = ${empty}`);
-  const verified = Number(user.email_verified ?? 0) === 1;
-  const key = emailKey(email);
-  const isMine = (address: string): boolean => emailKey(address) === key;
+  const address = Number(user.email_verified ?? 0) === 1 ? canonicalEmail(email) : '';
 
-  let known = Boolean(key);
-  if (known && !verified) {
-    // SQLite cannot make a key. An address of plain ASCII differs from its key only by a backtick, and few addresses are not plain.
-    const others = await db.prepare("SELECT email FROM users WHERE id <> ? AND (replace(email, char(96), char(39)) = ? OR email GLOB '*[^ -~]*')")
-      .bind(user.id, key).all<{ email: string }>();
-    known = !others.results.some((other) => isMine(other.email));
-  }
-
-  const statements: ReturnType<D1Database['prepare']>[] = [];
-  if (known) {
-    await ensureErasedContacts(db);
-    const { sql, args } = eraseStatement(await emailHash(email), verified ? 'all' : 'account_only');
-    statements.push(db.prepare(sql).bind(...args));
-  }
+  await db.prepare(ERASED_CONTACTS_DDL).run();
+  const statements = [accountKey(user.id), await emailHash(address)].filter(Boolean).map((key) => {
+    const { sql, args } = eraseStatement(key);
+    return db.prepare(sql).bind(...args);
+  });
   if (set.length) {
     // Older records have an address as it was typed, which only `emailKey` can compare. A record that is saved after this look has
     // the canonical one, so the update finds it by itself.
-    const rows = known
-      ? (await db.prepare("SELECT id, user_id, email, account_email FROM feedback_contacts WHERE email <> '' OR account_email <> ''")
-        .all<{ id: number; user_id: number | null; email: string; account_email: string }>()).results
+    const rows = address
+      ? (await db.prepare("SELECT id, email, account_email FROM feedback_contacts WHERE email <> '' OR account_email <> ''")
+        .all<{ id: number; email: string; account_email: string }>()).results
       : [];
-    const ids = rows.filter((row) => (isMine(row.account_email) && (verified || row.user_id === null)) || (verified && isMine(row.email)))
-      .map(({ id }) => id);
+    const key = emailKey(address);
+    const ids = rows.filter((row) => emailKey(row.email) === key || emailKey(row.account_email) === key).map(({ id }) => id);
     statements.push(db.prepare(`UPDATE feedback_contacts SET ${set.join(', ')}
-      WHERE user_id = ?1 OR id IN (SELECT value FROM json_each(?2))
-        OR (account_email = ?3 AND (?4 OR user_id IS NULL)) OR (?4 AND email = ?3)`)
-      .bind(user.id, JSON.stringify(ids), known ? canonicalEmail(email) : null, Number(verified)));
+      WHERE user_id = ?1 OR id IN (SELECT value FROM json_each(?2)) OR (?3 <> '' AND ?3 IN (email, account_email))`)
+      .bind(user.id, JSON.stringify(ids), address));
   }
   return statements;
 }
@@ -849,6 +835,7 @@ export async function handleAccountAndDataApi(
         const nowSec = Math.floor(Date.now() / 1000);
         const cookieVal = await deps.signCookiePayload({
           v: 1,
+          uid: userId,
           sub: identity.sub,
           email: identity.email,
           name: nextName,

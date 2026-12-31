@@ -21941,6 +21941,7 @@ async function checkOpusReviewFixes(vite) {
   assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: squatCookie } }), env)).status, 401, 'Invite redemption must revoke squatter session');
   const ownerMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: ownerCookie } }), env)).json();
   assert.equal(ownerMe.emailVerified, true);
+  assert.equal(JSON.parse(Buffer.from(ownerCookie.split('=')[1].split('.')[0], 'base64url')).uid, (await acceptResp.json()).user.id, 'An accepted invite must put the id of the account into the cookie');
   assert.deepEqual(ownerMe.reviewer.allowedLangs, ['fr']);
   const reuseResp = await worker.fetch(new Request('https://mikdash.app/auth/invite/accept', {
     method: 'POST',
@@ -24355,7 +24356,12 @@ async function checkAccountTourUxFixes(vite) {
   for (const m of touchRules) assert.ok(m[1].includes('.hud-account-btn'), 'The account button must be in every 44px touch rule');
 
   // 8. /auth/me says whether the account has a password, whatever this session signed in with (ACCT-UX-12).
-  const me = async (cookie) => (await send('GET', '/auth/me', { cookie })).json();
+  const me = async (cookie) => {
+    const who = await (await send('GET', '/auth/me', { cookie })).json();
+    const session = /__Host-mikdash_session=([^.;]+)/.exec(cookie ?? '')?.[1];
+    if (who.signedIn) assert.equal(JSON.parse(Buffer.from(session, 'base64url')).uid, who.user.id, 'Every sign-in must put the id of the account into the cookie');
+    return who;
+  };
   assert.equal((await me(dina)).hasPassword, true);
 
   // 9. Google sign-in: a returning user keeps the name they chose. Cancelling leads back home (ACCT-UX-12, 23, 25).
