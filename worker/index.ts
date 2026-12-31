@@ -575,18 +575,22 @@ async function handleFeedback(
 
   // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
   let signedInIdentity: Awaited<ReturnType<typeof resolveRequestIdentity>> = null;
+  let unconfirmed: Awaited<ReturnType<typeof readSessionCookie>> = null;
   try {
     signedInIdentity = await resolveRequestIdentity(request, env, url);
   } catch {
-    signedInIdentity = null;
+    // D1 did not answer. The cookie is signed, so it still tells whose report this is. The private note must name the account: only
+    // then can the details be left out of a later sync if that account is deleted. A session that D1 refuses does not get here.
+    unconfirmed = await readSessionCookie(request, env, url);
   }
 
   // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console,
   // before GitHub is asked, so that no trouble there can lose a report.
   // Personal info (name, email, signed-in account email) is NEVER included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
-  const accountEmail = signedInIdentity?.email ?? '';
-  const effectiveName = report.name || signedInIdentity?.name || '';
+  const sender = signedInIdentity ?? unconfirmed;
+  const accountEmail = canonicalEmail(sender?.email ?? '');
+  const effectiveName = report.name || sender?.name || '';
   const effectiveEmail = report.email || accountEmail;
   let saved: { saved: boolean; id: number | null } = { saved: false, id: null };
   if (env.DB) {
@@ -594,6 +598,7 @@ async function handleFeedback(
       // From the session check. If the account is deleted before this write, D1 refuses the record, so that no contact details of an
       // erased person are saved. GitHub then has the report, and the private note names the account, so a sync leaves them out too.
       userId: signedInIdentity?.userId ?? null,
+      ...(unconfirmed ? { unconfirmed } : {}),
       screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
       email: effectiveEmail,
@@ -993,7 +998,7 @@ function privateMarkdown(report: Report, accountEmail: string, publicIssue: { nu
   if (report.name) lines.push(`- **Name:** ${inertLine(report.name)}`);
   if (report.email) lines.push(`- **Email:** ${code(report.email)}`);
   // The reply address can be another one. The account is what `erased_contact_hashes` knows after somebody deletes it.
-  if (accountEmail) lines.push(`- **Account:** ${code(canonicalEmail(accountEmail))}`);
+  if (accountEmail) lines.push(`- **Account:** ${code(accountEmail)}`);
   lines.push('', '### Linked Public Report');
   if (publicIssue.url) {
     lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${inertLine(report.title)}](${publicIssue.url})`);
@@ -2058,6 +2063,28 @@ async function resolveAllowedLangs(
 }
 
 /**
+ * What the session cookie says, or null when this site did not sign it or it is too old. Only D1 knows whether the account still
+ * exists and the session still counts, so this alone must never let anybody in.
+ */
+async function readSessionCookie(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<{ sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
+  const token = readCookie(request, cookieNames(url).session);
+  const sessionSecret = getSessionSecret(env);
+  if (!token || !sessionSecret) return null;
+  const payload = await verifyCookiePayload(token, sessionSecret);
+  if (!payload || payload.v !== 1) return null;
+  const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  if (!sub || !email || !EMAIL_RE.test(email)) return null;
+  const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
+  const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+  return { sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
+}
+
+/**
  * Single pluggable identity seam for the entire site (`/auth/*` & `/translate*`).
  * Returns `null` when auth is configured and no valid session exists; throws `503`
  * when neither password auth, Google OIDC, nor localhost dev mode is configured.
@@ -2069,16 +2096,9 @@ export async function resolveRequestIdentity(
 ): Promise<(BaseIdentity & { userId?: number; sessionVersion?: number }) | null> {
   const sessionSecret = getSessionSecret(env);
   if (sessionSecret && (isPasswordAuthConfigured(env) || getGoogleAuthConfig(env))) {
-    const names = cookieNames(url);
-    const token = readCookie(request, names.session);
-    if (!token) return null;
-    const payload = await verifyCookiePayload(token, sessionSecret);
-    if (!payload || payload.v !== 1) return null;
-    const sub = typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : '';
-    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-    if (!sub || !email || !EMAIL_RE.test(email)) return null;
-    const name = typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : email.split('@')[0]!;
-    const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
+    const session = await readSessionCookie(request, env, url);
+    if (!session) return null;
+    const { sub, email, name, authProvider, sessionVersion } = session;
     let mustChangePassword = false;
     let emailVerified = authProvider === 'google_oidc';
     if (env.DB) {
@@ -2104,14 +2124,14 @@ export async function resolveRequestIdentity(
       }
       // Fail closed: deleted users cannot keep using an old cookie.
       if (!row) return null;
-      if (typeof payload.sv !== 'number' || payload.sv !== Number(row.session_version)) {
+      if (sessionVersion === null || sessionVersion !== Number(row.session_version)) {
         return null;
       }
       mustChangePassword = Number(row.must_change_password ?? 0) === 1;
       emailVerified = row.email_verified !== undefined
         ? Number(row.email_verified) === 1
         : (row.provider === 'google' || row.role === 'admin');
-      return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion: payload.sv };
+      return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion };
     }
     return { sub, email, name, authProvider, mustChangePassword, emailVerified };
   }

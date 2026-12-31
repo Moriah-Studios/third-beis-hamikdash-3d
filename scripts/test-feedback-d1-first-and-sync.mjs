@@ -30,10 +30,11 @@ const vite = await createServer({
   configFile: false, root: ROOT, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true },
 });
 const { default: worker } = await vite.ssrLoadModule('/worker/index.ts');
-const { emailHash, parseFeedbackIssue, parsePrivateContact, readGitHubFeedback } = await vite.ssrLoadModule('/worker/feedbackGithub.ts');
+const { canonicalEmail, emailHash, parseFeedbackIssue, parsePrivateContact, readGitHubFeedback } = await vite.ssrLoadModule('/worker/feedbackGithub.ts');
 
 // ---- Stand-ins ----
 
+let databases = 0;
 /** D1 over SQLite. `fail(sql)` returning true makes that query fail, as an outage does. */
 function memoryD1(migrations = () => true) {
   const db = new DatabaseSync(':memory:');
@@ -41,6 +42,8 @@ function memoryD1(migrations = () => true) {
   for (const file of fs.readdirSync(path.join(ROOT, 'migrations')).filter((name) => name.endsWith('.sql')).sort()) {
     if (migrations(file)) db.exec(fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8'));
   }
+  // The Worker limits requests per user id, and its memory outlives a database of this test.
+  db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('users', ?)").run(++databases * 1000);
   const D1 = {
     db,
     fail: () => false,
@@ -639,7 +642,12 @@ async function checkErasure() {
 /** Changes an issue on GitHub, which also moves its `updated_at`. */
 const editIssue = (issue, change) => Object.assign(issue, change, { updated_at: new Date(Date.parse(issue.created_at) + 60_000).toISOString() });
 const sha = (value) => createHash('sha256').update(value).digest('hex');
-const erasedHashes = (DB) => DB.db.prepare('SELECT email_hash FROM erased_contact_hashes ORDER BY email_hash').all().map((r) => r.email_hash);
+const erasedHashes = (DB) => DB.db.prepare('SELECT email_hash, scope FROM erased_contact_hashes ORDER BY scope, email_hash').all().map((r) => [r.email_hash, r.scope]);
+/** Makes all issues and deletions so far ten minutes older. */
+function letTimePass(site) {
+  site.env.DB.db.exec("UPDATE erased_contact_hashes SET erased_at = datetime(erased_at, '-10 minutes')");
+  for (const issue of Object.values(site.github.repos).flat()) issue.created_at = issue.updated_at = new Date(Date.parse(issue.created_at) - 600_000).toISOString();
+}
 const personal = (rows) => rows.flatMap((r) => [r.user_id, r.name, r.email, r.account_email]).filter(Boolean);
 
 /** A new account, and what its owner can do with it. */
@@ -663,20 +671,37 @@ async function syncWays(site, admin) {
   };
 }
 
-/** Codex: an erased address came back with a renamed issue, and with a report whose reply address was not that of the account. */
+/**
+ * Codex: an erased address came back with a renamed issue, and with a report whose reply address was not that of the account. Then
+ * also when D1 did not answer at all, because the note did not name the account, and for an account that was never verified.
+ */
 async function checkErasedForever() {
-  const scene = async (migrations) => {
+  const scene = async (migrations, verified = true) => {
     const site = makeSite(memoryD1(migrations), { PRIVATE_GITHUB_REPO: PRIVATE });
     const { admin } = await sessions(site);
-    return { site, DB: site.env.DB, ways: await syncWays(site, admin), account: await join(site, 'sender@example.org') };
+    return { site, DB: site.env.DB, ways: await syncWays(site, admin), account: await join(site, 'sender@example.org', verified) };
   };
   /** Signed in, with another address for the reply. */
   const other = { ...REPORT, screenshot: undefined, email: 'reply@example.org' };
   const outage = (sql) => /INTO feedback_contacts/.test(sql);
   const clear = ({ DB }) => DB.db.exec('DELETE FROM feedback_contacts');
 
-  for (const way of ['button', 'script']) {
+  for (const [way, verified] of [['button', true], ['script', true], ['button', false], ['script', false]]) {
     for (const [what, act, records] of [
+      ['D1 did not answer at all, then the account was deleted', async ({ site, DB, account }) => {
+        DB.fail = () => true;
+        assert.equal((await site.feedback(other, { cookie: account.cookie })).status, 200);
+        DB.fail = () => false;
+        assert.equal(site.rows().length, 0);
+        await account.leave();
+      }, 1],
+      ['D1 did not answer at all, and the account was deleted after a sync', async ({ site, DB, ways, account }) => {
+        DB.fail = () => true;
+        await site.feedback(other, { cookie: account.cookie });
+        DB.fail = () => false;
+        assert.equal((await ways[way]())[0].account_email, 'sender@example.org');
+        await account.leave();
+      }, 1],
       ['D1 failed, then the account was deleted', async ({ site, DB, account }) => {
         DB.fail = outage;
         assert.equal((await site.feedback(other, { cookie: account.cookie })).status, 200);
@@ -695,6 +720,9 @@ async function checkErasedForever() {
         };
         assert.equal((await site.feedback(other, { cookie: account.cookie })).status, 200);
         assert.deepEqual(site.rows(), [], 'D1 must not save the contact details of an account that is gone');
+        // GitHub was slow, or its clock is ahead.
+        const [issue] = site.github.repos[PUBLIC];
+        issue.created_at = issue.updated_at = new Date(Date.parse(issue.created_at) + 60_000).toISOString();
       }, 1],
       ['the account was deleted after a sync', async ({ site, DB, ways, account }) => {
         DB.fail = outage;
@@ -717,12 +745,13 @@ async function checkErasedForever() {
       }, 2],
       ['the record was deleted', async (it) => { await it.site.feedback(other, { cookie: it.account.cookie }); await it.account.leave(); clear(it); }, 1],
     ]) {
-      const it = await scene();
+      const it = await scene(undefined, verified);
       await act(it);
+      assert.deepEqual(erasedHashes(it.DB), [[sha('sender@example.org'), verified ? 'all' : 'account_only']]);
       assert.match(it.site.github.repos[PRIVATE][0].body, /^- \*\*Email:\*\* `reply@example\.org`\n- \*\*Account:\*\* `sender@example\.org`$/m, 'The private repository still knows the sender');
       assert.doesNotMatch(it.site.github.calls.filter((c) => c.repo === PUBLIC).map((c) => c.raw).join(), /example\.org|Invented Sender/, 'and the public one never did');
       const rows = await it.ways[way]();
-      assert.deepEqual([rows.length, rows.at(-1).public_issue_number, personal(rows)], [records, 1, []], `${what}, ${way}: an erased sender came back`);
+      assert.deepEqual([rows.length, rows.at(-1).public_issue_number, personal(rows)], [records, 1, []], `${what}, ${way}, ${verified ? '' : 'not '}verified: an erased sender came back`);
     }
   }
 
@@ -730,7 +759,7 @@ async function checkErasedForever() {
   const it = await scene((file) => !/0012/.test(file));
   await it.site.feedback(other, { cookie: it.account.cookie });
   await it.account.leave();
-  assert.deepEqual(erasedHashes(it.DB), [sha('sender@example.org')], 'Only the hash of the account, also in a database without the table');
+  assert.deepEqual(erasedHashes(it.DB), [[sha('sender@example.org'), 'all']], 'Only the hash of the account, also in a database without the table');
   it.site.github.repos[PUBLIC] = [...HISTORY];
   it.site.github.repos[PRIVATE] = [
     note(1, 'x', '- **Name:** Invented Sender\n- **Email:** `SENDER@Example.org`', linkTo(1)), note(2, 'x', '- **Name:** Invented Sender\n- **Email:** `b@example.org`\n- **Account:** `Sender@example.org`', linkTo(2)),
@@ -754,32 +783,195 @@ async function checkErasedForever() {
   kept.DB.db.exec("CREATE TRIGGER keep_users BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'kept'); END");
   assert.ok((await kept.site.send('/api/account', { method: 'DELETE', cookie: kept.account.cookie, body: { password: PASSWORD } })).status >= 500);
   assert.deepEqual([erasedHashes(kept.DB), kept.site.rows()[0].email], [[], 'reply@example.org']);
-  console.log('  PASS  an erased sender never comes back, by the button or the script: D1 failed, deletion during a report or a sync, another reply address, changed issues, an older database');
+
+  // A sync that runs between the look at the records and the deletion adds the report just then.
+  for (const verified of [true, false]) {
+    const between = await scene(undefined, verified);
+    between.DB.fail = outage;
+    await between.site.feedback(other, { cookie: between.account.cookie });
+    between.DB.fail = () => false;
+    const { batch: write } = between.DB;
+    between.DB.batch = async (statements) => { between.DB.batch = write; assert.equal(personal(await between.ways.button()).length, 3); return write(statements); };
+    await between.account.leave();
+    assert.deepEqual([between.site.rows().length, personal(between.site.rows())], [1, []]);
+  }
+
+  // The first version of the table had no scope. What it has came from verified accounts.
+  const first = (file) => !/0012/.test(file);
+  const old = 'CREATE TABLE erased_contact_hashes (email_hash TEXT PRIMARY KEY, erased_at TEXT NOT NULL DEFAULT (datetime(\'now\')))';
+  for (const by of ['the sync', 'the deletion']) {
+    const it = await scene(first, false);
+    it.DB.db.exec(old);
+    it.DB.db.prepare('INSERT INTO erased_contact_hashes (email_hash) VALUES (?)').run(sha('reply@example.org'));
+    await it.site.feedback(other, { cookie: it.account.cookie });
+    if (by === 'the deletion') await it.account.leave();
+    clear(it);
+    assert.deepEqual([(await it.ways.button()).length, personal(it.site.rows())], [1, []], by);
+    assert.deepEqual(erasedHashes(it.DB), [...(by === 'the deletion' ? [[sha('sender@example.org'), 'account_only']] : []), [sha('reply@example.org'), 'all']], by);
+  }
+  console.log('  PASS  an erased sender never comes back, verified or not, by the button or the script: D1 failed or was away, deletion during a report or a sync, another reply address, changed issues, an older database');
+}
+
+/** Codex: while D1 was away, the private note did not name the account of the sender. The signed cookie does. */
+async function checkSessionWithoutD1() {
+  const lookup = (sql) => /^SELECT session_version/.test(sql);
+  const scene = async () => {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
+    const { admin } = await sessions(site);
+    const account = await join(site, 'sender@example.org');
+    return { site, DB: site.env.DB, ways: await syncWays(site, admin), account, noteOf: () => site.github.repos[PRIVATE].at(-1)?.body ?? '' };
+  };
+  const other = { ...REPORT, screenshot: undefined, name: '', email: 'reply@example.org' };
+  const ACCOUNT = /^- \*\*Account:\*\* `sender@example\.org`$/m;
+
+  // D1 is away. A sender who typed nothing can still get an answer, as on any other day.
+  const away = await scene();
+  away.DB.fail = () => true;
+  for (const [body, email] of [[other, 'reply@example.org'], [{ ...other, email: '' }, 'sender@example.org']]) {
+    assert.equal((await away.site.feedback(body, { cookie: away.account.cookie })).status, 200);
+    assert.match(away.noteOf(), ACCOUNT);
+    assert.ok(away.noteOf().includes(`- **Name:** Invented Sender\n- **Email:** \`${email}\`\n`), away.noteOf());
+    assert.ok(away.site.emails.at(-1).text.includes('sender@example.org'), 'The email names the account too');
+  }
+  assert.doesNotMatch(away.site.github.calls.filter((c) => c.repo === PUBLIC).map((c) => c.raw).join(), /example\.org|Invented Sender/);
+  // Only a cookie that this site signed, and that is not too old.
+  const [name, value] = away.account.cookie.split(/=(.*)/s);
+  const [payload, signature] = value.split('.');
+  const claims = JSON.parse(Buffer.from(payload, 'base64url'));
+  const forged = Buffer.from(JSON.stringify({ ...claims, email: 'victim@example.org' })).toString('base64url');
+  const { signCookiePayload } = await vite.ssrLoadModule('/worker/index.ts');
+  const expired = await signCookiePayload({ ...claims, exp: 1 }, away.site.env.SESSION_SECRET);
+  const native = await signCookiePayload({ ...claims, v: 2 }, away.site.env.SESSION_SECRET);
+  for (const [what, cookie] of [['none', ''], ['another address', `${name}=${forged}.${signature}`], ['no signature', `${name}=${payload}`], ['expired', `${name}=${expired}`], ['a token of an app', `${name}=${native}`]]) {
+    assert.equal((await away.site.feedback(other, { cookie })).status, 200, what);
+    assert.match(away.noteOf(), /- \*\*Email:\*\* `reply@example\.org`/, what);
+    assert.doesNotMatch(away.noteOf(), /Account:|sender@|victim@/, what);
+  }
+
+  // Only the lookup fails. The record gets its account all the same.
+  const partly = await scene();
+  partly.DB.fail = lookup;
+  assert.equal((await partly.site.feedback({ ...other, screenshot: REPORT.screenshot }, { cookie: partly.account.cookie })).status, 200);
+  const [row] = partly.site.rows();
+  assert.deepEqual([row.user_id, row.email, row.account_email, row.screenshot_size], [partly.DB.db.prepare("SELECT id FROM users WHERE email = 'sender@example.org'").get().id, 'reply@example.org', 'sender@example.org', 3]);
+
+  for (const [what, end] of [
+    ['deleted', (it) => it.account.leave()],
+    ['signed out everywhere', (it) => it.DB.db.exec("UPDATE users SET session_version = session_version + 1 WHERE email = 'sender@example.org'")],
+  ]) {
+    // D1 says that the session has ended, so the cookie does not count.
+    const it = await scene();
+    await end(it);
+    letTimePass(it.site);
+    await it.site.feedback(other, { cookie: it.account.cookie });
+    assert.deepEqual([it.site.rows()[0].user_id, it.site.rows()[0].account_email], [null, ''], what);
+    assert.doesNotMatch(it.noteOf(), /Account:|sender@/, what);
+    // D1 could not say so, but it does not save the record either.
+    it.DB.fail = lookup;
+    it.DB.db.exec('DELETE FROM feedback_contacts');
+    assert.equal((await it.site.feedback(other, { cookie: it.account.cookie })).status, 200, what);
+    assert.deepEqual(it.site.rows(), [], what);
+    assert.match(it.noteOf(), ACCOUNT, what);
+    // An old cookie of a deleted account, on another device, long after: a verified account stays erased.
+    it.DB.fail = () => false;
+    const last = (await it.ways.button()).at(-1);
+    assert.deepEqual([last.email, last.account_email], what === 'deleted' ? ['', ''] : ['reply@example.org', 'sender@example.org'], what);
+  }
+  console.log('  PASS  while D1 is away, the signed cookie names the account in the private note; a forged, expired or ended session never does when D1 can tell');
 }
 
 /** Codex: anybody could sign up with the address of another person, or type it, delete the account, and so hide that person's details. */
 async function checkNoSuppression() {
+  const attacks = {
+    'an account that was never verified': async (site) => {
+      const it = await join(site, 'victim@example.org', false);
+      await site.feedback({ ...REPORT, name: 'Attacker', email: '' }, { cookie: it.cookie });
+      await it.leave();
+      return [[sha('victim@example.org'), 'account_only']];
+    },
+    'a verified account that typed the address': async (site) => {
+      const it = await join(site, 'attacker@example.org');
+      await site.feedback({ ...REPORT, name: 'Attacker', email: 'victim@example.org' }, { cookie: it.cookie });
+      await it.leave();
+      return [[sha('attacker@example.org'), 'all']];
+    },
+  };
+  const start = async () => {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
+    const { admin } = await sessions(site);
+    return { site, DB: site.env.DB, ways: await syncWays(site, admin) };
+  };
+  const fromVictim = { ...REPORT, details: 'From the victim', name: 'Invented Victim', email: 'victim@example.org' };
+  const split = (rows) => [rows.filter((r) => r.excerpt.startsWith('From the victim')), rows.filter((r) => !r.excerpt.startsWith('From the victim'))];
+
   for (const way of ['button', 'script']) {
-    for (const [what, attack, own] of [
-      ['an account that was never verified', async (site) => { const it = await join(site, 'victim@example.org', false); await site.feedback({ ...REPORT, name: 'Attacker', email: '' }, { cookie: it.cookie }); await it.leave(); }],
-      ['a verified account that typed the address', async (site) => { const it = await join(site, 'attacker@example.org'); await site.feedback({ ...REPORT, name: 'Attacker', email: 'victim@example.org' }, { cookie: it.cookie }); await it.leave(); }, true],
-    ]) {
-      const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
-      const { admin } = await sessions(site);
-      const ways = await syncWays(site, admin);
-      await attack(site);
-      assert.deepEqual(erasedHashes(site.env.DB), own ? [sha('attacker@example.org')] : [], what);
-      assert.deepEqual(personal(site.rows()), [], `${what}: its own record is cleared`);
-      // The victim's report, sent before or after, is only on GitHub.
-      await site.feedback({ ...REPORT, details: 'From the victim', name: 'Invented Victim', email: 'victim@example.org' });
-      site.env.DB.db.exec('DELETE FROM feedback_contacts');
-      const rows = await ways[way]();
-      const victim = rows.find((r) => r.excerpt.startsWith('From the victim'));
-      assert.deepEqual([victim.name, victim.email], ['Invented Victim', 'victim@example.org'], `${what}, ${way}: it hid the contact details of somebody else`);
-      if (own) assert.deepEqual(personal(rows.filter((r) => r !== victim)), [], 'Its own report stays erased');
+    for (const [what, attack] of Object.entries(attacks)) {
+      // The victim's report, without an account, is only on GitHub, or was imported before. It can be older or newer than the attack.
+      for (const when of ['before', 'imported before', 'after']) {
+        const { site, DB, ways } = await start();
+        if (when !== 'after') await site.feedback(fromVictim);
+        if (when === 'imported before') { DB.db.exec('DELETE FROM feedback_contacts'); await ways[way](); }
+        const hashes = await attack(site);
+        assert.deepEqual(erasedHashes(DB), hashes, what);
+        assert.deepEqual(personal(split(site.rows())[1]), [], `${what}: its own record is cleared`);
+        if (when === 'after') await site.feedback(fromVictim);
+        if (when !== 'imported before') DB.db.exec('DELETE FROM feedback_contacts');
+        const [[victim], own] = split(await ways[way]());
+        assert.deepEqual([victim.name, victim.email], ['Invented Victim', 'victim@example.org'], `${what}, ${when}, ${way}: it hid the contact details of somebody else`);
+        assert.deepEqual([own.length, personal(own)], [1, []], `${what}, ${when}, ${way}: its own report stays erased`);
+      }
     }
+
+    // Later the victim gets an account, and D1 loses a report that it sent. The attacker's deletion is not about that account.
+    const { site, DB, ways } = await start();
+    await attacks['an account that was never verified'](site);
+    letTimePass(site);
+    const victim = await join(site, 'victim@example.org');
+    await site.feedback({ ...fromVictim, email: 'reply@example.org' }, { cookie: victim.cookie });
+    DB.db.exec('DELETE FROM feedback_contacts');
+    const [[later], own] = split(await ways[way]());
+    assert.deepEqual([later?.email, later?.account_email, personal(own)], ['reply@example.org', 'victim@example.org', []], `${way}: an older deletion hid a report of the next account with this address`);
+    // When that account goes too, everything of it goes, and no unverified account can undo that.
+    await victim.leave();
+    DB.db.exec('DELETE FROM feedback_contacts');
+    assert.deepEqual(personal(await ways[way]()), []);
+    await (await join(site, 'victim@example.org', false)).leave();
+    assert.deepEqual(erasedHashes(DB), [[sha('victim@example.org'), 'all']]);
   }
-  console.log('  PASS  only a verified address of a deleted account counts: no unverified or typed address can hide the contact details of another person');
+
+  // Unverified twice: the second deletion counts for the reports in between.
+  const twice = await start();
+  await (await join(twice.site, 'sender@example.org', false)).leave();
+  letTimePass(twice.site);
+  const again = await join(twice.site, 'sender@example.org', false);
+  await twice.site.feedback({ ...REPORT, email: 'reply@example.org' }, { cookie: again.cookie });
+  await again.leave();
+  twice.DB.db.exec('DELETE FROM feedback_contacts');
+  assert.deepEqual([(await twice.ways.button()).length, personal(twice.site.rows())], [1, []]);
+
+  // Sign-up takes an address that only looks like that of the victim as another one, and both have the same hash.
+  for (const [mine, lookalike] of [
+    ['victim@example.org', 'vic\u200Btim@example.org'], ['vic\u200Btim@example.org', 'victim@example.org'], ['jos\u00E9@example.org', 'jose\u0301@example.org'], ["o'neil@example.org", 'o`neil@example.org'], ['o`neil@example.org', "o'neil@example.org"],
+  ]) {
+    const { site, DB, ways } = await start();
+    const victim = await join(site, mine);
+    for (const details of ['From the victim, imported', 'From the victim, only on GitHub']) {
+      await site.feedback({ ...fromVictim, details, email: 'reply@example.org' }, { cookie: victim.cookie });
+      DB.db.exec('DELETE FROM feedback_contacts');
+      if (details.endsWith('imported')) await ways.button();
+    }
+    await ways.button();
+    DB.db.exec("DELETE FROM feedback_contacts WHERE excerpt LIKE '%only on GitHub%'");
+    const attacker = await join(site, lookalike, false);
+    await site.feedback({ ...REPORT, details: 'Mine', name: 'Attacker', email: '' }, { cookie: attacker.cookie });
+    await attacker.leave();
+    assert.deepEqual(erasedHashes(DB), [], lookalike);
+    const [victims, own] = split(await ways.button());
+    assert.deepEqual([victims.map((r) => [r.name, r.email]), personal(own)], [Array(2).fill(['Invented Victim', 'reply@example.org']), []], JSON.stringify([mine, lookalike]));
+    await victim.leave();
+    assert.deepEqual(personal(split(site.rows())[0]), [], 'The victim itself can erase them');
+  }
+  console.log('  PASS  no account can hide the contact details of another person: not with an address that it never verified or only typed, not for later accounts, and not with a lookalike');
 }
 
 /** Codex: an address with `&amp;` or an invisible character read back differently, so its hash was missed. */
@@ -789,6 +981,8 @@ async function checkAddresses() {
   const ways = await syncWays(site, admin);
   for (const [account, typed = [account]] of [
     ['nine@example.org', ['nine@\u200Bexample.org', '\u200Bni\u200Dne@example.org\uFEFF', 'ni\u00ADne@exam\u2060ple.org', '\u202Bnine@example.org\u202C', '\u200Enine@example.org\u200F', 'NINE@Example.ORG', ' nine@example.org ', 'nine@example.o\u034Frg', 'ni\uFE0Fne@example.org', `${'\u200B'.repeat(600)}nine@example.org`]],
+    // An accent apart from its letter, and capitals that SQLite does not know.
+    ['caf\u00E9@example.org', ['cafe\u0301@example.org', 'cafe\u200B\u0301@example.org', 'cafe\u034F\u0301@example.org', 'CAF\u00C9@example.org', 'CAFE\u200B\u0301@Example.org']], ['\u0438\u0432\u0430\u043D@example.org', ['\u0418\u0412\u0410\u041D@example.org']],
     ['a&b@example.org'], ['a&amp;b@example.org'], ['a&amp;amp;b@example.org'], ['a&lt;b@example.org'], ['a<b@example.org'], ['a&#64;b@example.org'], ['o`neil@example.org'], ['`x`@example.org'], ['``x@example.org'], ['a\\b@example.org'], ['a[b]c@example.org'],
     ["o'neil@example.org"], ['*x*_y_@example.org'], ['jos\u00E9@example.org', ['jos\u00E9@example.org', 'jose\u0301@example.org']], ['x@example.org`'], ['שלום@example.org'],
   ]) {
@@ -800,7 +994,7 @@ async function checkAddresses() {
       const { email: saved } = site.rows().at(-1);
       const contact = await parsePrivateContact(site.github.repos[PRIVATE][0], PUBLIC);
       assert.equal(contact.email, saved, `${JSON.stringify(email)} must come back as D1 has it, or a reply goes to another address`);
-      assert.equal(saved.toLowerCase(), account, JSON.stringify(email));
+      assert.equal(saved, account, JSON.stringify(email));
       assert.equal(contact.emailHash, await emailHash(account), JSON.stringify(email));
     }
     await owner.leave();
@@ -822,6 +1016,32 @@ async function checkAddresses() {
   assert.deepEqual(personal(site.rows()), []);
   site.env.DB.db.exec('DELETE FROM feedback_contacts');
   assert.deepEqual([(await ways.button()).length, personal(site.rows())], [2, []]);
+  // Records from before, with an address as it was typed. The update of the database alone would miss them.
+  const { DB } = site.env;
+  const old = (user, email, account) => DB.db.prepare("INSERT INTO feedback_contacts (user_id, name, email, account_email, category, title, excerpt) VALUES (?, 'Old', ?, ?, 'bug', 'Old', '')").run(user, email, account);
+  for (const verified of [true, false]) {
+    DB.db.exec('DELETE FROM feedback_contacts');
+    const cafe = await join(site, 'caf\u00E9@example.org', verified);
+    const [first, second] = DB.db.prepare('SELECT id FROM users ORDER BY id LIMIT 2').all().map((r) => r.id);
+    old(null, 'reply@example.org', 'CAF\u00C9@example.org');
+    old(null, 'reply@example.org', 'cafe\u200B\u0301@example.org');
+    old(null, 'CAF\u00C9@Example.org', '');
+    old(first, 'cafe\u0301@example.org', '');
+    old(second, 'reply@example.org', 'CAF\u00C9@example.org');
+    old(null, 'cafe@example.org', '');
+    old(second, 'reply@example.org', 'caf\u00E9@example.org');
+    old(null, 'caf\u00E9@example.org', '');
+    for (let i = 0; i < 150; i++) old(null, '', 'CAF\u00C9@example.org');
+    await cafe.leave();
+    // Without a verified address, a record of another account or with a typed address is not touched.
+    assert.deepEqual(site.rows().map((r) => Boolean(r.name)), [false, false, !verified, !verified, !verified, true, !verified, !verified, ...Array(150).fill(false)], `${verified}`);
+  }
+  // Writing it again changes nothing, whatever the letters.
+  for (let code = 1; code < 0x30000; code++) {
+    if (code >= 0xD800 && code < 0xE000) continue;
+    const once = canonicalEmail(`a${String.fromCodePoint(code)}\u200B\u0301@example.org`);
+    if (once !== canonicalEmail(once)) assert.fail(`U+${code.toString(16)} is not stable`);
+  }
   // Only invisible characters, or nothing that is an address without them.
   for (const email of ['a\u200B@\u200B.', '\u200B@example.org']) assert.equal((await site.feedback({ ...REPORT, email })).status, 400, JSON.stringify(email));
   assert.equal(await emailHash(' \u200B'), '', 'No address has no hash');
@@ -899,7 +1119,12 @@ async function checkMatching() {
   const elsewhere = { ...REPORT.context, era: 'Mishkan', eraId: 'mishkan' };
   const otherPage = { ...REPORT.context, pageUrl: `${SITE}/?seq=tamid` };
   for (const [what, scene, expected, linked] of [
-    ['renamed', async (it) => { await loseLinks(it.site, () => titleOnly(it, 'Broken')); editIssue(it.issues[0], { title: 'The gate is broken' }); }, [0, 1, 0, 0], [[1, 'Broken']]],
+    ['another prefix', async (it) => { await loseLinks(it.site, () => titleOnly(it, 'Broken')); editIssue(it.issues[0], { title: '[Bug] Broken' }); }, [0, 1, 0, 0], [[1, 'Broken']]],
+    ['another prefix and other labels, with words', async (it) => { await loseLinks(it.site, () => it.report('Words')); editIssue(it.issues[0], { title: '[Bug] Menorah lamp direction', labels: [{ name: 'bug' }] }); }, [0, 1, 0, 0], [[1, 'Menorah lamp direction']]],
+    ['another prefix and another name', async (it) => { await loseLinks(it.site, () => titleOnly(it, 'Broken')); editIssue(it.issues[0], { title: '[Bug] The gate is broken' }); }, [0, 1, 0, 0], [[1, 'Broken']]],
+    ['an unknown prefix, with words', async (it) => { await loseLinks(it.site, () => it.report('Words')); editIssue(it.issues[0], { title: '[Halacha] Menorah lamp direction' }); }, [0, 1, 0, 0], [[1, 'Menorah lamp direction']]],
+    ['two categories, and one got the prefix of the other', async (it) => { await loseLinks(it.site, async () => { await titleOnly(it, 'Broken'); await titleOnly(it, 'Broken', undefined, { category: 'bug' }); }); editIssue(it.issues[0], { title: '[Bug] Broken' }); }, [0, 2, 0, 0], [[1, 'Broken'], [2, 'Broken']]],
+    ['renamed, and no other text', async (it) => { await loseLinks(it.site, () => titleOnly(it, 'Broken')); editIssue(it.issues[0], { title: 'The gate is broken' }); }, [0, 1, 0, 0], [[1, 'Broken']]],
     ['one renamed, one not', async (it) => { await loseLinks(it.site, async () => { await titleOnly(it, 'Broken'); await titleOnly(it, 'Dark'); }); editIssue(it.issues[0], { title: 'The gate is broken' }); }, [0, 2, 0, 0], [[1, 'Broken'], [2, 'Dark']]],
     ['the later one renamed', async (it) => { await loseLinks(it.site, async () => { await titleOnly(it, 'Broken'); await titleOnly(it, 'Dark'); }); editIssue(it.issues[1], { title: 'Too dark' }); }, [0, 2, 0, 0], [[1, 'Broken'], [2, 'Dark']]],
     ['both renamed, in different eras', async (it) => { await loseLinks(it.site, async () => { await titleOnly(it, 'Broken'); await titleOnly(it, 'Dark', elsewhere); }); it.issues.forEach((i) => editIssue(i, { title: `New ${i.number}` })); }, [0, 2, 0, 0], [[1, 'Broken'], [2, 'Dark']]],
@@ -940,7 +1165,8 @@ async function checkMatching() {
     await it.report('Later');
   });
   editIssue(it.issues[2], { body: it.issues[2].body.replace('One  line\n\nand', 'One line \r\nand') });
-  editIssue(it.issues[3], { title: '[Visual] Menorah lamp direction' });
+  // Another category in the form, and the same one now in the title.
+  editIssue(it.issues[3], { title: '[Visual] Menorah lamp direction', body: it.issues[3].body.replace('**🐞 Bug / Performance**', '**🎨 3D Visual / Realism**') });
   it.DB.db.exec("UPDATE feedback_contacts SET created_at = datetime(created_at, '-1 hour') WHERE excerpt = 'Later'");
   it.issues.reverse();
   assert.deepEqual(counts(await it.sync()), [2, 3, 0, 0]);
@@ -975,6 +1201,15 @@ async function checkParsing() {
   for (const link of [`[#1 — x](https://evil.example/${PUBLIC}/issues/1)`, `[#1 — x](https://github.com/${PUBLIC}/pull/1)`, `[#1 — x](https://github.com/${PUBLIC}/issues/1/../../../../evil/x/issues/1)`, `#1`, `[#1 — x](https://github.com/${PUBLIC}/issues/1) and more`]) {
     assert.deepEqual((await read(PUBLIC, issues, [note(1, '[Contact] #1: x', '- **Email:** `a@example.org`', `- **Public issue:** ${link}`)]))[1], [], link);
   }
+  // The category is the one that the sender chose, not what the title says now, and not what the sender wrote in the text.
+  const parsed = (title, body, labels = []) => { const report = parseFeedbackIssue(issue(1, title, body, { labels: labels.map((name) => ({ name })) }), PUBLIC, new Set([SITE])); return [report.category, report.title]; };
+  const torah = '**📜 Torah / Halachic Accuracy**\r\n\r\n';
+  const words = `### Description\r\n**🐞 Bug / Performance**${FOOTER}`;
+  assert.deepEqual(parsed('[Bug] Gate', torah + words, ['bug']), ['torah', 'Gate']);
+  assert.deepEqual(parsed('[Visual] Gate', `Moved from #3.\n\n${torah}${words}`), ['torah', 'Gate']);
+  assert.deepEqual(parsed('[Visual] Gate', words, ['torah-accuracy']), ['visual', 'Gate'], 'Without a badge, the title decides');
+  assert.deepEqual(parsed('Gate', `**📜**\n\n${words}`, ['torah-accuracy']), ['torah', 'Gate'], 'and then the label');
+  assert.deepEqual(parsed('Gate', words), ['suggestion', 'Gate']);
   console.log('  PASS  only issues that the form wrote are imported, and only private notes about an issue of this repository count');
 }
 
@@ -1266,6 +1501,7 @@ try {
     await checkSyncTrouble(synced);
     await checkErasure();
     await checkErasedForever();
+    await checkSessionWithoutD1();
     await checkNoSuppression();
     await checkAddresses();
     await checkMatching();

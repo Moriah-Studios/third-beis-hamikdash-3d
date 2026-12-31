@@ -60,6 +60,8 @@ export interface FeedbackContactInsert {
   name: string;
   email: string;
   accountEmail: string;
+  /** Instead of `userId`, when the session cookie is genuine but D1 did not answer whether the session still counts. */
+  unconfirmed?: { email: string; sessionVersion: number | null };
   category: string;
   title: string;
   excerpt: string;
@@ -217,6 +219,14 @@ async function ensureFeedbackColumns(db: D1Database, columns: readonly string[])
   }
 }
 
+/** Creates `erased_contact_hashes`, or adds the column that its first version did not have. */
+export async function ensureErasedContacts(db: D1Database): Promise<void> {
+  await db.prepare(ERASED_CONTACTS_DDL).run();
+  const { results } = await db.prepare('PRAGMA table_info(erased_contact_hashes)').all<{ name: string }>();
+  if (results.some(({ name }) => name === 'scope')) return;
+  await ensureFeedbackColumns(db, ["ALTER TABLE erased_contact_hashes ADD COLUMN scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'account_only'))"]);
+}
+
 function isMissingIssueColumnError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return /public_issue_number|public_issue_url/i.test(msg) && /no such column|has no column/i.test(msg);
@@ -247,16 +257,19 @@ export async function recordFeedbackContact(
     const id = result?.results?.[0]?.id ?? result?.meta?.last_row_id;
     return typeof id === 'number' && id > 0 ? id : null;
   };
+  const { unconfirmed } = entry;
   const insert = async (): Promise<number | null> => {
+    // No user has the id 0, so D1 refuses the record of an account that is gone or of a session that ended.
+    const user = unconfirmed ? 'COALESCE((SELECT id FROM users WHERE email = ? AND session_version = ?), 0)' : '?';
     const write = db.prepare(
       `INSERT INTO feedback_contacts (
          user_id, name, email, account_email, category, title, excerpt,
          public_issue_number, public_issue_url, source_id, era, page_url, status,
          screenshot_mime, screenshot_size, screenshot_data, console_logs
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
+       ) VALUES (${user}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
        RETURNING id`,
     ).bind(
-      entry.userId ?? null,
+      ...(unconfirmed ? [unconfirmed.email, unconfirmed.sessionVersion] : [entry.userId ?? null]),
       entry.name,
       entry.email,
       entry.accountEmail,
@@ -326,7 +339,7 @@ async function storeGitHubFeedback(
   db: D1Database,
   { reports, contacts, warnings }: GitHubFeedback,
 ): Promise<{ imported: number; updated: number; skipped: number; total: number; privateMatched: number; warnings: string[] }> {
-  await db.prepare(ERASED_CONTACTS_DDL).run();
+  await ensureErasedContacts(db);
   // Descending, so that the oldest record of a number wins, as in `urlStatement`.
   const linked = async (): Promise<Map<number | null, string>> => new Map((await withFeedbackSchema(db, () => db.prepare(
     `SELECT public_issue_number, public_issue_url FROM feedback_contacts

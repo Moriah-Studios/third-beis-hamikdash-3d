@@ -124,17 +124,22 @@ export function contactRepo(config: FeedbackGitHubConfig): { repo: string; token
 /** Characters that nobody can see, such as a zero-width space that came along with a copied address. */
 const INVISIBLE_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
-/** The one way to write an address: for the form, for a private note and for `emailHash`. It keeps the case of the letters. */
+/**
+ * The one way to write an address: for the form, for a private note, for a record and for `emailKey`. Small letters are made here,
+ * because SQLite knows only those of ASCII. Invisible characters go first: one between a letter and its accent keeps them apart.
+ */
 export function canonicalEmail(email: string): string {
-  return email.normalize('NFC').replace(INVISIBLE_RE, '').trim();
+  return email.replace(INVISIBLE_RE, '').trim().toLowerCase().normalize('NFC');
 }
 
-/**
- * SHA-256 of an email address, for `erased_contact_hashes`, or '' for an empty one. Notes from before `code()` kept backticks have
- * an apostrophe instead, so both give the same hash.
- */
+/** Two addresses are the same when their keys are. Notes from before `code()` kept backticks have an apostrophe instead. */
+export function emailKey(email: string): string {
+  return canonicalEmail(email).replace(/`/g, "'");
+}
+
+/** SHA-256 of an email address, for `erased_contact_hashes`, or '' for an empty one. */
 export async function emailHash(email: string): Promise<string> {
-  const key = canonicalEmail(email).toLowerCase().replace(/`/g, "'");
+  const key = emailKey(email);
   if (!key) return '';
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -219,7 +224,10 @@ export function parseFeedbackIssue(issue: Json, repo: string, siteOrigins: Reado
   if (footer < 0 && (description < 0 || !CONTEXT_HEADINGS.some((heading) => lines.lastIndexOf(heading) > description))) return null;
   const labels = (Array.isArray(issue.labels) ? issue.labels : [])
     .map((label: unknown) => (typeof label === 'string' ? label : String((label as Json | null)?.name ?? '')));
-  const category = named || categories.find((id) => labels.includes(FEEDBACK_CATEGORIES[id].label)) || 'suggestion';
+  // The badge above the description is what the sender chose. The title and the labels are easily changed on GitHub.
+  const top = lines.slice(0, Math.max(description, 1));
+  const category = categories.find((id) => top.includes(`**${FEEDBACK_CATEGORIES[id].badge}**`))
+    || named || categories.find((id) => labels.includes(FEEDBACK_CATEGORIES[id].label)) || 'suggestion';
 
   // The form writes its own sections after the sender's words, so the last heading of each kind is the real one.
   const rule = footer < 0 ? -1 : lines.lastIndexOf('---', footer);
@@ -384,16 +392,26 @@ export interface SqlStatement {
 }
 
 /**
- * Verified addresses of deleted accounts, as `emailHash`. The private notes on GitHub still have those addresses, so without this
- * list a sync would bring them back with any report that has no record. Migration 0012 is the same.
+ * Addresses of deleted accounts, as `emailHash`. The private notes on GitHub still have those addresses, so without this list a sync
+ * would bring them back with any report that has no record. Migration 0012 is the same.
+ *
+ * `all`: the account had verified its address, so every note with it, as the address or as the account, is about that person.
+ * `account_only`: it had not, so the address can belong to somebody else. Only the reports that this account sent are left out: those
+ * that name it as the account and are not newer than its deletion. Later ones are from another account with the same address.
  */
 export const ERASED_CONTACTS_DDL = `CREATE TABLE IF NOT EXISTS erased_contact_hashes (
   email_hash TEXT PRIMARY KEY,
+  scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'account_only')),
   erased_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`;
 
-export function eraseStatement(hash: string): SqlStatement {
-  return { sql: 'INSERT OR IGNORE INTO erased_contact_hashes (email_hash) VALUES (?1)', args: [hash] };
+/** `all` stays `all`. After a second unverified account with one address, the later deletion counts. */
+export function eraseStatement(hash: string, scope: 'all' | 'account_only'): SqlStatement {
+  return {
+    sql: `INSERT INTO erased_contact_hashes (email_hash, scope) VALUES (?1, ?2)
+ON CONFLICT (email_hash) DO UPDATE SET scope = excluded.scope, erased_at = excluded.erased_at WHERE scope = 'account_only'`,
+    args: [hash, scope],
+  };
 }
 
 /** The form saves a record and then files its issue, so the record is the older one. This allows for clocks that differ. */
@@ -446,9 +464,13 @@ RETURNING id`,
   };
 }
 
-/** Adds a report that no record can be. The contact details stay out when either address is in `erased_contact_hashes`. */
+/**
+ * Adds a report that no record can be. The contact details stay out when `erased_contact_hashes` has the sender. An account can be
+ * deleted while its report is on the way to GitHub, so an issue may be a little newer than the deletion.
+ */
 function insertStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
-  const unlessErased = (value: string): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash IN (?14, ?15)) THEN '' ELSE ${value} END`;
+  const unlessErased = (value: string): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes
+    WHERE (scope = 'all' AND email_hash IN (?14, ?15)) OR (email_hash = ?15 AND ?13 <= datetime(erased_at, '+${SAVED_BEFORE_S} seconds'))) THEN '' ELSE ${value} END`;
   return {
     sql: `INSERT INTO feedback_contacts (
   public_issue_number, public_issue_url, name, email, account_email, category, title, excerpt, source_id, era, page_url, status, created_at

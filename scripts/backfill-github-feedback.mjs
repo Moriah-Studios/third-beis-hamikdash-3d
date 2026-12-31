@@ -13,8 +13,8 @@
  * The SQL can run more than once. It adds nothing twice and never changes a status, a text or a reply.
  *
  * `--with-private` adds the names and email addresses from PRIVATE_GITHUB_REPO, but only to records that the SQL creates. A record
- * that exists never gets them, because they may have been erased when somebody deleted their account. A new record gets them only
- * when neither the address nor the account of the sender is in `erased_contact_hashes` of the database. If the private notes cannot all be read, no file is written.
+ * that exists never gets them, because they may have been erased when somebody deleted their account. A new record does not get them
+ * when `erased_contact_hashes` of the database has the sender. If the private notes cannot all be read, no file is written.
  * Keep that SQL file out of the repository, and delete it afterwards. Only you can read it.
  *
  * Reports that look the same and come from the same minutes may be left out, because it is not clear which saved record belongs to
