@@ -255,7 +255,7 @@ export async function checkNativeAuth(vite) {
 
     // The cross-site check gives way to a valid token, and only when no cookie came along.
     const note = { title: 'Azarah', payload: {} };
-    const cookie = `${SESSION_COOKIE}=${await mod.signCookiePayload({ v: 1, sub: user.sub, email: user.email, name: 'Chaya', authProvider: 'google_oidc', sv: 1, iat: 1, exp: 4102444800 }, env.SESSION_SECRET)}`;
+    const cookie = `${SESSION_COOKIE}=${await mod.signCookiePayload({ v: 1, sub: user.sub, email: user.email, name: 'Chaya', authProvider: 'google_oidc', sv: 1, iat: Math.floor(Date.now() / 1000), exp: 4102444800 }, env.SESSION_SECRET)}`;
     assert.deepEqual(await errorOf(await app('/api/tours', { method: 'POST', token, headers: { Cookie: cookie }, body: note })), [403, 'origin_not_allowed'], 'token and cookie together are refused');
     assert.deepEqual(await errorOf(await app('/api/tours', { method: 'POST', headers: { Cookie: cookie }, body: note })), [403, 'origin_not_allowed'], 'a cookie from the app origin is refused');
     const noHeader = await send('/api/tours', { method: 'POST', headers: { Origin: APP, Cookie: cookie, 'Content-Type': 'application/json' }, body: note });
@@ -355,6 +355,25 @@ export async function checkNativeAuth(vite) {
     assert.equal((await app('/api/account', { method: 'DELETE', token: left, body: { password: leaving.password } })).status, 200);
     const { token: next } = await (await app('/auth/register', { method: 'POST', body: leaving })).json();
     assert.deepEqual([(await app('/api/tours', { token: left })).status, (await app('/api/tours', { token: next })).status], [401, 200]);
+
+    // A token from before it had the id: it works for the account that it was made for, and gets the id when it is renewed. An
+    // account that began later refuses it, although the address and the session version are the same.
+    const began = (iso) => db.prepare('UPDATE users SET created_at = ? WHERE email = ?').run(iso, leaving.email);
+    const issued = Math.floor(Date.now() / 1000) - 3600;
+    const { uid, ...withoutId } = JSON.parse(Buffer.from(next.split('.')[0], 'base64url'));
+    const early = await mod.signCookiePayload({ ...withoutId, iat: issued }, env.SESSION_SECRET);
+    began(new Date((issued - 60) * 1000).toISOString());
+    assert.equal((await app('/api/tours', { token: early })).status, 200, 'the account was there first');
+    const renamed = await (await app('/api/account/profile', { method: 'PATCH', token: early, body: { name: 'Chaya' } })).json();
+    assert.equal(uidOf(renamed.token), uid);
+    for (const route of ['/api/tours', '/api/account/export']) {
+      for (const [later, status] of [[2, 200], [3, 401], [600, 401]]) {
+        began(new Date((issued + later) * 1000).toISOString());
+        assert.equal((await app(route, { token: early })).status, status, `${route}: the account began ${later} s after the token`);
+      }
+    }
+    assert.equal((await app('/api/account', { method: 'DELETE', token: early, body: { password: leaving.password } })).status, 401);
+    assert.equal((await app('/api/tours', { token: renamed.token })).status, 200, 'the id decides when there is one');
 
     // Without the tables of migration 0009, the app is told so. The website goes on working.
     db.exec('DROP TABLE native_revoked_sessions');

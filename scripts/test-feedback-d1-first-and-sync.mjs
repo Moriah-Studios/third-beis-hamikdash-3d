@@ -839,11 +839,12 @@ async function checkSessionWithoutD1() {
     assert.match(away.noteOf(), /- \*\*Email:\*\* `reply@example\.org`/, what);
     assert.doesNotMatch(away.noteOf(), /Account|sender@|victim@/, what);
   }
-  // A cookie from before the id was in it goes on working, and an id that is none does not count.
+  // A cookie from before the id was in it goes on working, but not while D1 is away. An id that is none does not count.
   for (const change of [{}, { uid: 0 }, { uid: -1 }, { uid: '7' }, { uid: 1.5 }]) {
     const older = `${name}=${await signCookiePayload({ ...before, ...change }, away.site.env.SESSION_SECRET)}`;
     await duringOutage(away.site, other, older);
-    assert.match(away.noteOf(), /^- \*\*Account:\*\* `sender@example\.org`\n\n/m);
+    assert.match(away.noteOf(), /- \*\*Email:\*\* `reply@example\.org`/);
+    assert.doesNotMatch(away.noteOf(), /Account|sender@|Invented Sender/);
     const who = await (await away.site.send('/auth/me', { cookie: older })).json();
     assert.deepEqual([who.signedIn, who.user.id], [true, uid]);
     assert.equal((await away.site.feedback(other, { cookie: older })).status, 200);
@@ -1047,6 +1048,164 @@ async function checkAccountIds() {
   DB.db.exec('DELETE FROM feedback_contacts');
   assert.deepEqual((await ways.button()).map((r) => [r.user_id, r.email]), [[null, 'a@example.org']]);
   console.log('  PASS  the id of the account decides: a lookalike, an old cookie during an outage and a new account with the same address are never mixed up, by the button or the script');
+}
+
+/**
+ * Codex: cookies from before they had the id of the account. Such a cookie counts only when D1 can tell that its account is not a
+ * newer one with the same address. Without D1, it names nobody.
+ */
+async function checkOlderCookies() {
+  const { signCookiePayload } = await vite.ssrLoadModule('/worker/index.ts');
+  const start = async (more) => {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE, ...more });
+    const { admin } = await sessions(site);
+    return { site, DB: site.env.DB, ways: await syncWays(site, admin) };
+  };
+  const now = Math.floor(Date.now() / 1000);
+  /** The same cookie as before there was an id. `more` can change when it was made. */
+  const older = async (site, { cookie }, more) => {
+    const { uid, ...claims } = claimsIn(cookie);
+    assert.ok(uid > 0);
+    return `${cookie.split('=')[0]}=${await signCookiePayload({ ...claims, ...more }, site.env.SESSION_SECRET)}`;
+  };
+  const from = (who, more) => ({ ...REPORT, screenshot: undefined, details: `From ${who}`, name: '', email: '', ...more });
+  const of = (rows, who) => rows.filter((r) => r.excerpt.startsWith(`From ${who}`)).map((r) => [r.user_id, r.name, r.email, r.account_email]);
+  const nobody = [null, '', '', ''];
+  const typed = { name: 'Invented Typed', email: 'typed@example.org' };
+  const asTyped = [null, 'Invented Typed', 'typed@example.org', ''];
+
+  // 1. It is a session of the account that it was made for, and never one of a later account with the same address.
+  {
+    const { site, DB } = await start();
+    const began = ({ id }, seconds) => DB.db.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(new Date(seconds * 1000).toISOString(), id);
+    const state = async (cookie) => [(await (await site.send('/auth/me', { cookie })).json()).signedIn, (await site.send('/api/account/export', { cookie })).status];
+    /** The same session in the app, which sends a token and no cookie. */
+    const inApp = async (cookie) => {
+      const token = await signCookiePayload({ ...claimsIn(cookie), v: 'native1', nid: `device-${nextIp()}` }, site.env.SESSION_SECRET);
+      const headers = { Origin: 'https://localhost', 'X-Mikdash-Native': '1', Authorization: `Bearer ${token}`, 'CF-Connecting-IP': nextIp() };
+      return (await worker.fetch(new Request(`${SITE}/api/account/export`, { headers }), site.env)).status;
+    };
+    const A = await join(site, 'sender@example.org', false);
+    began(A, now - 3600);
+    const old = await older(site, A, { iat: now - 3000 });
+    assert.deepEqual([...await state(old), await inApp(old)], [true, 200, 200], 'Nobody is signed out by the change');
+    await site.feedback(from('A'), { cookie: old });
+    assert.deepEqual(of(site.rows(), 'A'), [[A.id, 'Invented Sender', 'sender@example.org', 'sender@example.org']]);
+    await A.leave();
+    assert.deepEqual([...await state(old), await inApp(old)], [false, 401, 401]);
+    const B = await join(site, 'sender@example.org', false);
+    assert.deepEqual([await state(old), await state(B.cookie), await state(await older(site, B))], [[false, 401], [true, 200], [true, 200]]);
+    assert.deepEqual([await inApp(old), await inApp(B.cookie), await inApp(await older(site, B)), await inApp(A.cookie)], [401, 200, 200, 401], 'The app: old A, B, old B, A');
+    assert.equal((await site.send('/api/account', { method: 'DELETE', cookie: old, body: { password: PASSWORD } })).status, 401);
+    DB.db.exec('DELETE FROM feedback_contacts');
+    await site.feedback(from('A', typed), { cookie: old });
+    assert.deepEqual(of(site.rows(), 'A'), [asTyped]);
+    // The clocks of the Worker and of D1 can differ by two seconds. A time that is missing or cannot be read proves nothing.
+    for (const [after, signedIn] of [[-60, true], [0, true], [2, true], [3, false], [60, false]]) {
+      began(B, now + after);
+      assert.equal((await state(await older(site, B, { iat: now })))[0], signedIn, `the account began ${after} s after the cookie`);
+      assert.equal((await state(B.cookie))[0], true, 'The id decides when there is one');
+    }
+    began(B, now - 60);
+    assert.equal((await state(await older(site, B, { iat: undefined })))[0], false);
+    DB.db.prepare("UPDATE users SET created_at = '' WHERE id = ?").run(B.id);
+    assert.equal((await state(await older(site, B)))[0], false);
+  }
+
+  // 2. While D1 is away, it names nobody: neither the owner of a lookalike address, nor a deleted account ten minutes later.
+  for (const way of ['button', 'script']) {
+    for (const [a, b] of [
+      ['same@example.org', 'sa\u200Bme@example.org'], ['jos\u00E9@example.org', 'jose\u0301@example.org'], ["o'neil@example.org", 'o`neil@example.org'], ['same@example.org', 'same@example.org'],
+    ].flatMap(([x, y]) => (x === y ? [[x, y]] : [[x, y], [y, x]]))) {
+      const what = `${JSON.stringify([a, b])}, ${way}`;
+      const { site, DB, ways } = await start();
+      const A = await join(site, a, false);
+      const ofA = await older(site, A);
+      if (a === b) await A.leave();
+      const B = await join(site, b, false);
+      site.emails.length = 0;
+      await duringOutage(site, from('A'), ofA);
+      await duringOutage(site, from('B'), await older(site, B));
+      const sent = [...site.github.calls.map((c) => c.raw), ...site.emails.map((m) => JSON.stringify(m))].join();
+      assert.doesNotMatch(sent, /Invented Sender|Account ID/, what);
+      for (const email of new Set([a, b, canonicalEmail(a), canonicalEmail(b)])) assert.ok(!sent.includes(email), what);
+      await duringOutage(site, from('B, typed', typed), await older(site, B));
+      if (a !== b) await A.leave();
+      for (const issue of site.github.repos[PUBLIC]) issue.created_at = issue.updated_at = new Date(Date.now() + 600_000).toISOString();
+      for (const again of [false, true]) {
+        if (again) DB.db.exec('DELETE FROM feedback_contacts');
+        const rows = await ways[way]();
+        assert.deepEqual([of(rows, 'A'), of(rows, 'B')], [[nobody], [nobody, asTyped]], what);
+      }
+    }
+  }
+  {
+    // Only the lookup fails. The report is saved as from anybody else.
+    const { site, DB } = await start();
+    const A = await join(site, 'sender@example.org');
+    DB.fail = (sql) => /^SELECT session_version/.test(sql);
+    await site.feedback(from('A', typed), { cookie: await older(site, A) });
+    assert.deepEqual(of(site.rows(), 'A'), [asTyped]);
+  }
+
+  // 3. A site without a database, where Google can sign people in: the id in the cookie still reaches the note.
+  for (const way of ['button', 'script']) {
+    const { site, DB, ways } = await start({ GOOGLE_CLIENT_ID: 'test-client-id', GOOGLE_CLIENT_SECRET: 'test-client-secret' });
+    const [A, B] = [await join(site, 'sender@example.org', false), await join(site, 'other@example.org', false)];
+    delete site.env.DB;
+    for (const [who, cookie] of [['A', A.cookie], ['B', B.cookie], ['C', await older(site, A)]]) {
+      assert.equal((await site.feedback(from(who), { cookie })).status, 200);
+    }
+    const notes = site.github.repos[PRIVATE].map((n) => n.body);
+    for (const [n, { id }, email] of [[0, A, 'sender@example.org'], [1, B, 'other@example.org']]) assert.ok(notes[n].includes(`- **Account:** \`${email}\`\n- **Account ID:** \`${id}\`\n`), notes[n]);
+    assert.doesNotMatch(notes.slice(2).join(), /Account|sender@|Invented Sender/);
+    site.env.DB = DB;
+    await A.leave();
+    const rows = await ways[way]();
+    assert.deepEqual([of(rows, 'A'), of(rows, 'B'), of(rows, 'C')], [[nobody], [[B.id, 'Invented Sender', 'other@example.org', 'other@example.org']], [nobody]], way);
+  }
+  {
+    // The developer on this computer has no cookie at all, and stays the sender.
+    const { site } = await start();
+    Object.assign(site.env, { SESSION_SECRET: undefined, REVIEW_DEV_EMAIL: 'dev@example.org', ALLOWED_ORIGIN: 'http://localhost:8787' });
+    assert.equal((await site.feedback(from('A'), { host: 'http://localhost:8787' })).status, 200);
+    assert.equal(site.rows()[0].account_email, 'dev@example.org');
+  }
+  console.log('  PASS  a cookie from before the id opens only the account that it was made for, and names nobody without D1; the id in a new one reaches the note without a database');
+}
+
+/** Codex: a draft of migration 0012 listed addresses that were never verified, and those hid the details of later senders. */
+async function checkDraftOfErasedList() {
+  for (const way of ['button', 'script']) {
+    const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE });
+    const { admin } = await sessions(site);
+    const ways = await syncWays(site, admin);
+    const { DB } = site.env;
+    DB.db.exec(`DROP TABLE erased_contact_hashes;
+      CREATE TABLE erased_contact_hashes (
+        email_hash TEXT PRIMARY KEY,
+        scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'account_only')),
+        erased_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+    const list = DB.db.prepare('INSERT INTO erased_contact_hashes (email_hash, scope) VALUES (?, ?)');
+    list.run(sha('sender@example.org'), 'account_only');
+    list.run(sha('gone@example.org'), 'all');
+    const again = async () => { DB.db.exec('DELETE FROM feedback_contacts'); return (await ways[way]()).map((r) => [r.excerpt.split('\n')[0], r.user_id, r.name, r.email, r.account_email]); };
+
+    const B = await join(site, 'sender@example.org', false);
+    await duringOutage(site, { ...REPORT, details: 'From B', name: '', email: '' }, B.cookie);
+    await site.feedback({ ...REPORT, details: 'From a visitor' });
+    await site.feedback({ ...REPORT, details: 'From a verified one', email: 'gone@example.org' });
+    const others = [['From a visitor', null, 'Invented Sender', 'sender@example.org', ''], ['From a verified one', null, '', '', '']];
+    assert.deepEqual(await again(), [['From B', B.id, 'Invented Sender', 'sender@example.org', 'sender@example.org'], ...others], `${way}: the draft hid the details of a later sender`);
+    await B.leave();
+    assert.deepEqual(await again(), [['From B', null, '', '', ''], ...others], way);
+
+    // The owner of the address verifies it and leaves. From then on it counts, although the draft has a row for it.
+    await (await join(site, 'sender@example.org')).leave();
+    assert.deepEqual((await again()).map((row) => row.slice(1)), Array(3).fill([null, '', '', '']), `${way}: the row of the draft stood in the way of a verified address`);
+  }
+  console.log('  PASS  the list of a draft of migration 0012 hides no later sender, and still keeps every verified address and every id');
 }
 
 /** Codex: an address with `&amp;` or an invisible character read back differently, so its hash was missed. */
@@ -1581,6 +1740,8 @@ try {
     await checkSessionWithoutD1();
     await checkNoSuppression();
     await checkAccountIds();
+    await checkOlderCookies();
+    await checkDraftOfErasedList();
     await checkAddresses();
     await checkMatching();
     await checkParsing();

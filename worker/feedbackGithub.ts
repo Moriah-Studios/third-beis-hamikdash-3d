@@ -405,8 +405,9 @@ export const ERASED_CONTACTS_DDL = `CREATE TABLE IF NOT EXISTS erased_contact_ha
 /** `users.id` is AUTOINCREMENT, so no later account gets the id of a deleted one. '' for a sender without an account. */
 export const accountKey = (userId: number): string => (userId ? `uid:${userId}` : '');
 
+/** It replaces, because a row with the address of an account that was never verified (see `insertStatement`) must not stand in its way. */
 export function eraseStatement(key: string): SqlStatement {
-  return { sql: 'INSERT OR IGNORE INTO erased_contact_hashes (email_hash) VALUES (?1)', args: [key] };
+  return { sql: 'INSERT OR REPLACE INTO erased_contact_hashes (email_hash) VALUES (?1)', args: [key] };
 }
 
 /** The form saves a record and then files its issue, so the record is the older one. This allows for clocks that differ. */
@@ -462,14 +463,19 @@ RETURNING id`,
 /**
  * Adds a report that no record can be. The contact details stay out when `erased_contact_hashes` has the account or an address of
  * the sender. The id of an account that exists is kept, so that deleting it later also clears this record.
+ *
+ * A draft of migration 0012 had a column `scope`. Its rows with 'account_only' are addresses that the deleted account had not
+ * verified, so they say nothing about a later sender. In the lookup, `scope` is that column where the table has it, and otherwise
+ * the one of `no_scope`, because SQLite looks for a name in the inner query first.
  */
 function insertStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
-  const unlessErased = (value: string, empty = "''"): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash IN (?14, ?15, ?16)) THEN ${empty} ELSE ${value} END`;
+  const unlessErased = (value: string, empty = "''"): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash IN (?14, ?15, ?16) AND scope <> 'account_only') THEN ${empty} ELSE ${value} END`;
   return {
     sql: `INSERT INTO feedback_contacts (
   public_issue_number, public_issue_url, name, email, account_email, user_id, category, title, excerpt, source_id, era, page_url, status, created_at
 ) SELECT ?1, ?2, ${['?3', '?4', '?5'].map((value) => unlessErased(value)).join(',\n  ')},
   ${unlessErased('(SELECT id FROM users WHERE id = ?17)', 'NULL')}, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+FROM (SELECT 'all' AS scope) AS no_scope
 WHERE NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE public_issue_number = ?1)
   AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE ${saved('?6', '?13')}
     AND (${sameWords('?18', '?7')}${canBeRenamed(report) ? ` OR ${maybeRenamed('?10', '?11')}` : ''}))

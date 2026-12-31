@@ -15897,7 +15897,7 @@ async function checkPass117LanguageReview(vite) {
       email,
       name,
       sv,
-      iat: nowSec - 10,
+      iat: nowSec,
       exp: nowSec + 3600,
     }, sessionSecret);
     return `__Host-mikdash_session=${val}`;
@@ -21892,7 +21892,7 @@ async function checkOpusReviewFixes(vite) {
   sqlite.prepare(
     "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('google', 'adm-1', 'admin@mikdash.app', 'Admin', 'admin', 1, 1)",
   ).run();
-  const adminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'adm-1', email: 'admin@mikdash.app', name: 'Admin', authProvider: 'google_oidc', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  const adminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'adm-1', email: 'admin@mikdash.app', name: 'Admin', authProvider: 'google_oidc', sv: 1, iat: nowSec, exp: nowSec + 3600 }, sessionSecret)}`;
 
   // SEC-1: Self-registered unverified password account gets NO language or admin rights even if assigned/listed.
   const squatReg = await worker.fetch(new Request('https://mikdash.app/auth/register', {
@@ -21917,7 +21917,7 @@ async function checkOpusReviewFixes(vite) {
   sqlite.prepare(
     "INSERT INTO users (provider, provider_sub, email, display_name, role, session_version, email_verified) VALUES ('password', 'future-admin@example.org', 'future-admin@example.org', 'Future', 'user', 1, 0)",
   ).run();
-  const futureAdminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'future-admin@example.org', email: 'future-admin@example.org', name: 'Future', authProvider: 'password', sv: 1, iat: nowSec - 5, exp: nowSec + 3600 }, sessionSecret)}`;
+  const futureAdminCookie = `__Host-mikdash_session=${await workerMod.signCookiePayload({ v: 1, sub: 'future-admin@example.org', email: 'future-admin@example.org', name: 'Future', authProvider: 'password', sv: 1, iat: Math.floor(Date.now() / 1000), exp: nowSec + 3600 }, sessionSecret)}`;
   const futureAdminMe = await (await worker.fetch(new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: futureAdminCookie } }), env)).json();
   assert.equal(futureAdminMe.reviewer.isAdmin, false, 'Unverified account must not gain admin rights when added to REVIEW_ADMIN_EMAILS');
 

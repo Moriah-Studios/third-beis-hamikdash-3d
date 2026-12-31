@@ -311,6 +311,8 @@ const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const GOOGLE_CERTS_TTL_MS = 10 * 60 * 1000;
 const OAUTH_TX_TTL_SECONDS = 600;
 const SESSION_TTL_SECONDS = 7 * 24 * 3600;
+/** How much later than a session its account may seem to begin: the clocks of the Worker and of D1 differ a little. */
+const SESSION_BEFORE_ACCOUNT_SECONDS = 2;
 const MIN_SESSION_SECRET_LEN = 32;
 const PBKDF2_ITERATIONS = 100_000;
 const MIN_PASSWORD_LEN = 10;
@@ -575,13 +577,17 @@ async function handleFeedback(
 
   // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
   let signedInIdentity: Awaited<ReturnType<typeof resolveRequestIdentity>> = null;
-  let unconfirmed: Awaited<ReturnType<typeof readSessionCookie>> = null;
+  let unconfirmed: { userId: number; email: string; name: string; sessionVersion: number | null } | null = null;
   try {
-    signedInIdentity = await resolveRequestIdentity(request, env, url);
+    // Without D1, a cookie from before `uid` names only an address, which a deleted account and a later one can share. A sync could
+    // not tell whose details to leave out, so such a report has only what the sender typed. The same goes for the cookie below.
+    const identity = await resolveRequestIdentity(request, env, url);
+    if (identity?.userId || identity?.authProvider === 'local_dev') signedInIdentity = identity;
   } catch {
     // D1 did not answer. The cookie is signed, so it still tells whose report this is. The private note must name the account: only
     // then does a later sync leave the details out if that account is deleted. A session that D1 refuses does not get here.
-    unconfirmed = await readSessionCookie(request, env, url);
+    const session = await readSessionCookie(request, env, url);
+    if (session?.userId) unconfirmed = { ...session, userId: session.userId };
   }
 
   // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console,
@@ -2077,7 +2083,7 @@ async function readSessionCookie(
   request: Request,
   env: Env,
   url: URL,
-): Promise<{ userId: number | null; sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
+): Promise<{ userId: number | null; issuedAt: number; sub: string; email: string; name: string; authProvider: AuthProvider; sessionVersion: number | null } | null> {
   const token = readCookie(request, cookieNames(url).session);
   const sessionSecret = getSessionSecret(env);
   if (!token || !sessionSecret) return null;
@@ -2090,7 +2096,8 @@ async function readSessionCookie(
   const authProvider: AuthProvider = payload.authProvider === 'password' ? 'password' : 'google_oidc';
   // Cookies that were signed before `uid` existed do not have it. The last of them ends after `SESSION_TTL_SECONDS`.
   const userId = Number.isSafeInteger(payload.uid) && Number(payload.uid) > 0 ? Number(payload.uid) : null;
-  return { userId, sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
+  const issuedAt = typeof payload.iat === 'number' ? payload.iat : NaN;
+  return { userId, issuedAt, sub, email, name, authProvider, sessionVersion: typeof payload.sv === 'number' ? payload.sv : null };
 }
 
 /**
@@ -2111,17 +2118,17 @@ export async function resolveRequestIdentity(
     let mustChangePassword = false;
     let emailVerified = authProvider === 'google_oidc';
     if (env.DB) {
-      let row: { id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
+      let row: { id: number; session_version: number; created_at: string; must_change_password?: number; email_verified?: number; provider?: string; role?: string } | null = null;
       try {
         row = await env.DB.prepare(
-          'SELECT session_version, id, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
-        ).bind(email).first<{ id: number; session_version: number; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
+          'SELECT session_version, id, created_at, must_change_password, email_verified, provider, role FROM users WHERE email = ? LIMIT 1',
+        ).bind(email).first<{ id: number; session_version: number; created_at: string; must_change_password?: number; email_verified?: number; provider?: string; role?: string }>();
       } catch (error) {
         if (isMissingEmailVerifiedColumnError(error) || isMissingMustChangeColumnError(error)) {
           try {
             row = await env.DB.prepare(
-              'SELECT session_version, id, provider, role FROM users WHERE email = ? LIMIT 1',
-            ).bind(email).first<{ id: number; session_version: number; provider?: string; role?: string }>();
+              'SELECT session_version, id, created_at, provider, role FROM users WHERE email = ? LIMIT 1',
+            ).bind(email).first<{ id: number; session_version: number; created_at: string; provider?: string; role?: string }>();
           } catch (fallbackErr) {
             console.error('auth: session_version fallback lookup failed', fallbackErr);
             throw new Rejected(503, 'auth_lookup_failed');
@@ -2131,8 +2138,13 @@ export async function resolveRequestIdentity(
           throw new Rejected(503, 'auth_lookup_failed');
         }
       }
-      // Fail closed: deleted users cannot keep using an old cookie, also not when somebody signed up with the same address since.
-      if (!row || (session.userId !== null && session.userId !== row.id)) return null;
+      // Fail closed: deleted users cannot keep using an old cookie, also not when somebody signed up with the same address since. A
+      // cookie from before `uid` shows that only by its time: it is older than the account. A time that cannot be read is refused.
+      if (!row) return null;
+      const sameAccount = session.userId === null
+        ? session.issuedAt >= Date.parse(row.created_at) / 1000 - SESSION_BEFORE_ACCOUNT_SECONDS
+        : session.userId === row.id;
+      if (!sameAccount) return null;
       if (sessionVersion === null || sessionVersion !== Number(row.session_version)) {
         return null;
       }
@@ -2142,7 +2154,7 @@ export async function resolveRequestIdentity(
         : (row.provider === 'google' || row.role === 'admin');
       return { sub, email, name, authProvider, mustChangePassword, emailVerified, userId: row.id, sessionVersion };
     }
-    return { sub, email, name, authProvider, mustChangePassword, emailVerified };
+    return { sub, email, name, authProvider, mustChangePassword, emailVerified, ...(session.userId ? { userId: session.userId } : {}) };
   }
 
   const devEmail = env.REVIEW_DEV_EMAIL?.trim().toLowerCase();

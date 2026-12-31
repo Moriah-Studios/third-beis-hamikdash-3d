@@ -61,7 +61,7 @@ export interface FeedbackContactInsert {
   email: string;
   accountEmail: string;
   /** Instead of `userId`, when the session cookie is genuine but D1 did not answer whether the session still counts. */
-  unconfirmed?: { userId: number | null; email: string; sessionVersion: number | null };
+  unconfirmed?: { userId: number; email: string; sessionVersion: number | null };
   category: string;
   title: string;
   excerpt: string;
@@ -252,7 +252,7 @@ export async function recordFeedbackContact(
   const { unconfirmed } = entry;
   const insert = async (): Promise<number | null> => {
     // No user has the id 0, so D1 refuses the record of an account that is gone or of a session that ended.
-    const user = unconfirmed ? 'COALESCE((SELECT id FROM users WHERE email = ? AND session_version = ? AND id = COALESCE(?, id)), 0)' : '?';
+    const user = unconfirmed ? 'COALESCE((SELECT id FROM users WHERE id = ? AND email = ? AND session_version = ?), 0)' : '?';
     const write = db.prepare(
       `INSERT INTO feedback_contacts (
          user_id, name, email, account_email, category, title, excerpt,
@@ -261,7 +261,7 @@ export async function recordFeedbackContact(
        ) VALUES (${user}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
        RETURNING id`,
     ).bind(
-      ...(unconfirmed ? [unconfirmed.email, unconfirmed.sessionVersion, unconfirmed.userId] : [entry.userId ?? null]),
+      ...(unconfirmed ? [unconfirmed.userId, unconfirmed.email, unconfirmed.sessionVersion] : [entry.userId ?? null]),
       entry.name,
       entry.email,
       entry.accountEmail,
