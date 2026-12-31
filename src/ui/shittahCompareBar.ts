@@ -143,6 +143,11 @@ function span(className: string, text: string): HTMLSpanElement {
   return element;
 }
 
+/** Whether the element is on the page and in view, so that the focus does not fall to the body. */
+const canFocus = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLElement && el !== document.body && el.isConnected && el.getClientRects().length > 0
+  && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
+
 export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCompareBarController {
   const root = document.createElement('aside');
   root.className = 'cmp-bar';
@@ -284,7 +289,8 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     root.hidden = true;
     root.inert = true;
     host.onClose();
-    if (hadFocus && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    // The HUD writes its buttons anew in another language, so the one that opened the bar may be gone.
+    if (hadFocus) [opener, document.querySelector('[data-rail="shittos"]')].find(canFocus)?.focus({ preventScroll: true });
     opener = null;
   };
 

@@ -1146,6 +1146,41 @@ async function main() {
       }
       console.log('  PASS  Compare stays open while FR, ES, RU and YI arrive late, and then speaks each of them');
       await ctx.close();
+
+      // From the keyboard: the language is changed in Settings while the bar is open, and Escape in the bar then gives the focus back.
+      for (const [from, to] of [['en', 'fr'], ['he', 'yi']]) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        page.on('pageerror', (err) => pageErrors.push(`compare-focus-${to}: ${err.message}`));
+        await openViewer(page, url, `?lang=${from}&${shared}`);
+        await openCompare(page);
+        const before = await page.evaluateHandle(() => document.querySelector('[data-rail="shittos"]'));
+        const title = await page.locator('.cmp-title').textContent();
+        await page.click('[data-rail="settings"]');
+        await page.locator('[data-ref="langSelect"]').selectOption(to);
+        // The HUD is written once more when the file of the language is there, and the bar just after it.
+        await page.waitForFunction(([l, was]) => document.querySelector('.hud').lang === l && document.querySelector('.cmp-title').textContent !== was, [to, title], { timeout: 30_000 });
+        await page.waitForLoadState('networkidle');
+        assert.equal(await before.evaluate((e) => e.isConnected), false, `${from} to ${to}: this check needs a HUD that writes its buttons anew`);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.hud').classList.contains('has-drawer'), undefined, { timeout: 15_000 });
+        const inBar = () => page.evaluate(() => Boolean(document.activeElement?.closest('.cmp-bar')));
+        assert.ok(await page.locator('.cmp-bar').isVisible() && !await inBar(), `${from} to ${to}: Escape closes Settings and leaves Compare open`);
+        let tabs = 0;
+        while (!await inBar()) {
+          assert.ok(++tabs < 120, `${from} to ${to}: Tab never comes to the Compare bar`);
+          await page.keyboard.press('Tab');
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.cmp-bar', { state: 'hidden', timeout: 15_000 });
+        const at = await page.evaluate(() => {
+          const e = document.activeElement;
+          return { what: e === document.body ? 'body' : e.dataset.rail ?? e.className, live: e === document.querySelector('.hud [data-rail="shittos"]'), seen: e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) };
+        });
+        assert.deepEqual(at, { what: 'shittos', live: true, seen: true }, `${from} to ${to}: Escape in the Compare bar gives the focus to the Shittos button`);
+        console.log(`  PASS  Compare ${from.toUpperCase()} to ${to.toUpperCase()} in Settings: ${tabs} Tabs to the bar, and Escape gives the focus to the Shittos button`);
+        await ctx.close();
+      }
     });
 
     // ------------------------------------------------------------------

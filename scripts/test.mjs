@@ -17322,10 +17322,32 @@ async function checkCompareBarLanguages() {
         // A third call has nothing new to write, and leaves the rows as they are.
         const row = root.querySelector('.cmp-row');
         bar.setLang(lang);
-        assert.equal(root.querySelector('.cmp-row'), row, `${lang}: the bar is written again without need`);
-        assert.equal(dom.document.activeElement, row, `${lang}: the row in focus keeps it`);
+        assert.ok(root.querySelector('.cmp-row') === row, `${lang}: the bar is written again without need`);
+        assert.ok(dom.document.activeElement === row, `${lang}: the row in focus keeps it`);
       }
       assert.ok(bar.isOpen() && !root.hidden && calls.length === before, 'A new language neither closes the bar nor changes the comparison');
+      // The focus goes back to the button that opened the bar. If the HUD has written its buttons anew, or hides that one, it goes to Shittos.
+      // `assert.ok`, because `assert.equal` would write out the whole page for two nodes.
+      const button = (rail) => {
+        const made = dom.document.createElement('button');
+        if (rail) made.setAttribute('data-rail', rail);
+        dom.document.body.append(made);
+        return made;
+      };
+      const closed = (opener, change) => {
+        bar.close();
+        opener.focus();
+        bar.open('rosh_shemayah', 'tiferes_yisrael');
+        change();
+        root.querySelector('.cmp-close').focus();
+        bar.close();
+        return dom.document.activeElement;
+      };
+      const opener = button(), old = button('shittos');
+      assert.ok(closed(opener, () => {}) === opener, 'The focus goes back to the button that opened the bar');
+      assert.ok(closed(opener, () => { opener.hidden = true; }) === old, 'The button that opened the bar is hidden, so the focus goes to Shittos');
+      let live;
+      assert.ok(closed(old, () => { old.remove(); live = button('shittos'); }) === live, 'The HUD has written its buttons anew, so the focus goes to the new Shittos button');
       bar.dispose();
     });
   } finally {
