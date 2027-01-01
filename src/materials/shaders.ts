@@ -150,13 +150,20 @@ export function mendNormals(geometry: THREE.BufferGeometry): THREE.BufferGeometr
   const normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
   if (!normal || normal.itemSize !== 3 || (normal as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return geometry;
   const { array, count } = normal;
+  const lost: number[] = [];
+  for (let i = 0; i < count; i++) if (array[i * 3] === 0 && array[i * 3 + 1] === 0 && array[i * 3 + 2] === 0) lost.push(i);
+  if (!lost.length) return geometry;
   const position = geometry.getAttribute('position');
+  // Vertices at one place are in the same cell or in the next one, so only three cells are searched for each.
+  const cellOf = (i: number): number => Math.round(position.getX(i) * 1e5);
+  const around = (i: number): number[] => [-1, 0, 1].map((step) => cellOf(i) + step);
+  const cells = new Map<number, number[]>(lost.flatMap(around).map((cell) => [cell, []]));
+  for (let i = 0; i < count; i++) cells.get(cellOf(i))?.push(i);
   const [place, other, sum] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (let i = 0; i < count; i++) {
-    if (array[i * 3] !== 0 || array[i * 3 + 1] !== 0 || array[i * 3 + 2] !== 0) continue;
+  for (const i of lost) {
     place.fromBufferAttribute(position, i);
     sum.setScalar(0);
-    for (let j = 0; j < count; j++) {
+    for (const j of around(i).flatMap((cell) => cells.get(cell)!).sort((a, b) => a - b)) {
       if (other.fromBufferAttribute(position, j).distanceToSquared(place) < 1e-12) sum.add(other.fromBufferAttribute(normal, j));
     }
     if (sum.lengthSq() < 1e-6) sum.set(0, 1, 0);

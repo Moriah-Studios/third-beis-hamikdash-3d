@@ -1824,9 +1824,14 @@ async function guardPhoneStart() {
         .catch(() => { throw new Error(`${tier}: the city did not load in two minutes`); });
       const drawn = await page.evaluate(() => window.__GUARD__.city());
       await page.evaluate(() => window.__TEMPLE_APP__.startSequence('tamid', 0));
-      await page.waitForFunction(() => window.__GUARD__.beings().length >= 3, null, { timeout: 60_000, polling: 1000 });
-      const beings = await page.evaluate(() => window.__GUARD__.beings());
-      for (const { name, triangles } of beings) assert.ok(triangles > 60, `${tier}: ${name} has no body`);
+      // The picture takes up new people over its next few frames, and this browser draws only two or three in a second.
+      const beings = await page.waitForFunction(() => {
+        const all = window.__GUARD__.beings();
+        return all.length >= 3 && all.every(({ triangles }) => triangles > 60) && all;
+      }, null, { timeout: 60_000, polling: 1000 }).then((all) => all.jsonValue(), async () => {
+        const all = await page.evaluate(() => window.__GUARD__.beings());
+        throw new Error(`${tier}: ${all.length} people, and without a body: ${all.filter(({ triangles }) => triangles <= 60).map(({ name }) => name).join(', ') || 'nobody'}`);
+      });
       // The people of the stage come first. The guards at the gates belong to the crowd, which loads after them.
       await page.waitForFunction(() => window.__GUARD__.crowd().torches.length >= 24, null, { timeout: 90_000, polling: 1000 })
         .catch(() => { throw new Error(`${tier}: the guards at the 24 posts did not come in a minute and a half`); });

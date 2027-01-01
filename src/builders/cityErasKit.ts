@@ -533,9 +533,26 @@ export function distanceToLine(points: readonly (readonly [number, number])[], x
     const [bx, bz] = points[i]!;
     const [dx, dz] = [bx - ax, bz - az];
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+    const [ex, ez] = [x - ax - t * dx, z - az - t * dz];
+    // `Math.hypot` is slow, and a city asks this millions of times.
+    if (Math.abs(ex) < best && Math.abs(ez) < best) best = Math.min(best, Math.hypot(ex, ez));
   }
   return best;
+}
+
+/**
+ * Tells whether a point lies nearer to one of `lines` than the width that stands with it, plus `pad`. It looks at the points of a
+ * line only when the box round that line is near.
+ */
+export function lineFinder(lines: readonly (readonly [readonly (readonly [number, number])[], number])[]): (x: number, z: number, pad?: number) => boolean {
+  const boxed = lines.map(([points, width]) => {
+    const [xs, zs] = [points.map((p) => p[0]), points.map((p) => p[1])];
+    return { points, width, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  return (x, z, pad = 0) => boxed.some(({ points, width, x0, x1, z0, z1 }) => {
+    const reach = width + pad;
+    return x > x0 - reach && x < x1 + reach && z > z0 - reach && z < z1 + reach && distanceToLine(points, x, z) < reach;
+  });
 }
 
 /** Where a figure of `w` × `d` metres stands, turned by `yaw`. It returns no lot where the ground falls more than `fall`. */

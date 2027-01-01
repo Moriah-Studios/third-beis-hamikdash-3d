@@ -343,7 +343,8 @@ function once<T>(make: () => T): () => T {
   return () => (made ??= make());
 }
 
-const wrap = (i: number, n: number): number => ((i % n) + n) % n;
+/** The whole number `i` on a tile of `n`. Most are on it already, and `%` is slow for the millions that a surface asks for. */
+const wrap = (i: number, n: number): number => (i >= 0 && i < n ? i : ((i % n) + n) % n);
 
 /** Soft noise from 0 to 1 on a tile that repeats, with `across` by `up` cells. */
 function tileNoise(seed: number, across: number, up = across): (u: number, v: number) => number {

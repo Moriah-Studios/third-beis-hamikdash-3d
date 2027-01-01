@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
+import type { Steps } from '../engine/steps';
 import { seededRandom } from '../materials/shaders';
 import {
   CellSolids, CityExpansion, FOUR_ROOM, LotIndex, Solids, TINT, drapedWay, fourRoomHouse, lotOn, seatOn, wallAlong,
@@ -159,7 +160,7 @@ function sectorOf({ campBounds, facing: yaw }: TribalDegelSpec): Sector | null {
 }
 
 /** Machaneh Leviyah and Machaneh Yisrael. */
-export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpansion {
+export function* buildMachanehYisraelSteps({ cloth, plain }: CityMaterials): Steps<CityExpansion> {
   const city = new CityExpansion('city-mishkan-camps');
   const drawn = drawnGround(WILDERNESS_LAND);
   const ground: Ground = { top: drawn, low: drawn };
@@ -169,6 +170,7 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
     const k = 1 - spread / 2 + rand() * spread;
     return [r * k, g * k, b * k];
   };
+  yield;
 
   // --- Machaneh Yisrael: family courts behind each tribe, in proportion to its census -------------
   // The two thousand amos (Yehoshua 3:4; Rashi, Bamidbar 2:2) are measured from the middle of the court, at x = -89 amos.
@@ -180,6 +182,7 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   for (const spec of TRIBAL_DEGALIM_SPECS) {
     const sector = sectorOf(spec);
     if (!sector || spec.id === 'levi') continue;
+    yield;
     const courts = Math.round(CENSUS[spec.id] / MEN_PER_COURT);
     const rows = 4;
     const width = sector.to - sector.from;
@@ -232,6 +235,7 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   city.scatter('camp-family-hearths', hearth(), plain, hearths, { ...camps, tier: 3 }, byTribe);
   city.scatter('camp-flocks', sheep(), plain, flocks, { ...camps, tier: 3 }, byTribe);
   ways.emit(city, 'camp-avenues', plain, { ...camps, tier: 2 });
+  yield;
 
   // --- Machaneh Leviyah: the clans behind the tents that already stand round the court -------------
   const clans = { source: 'machaneh_leviyah_clans', layer: 'estimated' } as const;
@@ -276,6 +280,7 @@ export function buildMachanehYisrael({ cloth, plain }: CityMaterials): CityExpan
   lane(-186, -168, 14, -168, 2.4);
   lane(-280, -112, -280, 112, 2.4);
   lanes.emit(city, 'levite-lanes', plain, { ...clans, tier: 1 });
+  yield;
 
   // --- The six covered wagons of the Nesi'im: two for Gershon and four for Merari (Bamidbar 7:3–8) --
   const [covers, frames] = [new CellSolids([1.9, 1.9]), new CellSolids()];
@@ -310,13 +315,14 @@ function shilohGround(): Ground {
 }
 
 /** The town of Shiloh in the days of Eli and Shmuel. */
-export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExpansion {
+export function* buildShilohTownSteps({ stone, cloth, plain }: CityMaterials): Steps<CityExpansion> {
   const city = new CityExpansion('city-shiloh-town');
   const ground = shilohGround();
   const rand = seededRandom(369118);
   const taken = new LotIndex();
   const estimated = { source: 'shiloh_town_estimated', layer: 'estimated' } as const;
   const dug = { source: 'shiloh_tel_archaeology', layer: 'attested' } as const;
+  yield;
 
   // --- The gate, where Eli sat beside the road and fell backwards (Shmuel I 4:13, 18) -------------
   const gate = new Solids([2.6, 2.1]);
@@ -336,6 +342,7 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
   gate.at(-22 + 4.1, y, 39).box(-0.75, 0.75, 0, 0.16, -0.7, 0.7, TINT.ashlar).box(-0.42, 0.42, 0.16, 0.62, -0.36, 0.36, TINT.timber);
   // The verses attest the gate and the seat. No excavation fixes their place or their plan, so the layer is an estimate.
   city.solid('shiloh-gate-of-eli', gate, stone, { source: 'shiloh_gate_eli_yad', layer: 'estimated', tier: 0 });
+  yield;
 
   // --- Store rooms against the inner face of the western wall, with rows of large jars -------------
   const stores = new Solids([2.6, 2.1]);
@@ -354,6 +361,7 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
     for (let i = 0; i < 6; i++) jars.push({ x: w0 + 1.3 + (i % 3) * 1.3, z: i < 3 ? z0 + 1.15 : z1 - 1.15, y: base.floor + 0.02, yaw: i, scale: [1, 0.9 + rand() * 0.2, 1], tint: [1, 0.94 + rand() * 0.1, 0.9] });
   }
   city.solid('shiloh-wall-store-rooms', stores, stone, { ...dug, tier: 1 });
+  yield;
 
   // --- Silos lined with stone on the western slope ----------------------------------------------
   const silos: Lot[] = [];
@@ -368,6 +376,7 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
   silo.drum(0, 0, 0.38, 0.42, 1.52, 1.5, 10, TINT.fieldstone);
   silo.drum(0, 0, 0.4, 0.46, 1.12, 1.12, 10, TINT.straw);
   city.scatter('shiloh-stone-silos', silo.build(), stone, silos, { ...estimated, tier: 2 });
+  yield;
 
   // --- Four-room houses on the slopes, one row above another ---------------------------------------
   const houses: [Lot[], Lot[]] = [[], []];
@@ -401,6 +410,7 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
   field(-150, -62, -112, -66, 18);
   field(-332, -274, -62, 112, 18);
   houses.forEach((lots, i) => city.scatter(`shiloh-four-room-houses-${i ? 'upper' : 'low'}`, fourRoomHouse(i === 1), stone, lots, { ...estimated, tier: 1 }));
+  yield;
 
   // --- Presses for olives, with a beam that weights pull down ---------------------------------------
   const press = new Solids([2.6, 2.1]);
@@ -413,6 +423,7 @@ export function buildShilohTown({ stone, cloth, plain }: CityMaterials): CityExp
     taken.take(x, z, 4);
   }
   city.solid('shiloh-olive-presses', press, stone, { ...estimated, tier: 2 });
+  yield;
 
   // --- Tents of those who come up from year to year, beside the northern road (Shmuel I 1:3) --------
   const pilgrims: Lot[] = [];

@@ -39,6 +39,7 @@ const GUARDS = [
   ['scripts/test-cycle21a-forge-v2-bull-lamb-ram.mjs'],
   ['scripts/test-cycle21b-forge-v2-goat-dove-rooster.mjs'],
   ['scripts/test-cycle22-mantaflow-blood-fluid.mjs', '--skip-browser'],
+  ['scripts/test-cycle23-boot-zero-freeze.mjs'],
   ['scripts/test-mobile-crowd-avodah-guards.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],

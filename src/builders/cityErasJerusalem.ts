@@ -25,9 +25,10 @@ import { SCALE_PIVOT_METERS } from '../data/units';
 import {
   MOUNT_APPROACHES, drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, polarGridMinHeightAt, terrainHeightAt,
 } from '../engine/scene';
+import type { Steps } from '../engine/steps';
 import { seededRandom } from '../materials/shaders';
 import {
-  CellSolids, CityExpansion, FOUR_ROOM, Solids, TINT, distanceToLine, drapedWay, inside, lotOn, seatOn, wallAlong,
+  CellSolids, CityExpansion, FOUR_ROOM, Solids, TINT, distanceToLine, drapedWay, inside, lineFinder, lotOn, seatOn, wallAlong,
   type CityMaterials, type Ground, type Lot, type Rgb,
 } from './cityErasKit';
 import { BROAD_WALL, EZRA_CROSS_WALL, EZRA_NORTH_WALL, EZRA_WALL, FIRST_WALL, RISHON_WALLS, SECOND_WALL, THIRD_WALL } from './jerusalemWalls';
@@ -157,14 +158,14 @@ function stoneTone(rand: () => number, weight = 1): Rgb {
 }
 
 /** Places the houses of a quarter. `use` receives every lot, and may refuse it. The result is the lanes that have doors. */
-function houseRows(
+function* houseRows(
   plot: Plot,
   rand: () => number,
   q: Quarter,
   use: (lot: Lot, w: number, d: number) => boolean,
   g: Ground = ground,
   customOpen?: (x: number, z: number) => boolean,
-): Pt[][] {
+): Steps<Pt[][]> {
   const [c, s] = [cos(q.yaw), sin(q.yaw)];
   const across = q.area.map(([x, z]) => x * s + z * c);
   const along = q.area.map(([x, z]) => x * c - z * s);
@@ -183,6 +184,7 @@ function houseRows(
     for (const side of [1, -1] as const) {
       let since = 0;
       for (let u = u0 + rand() * 5; u < u1;) {
+        yield;
         const k = q.size[0] + rand() * (q.size[1] - q.size[0]);
         const [w, d] = [q.unit.w * k, q.unit.d * (q.size[0] + rand() * (q.size[1] - q.size[0]))];
         const [x, z] = at(u + w / 2, lane + side * (q.lane / 2 + d / 2));
@@ -720,20 +722,20 @@ const MISHNEH_BLOCKS = [
   [-451, 272, 0.15], [-370, 266, -0.08], [-289, 263, -0.18], [-462, 354, -0.13], [-377, 355, 0.19], [-291, 349, -0.08],
 ] as const;
 
-function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpansion {
+function* buildRishon({ stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const city = new CityExpansion('city-rishon');
   const rand = seededRandom(480170);
   const rects: readonly Rect[] = [
     [52, 130, 266, 350], [-7, 37, 454, 502], [28, 68, 538, 578], [-34, 9, 603, 649], [-50, -9, 250, 312], [8, 54, 271, 313],
     [18, 86, 174, 272], [64, 92, 208, 236], [-24, 24, 209, 249], [-72, 72, 314, 369], [-324, -304, 210, 230],
   ];
-  const lines: readonly (readonly [readonly Pt[], number])[] = [
+  const onLine = lineFinder([
     [[[0, 244], [-2.5, 308], [-3.6, 360], [-5.5, 382], [-10, 420], [-10, 564], [-13, 608.6]], 6.6],
     ...RISHON_WALLS.map((line) => [line, 5] as const),
     [[[44, 560], [40, 640], [30, 712]], 7], [BROAD_WALL, 5],
-  ];
+  ]);
   const open = (x: number, z: number): boolean => z > 144 && !rects.some((r) => inRect(r, x, z))
-    && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
+    && !onLine(x, z)
     && !MISHNEH_BLOCKS.some(([bx, bz, turn]) => {
       const [dx, dz] = [x - bx, z - bz];
       return Math.abs(dx * cos(turn) - dz * sin(turn)) < 32.5 && Math.abs(dx * sin(turn) + dz * cos(turn)) < 33;
@@ -747,20 +749,22 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   }
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const mishneh = { source: 'rishon_mishneh_makhtesh', layer: 'estimated', gate: 'broad-wall' } as const;
+  yield;
 
   // --- The market lane of the Makhtesh, in the valley between the two hills ------------------------------
   const stalls: Lot[] = [];
   const [ways, lanes] = [new CellSolids(), new CellSolids()];
   market(plot, rand, stalls, ways, [[-147, 236], [-151, 268], [-144, 328], [-137, 370], [-132, 418], [-127, 466]], 5.4, TINT.packedEarth);
   city.scatter('rishon-makhtesh-stalls', stall(), plain, stalls, { ...mishneh, tier: 2 });
+  yield;
 
   // --- Four-room houses: Ir David goes down to the Kidron and to the valley, and the Mishneh fills the hill ----
   const isRishonForeground = (lot: Lot): boolean =>
     lot.z >= 365 && lot.z <= 565 && lot.x >= -172 && lot.x <= 40;
-  const house = (name: string, info: typeof infill | typeof mishneh, out: CellSolids, share: number, quarters: readonly Quarter[]): void => {
+  const house = function* (name: string, info: typeof infill | typeof mishneh, out: CellSolids, share: number, quarters: readonly Quarter[]): Steps<void> {
     const [low, upper, fg]: [Lot[], Lot[], Lot[]] = [[], [], []];
     for (const q of quarters) {
-      paveLanes(out, plot, houseRows(plot, rand, q, (lot) => {
+      paveLanes(out, plot, yield* houseRows(plot, rand, q, (lot) => {
         if (isRishonForeground(lot)) fg.push(lot);
         else (rand() < share ? upper : low).push(lot);
         return true;
@@ -775,11 +779,11 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   };
   const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 2.5, alley: 5, bend: 2.6 } as const;
   const eastSlopeIron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 1.95, alley: 5, bend: 1.8 } as const;
-  house('rishon-ir-david-houses', infill, lanes, 0.38, [
+  yield* house('rishon-ir-david-houses', infill, lanes, 0.38, [
     { ...iron, area: [[-54, 378], [-15, 378], [-15, 604], [-35, 650], [-43, 673], [-59, 480]], yaw: PI / 2, lane: 3.6, front: -12.3 },
     { ...eastSlopeIron, area: [[-1, 378], [94, 378], [72, 404], [36, 438], [26, 476], [24, 512], [24, 600], [22, 646], [10, 658], [10, 602], [-1, 602]], yaw: PI / 2, lane: 3.6, front: 0.4 },
   ]);
-  house('rishon-mishneh-houses', mishneh, ways, 0.3, [
+  yield* house('rishon-mishneh-houses', mishneh, ways, 0.3, [
     { ...iron, area: [[-252, 224], [-158, 232], [-158, 268], [-151, 328], [-144, 370], [-139, 418], [-134, 472], [-160, 474], [-252, 460]], yaw: 1.72, lane: 3.6, front: -197.1 + 3.6 },
     { ...iron, area: [[-138, 230], [-62, 230], [-66, 323], [-70, 473], [-119, 473], [-125, 418], [-130, 370], [-137, 328], [-143, 268]], yaw: 1.72, lane: 3.6, front: -184.6 },
     { ...iron, area: [[-484, 392], [-254, 386], [-254, 460], [-278, 459], [-400, 445], [-474, 418]], yaw: -0.08, lane: 3.6 },
@@ -787,6 +791,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   ]);
   lanes.emit(city, 'rishon-ir-david-lanes', plain, { ...infill, tier: 3 });
   ways.emit(city, 'rishon-mishneh-lanes', plain, { ...mishneh, tier: 2 });
+  yield;
 
   // --- The royal courts south of Har HaBayis (Melachim I 7:6–12) -----------------------------------------
   const royal = { source: 'rishon_beis_yaar_halevanon', layer: 'estimated' } as const;
@@ -841,6 +846,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   const raised: Ground = { top: (x, z) => ground.top(x, z) + 1.8, low: (x, z) => ground.top(x, z) + 1.8 };
   for (const line of ring) wallAlong(beams, raised, line, { ...style, thickness: 1.2, height: 0.42, tint: TINT.cedar, foot: 0 });
   beams.emit(city, 'rishon-royal-court-beams', plain, { ...royal, tier: 2 });
+  yield;
 
   // --- The Water Gate in the eastern wall, above the Gihon ------------------------------------------------
   // Nechemyah 3:26 and 12:37 name Sha'ar HaMayim in the east, beside the Ophel. That Bayis Rishon had a gate in the same place
@@ -848,6 +854,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   const gates = new CellSolids();
   gateHouse(...stand(gates, 48.5, 458, 12.6, 9.4, 1.07), { tint: TINT.ashlar });
   gates.emit(city, 'rishon-water-gate', stone, { source: 'ir_david', layer: 'estimated', tier: 1 });
+  yield;
 
   // --- Terraces on the slope to the Kidron, below the wall ------------------------------------------------
   const terraces = new CellSolids();
@@ -856,6 +863,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
     wallAlong(terraces, ground, [[62 + out * 0.72, 474], [52 + out * 0.72, 520], [64 + out * 0.45, 575], [52 + out * 0.45, 640], [40 + out * 0.45, 686]], { thickness: 0.85, height: 0.65, tint: TINT.rubble, step: 4.5, foot: 2.8 });
   }
   terraces.emit(city, 'rishon-kidron-terraces', stone, { ...infill, tier: 2 });
+  yield;
 
   // --- Ten Gezeiros of Jerusalem (Ginas Veradim, Kivrei Beis David, Kever Chuldah, extra-mural kilns/tombs/refuse) ---
   buildTenGezeirosCityFeatures('bayis_rishon', city, rishonGround, { stone, cloth: plain, plain });
@@ -894,16 +902,16 @@ export const NECHEMYAH_GATES = [
 /** The stretch of the Broad Wall that Nachman Avigad dug up, 65 m long: from the fourth to the fifth point of its line. */
 const BROAD_WALL_DUG = BROAD_WALL.slice(3, 5);
 
-function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansion {
+function* buildEzra({ stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const city = new CityExpansion('city-ezra');
   const rand = seededRandom(52000);
   const rects: readonly Rect[] = [
     [52, 130, 266, 350], [28, 68, 538, 578], [-34, 9, 603, 649], [-161, -111, 345, 395], [-8, 34, 432, 476], [-712, -660, 208, 262],
   ];
-  const lines: readonly (readonly [readonly Pt[], number])[] = [
+  const onLine = lineFinder([
     [[[0, 218], [0, 310], [-10, 420], [-13, 608.6]], 4.8], [EZRA_WALL, 4], [EZRA_CROSS_WALL, 4], [BROAD_WALL, 3.4], [BROAD_WALL_DUG, 5.2],
-  ];
-  const open = (x: number, z: number): boolean => z > 146 && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
+  ]);
+  const open = (x: number, z: number): boolean => z > 146 && !rects.some((r) => inRect(r, x, z)) && !onLine(x, z)
     && !NECHEMYAH_GATES.some(({ at }) => hypot(x - at[0], z - at[1]) < 9);
   const plot = new Plot(open, site.trees);
   for (const s of reservedIntraMuralGezeirosSites('bayis_sheni_ezra')) {
@@ -911,6 +919,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
     const stepOff = s.d / 2 + 1.8;
     plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 4.6, 3.6, s.yaw);
   }
+  yield;
 
   // --- The wall north of Har HaBayis, open where the viaduct crosses it, and the gates and towers ---------------
   // The verses give the names and the order. No excavation fixes the place of a gate, so the layer is an estimate.
@@ -926,6 +935,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
     } else gateHouse(...stand(towers, x, z, 10.8, 8, yaw), { passage: 3.4, tower: 3.4, deep: 6.4, high: 9.4 });
   }
   towers.emit(city, 'ezra-gates-of-nechemyah', stone, { ...gates, tier: 1 });
+  yield;
 
   // --- Few houses, close together at the north end of Ir David and on the Ophel. Beside them, houses in ruins ------
   const few = { source: 'ezra_city_wide_few_people', layer: 'estimated' } as const;
@@ -938,7 +948,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
     { ...row, area: [[-2, 352], [44, 352], [40, 398], [-6, 398]], front: 0.4 },
   ];
   for (const q of lived) {
-    paveLanes(lanes, plot, houseRows(plot, rand, q, (lot, w, d) => {
+    paveLanes(lanes, plot, yield* houseRows(plot, rand, q, (lot, w, d) => {
       const roll = rand();
       if (roll < 0.42) homes.push(lot);
       else if (roll < 0.6) ruins.push({ ...lot, scale: [w / 10, 0.8 + rand() * 0.5, d / 10.4] });
@@ -946,19 +956,20 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
     }), 2.4, TINT.packedEarth);
   }
   // Towards the south and on the Western Hill the ground lies open, with broken walls here and there.
-  const broken = (area: readonly Pt[], yaw: number, share: number): void => {
-    houseRows(plot, rand, { area, yaw, lane: 9, unit: { w: 10, d: 10.4 }, size: [0.8, 1.1], fall: 3.5 }, (lot) => {
+  const broken = function* (area: readonly Pt[], yaw: number, share: number): Steps<void> {
+    yield* houseRows(plot, rand, { area, yaw, lane: 9, unit: { w: 10, d: 10.4 }, size: [0.8, 1.1], fall: 3.5 }, (lot) => {
       if (rand() > share) return false;
       const k = 0.78 + rand() * 0.2;
       ruins.push({ ...lot, yaw: lot.yaw + (rand() - 0.5) * 0.4, scale: [lot.scale[0], 0.5 + rand() * 0.9, lot.scale[2]], tint: [lot.tint[0] * k, lot.tint[1] * k, lot.tint[2] * k] });
       return true;
     });
   };
-  broken([[-42, 402], [60, 402], [12, 440], [8, 552], [18, 606], [18, 640], [-34, 648]], PI / 2, 0.035);
-  broken([[-500, 262], [-420, 232], [-268, 222], [-60, 230], [-66, 470], [-280, 456], [-470, 416]], 0.7, 0.012);
+  yield* broken([[-42, 402], [60, 402], [12, 440], [8, 552], [18, 606], [18, 640], [-34, 648]], PI / 2, 0.035);
+  yield* broken([[-500, 262], [-420, 232], [-268, 222], [-60, 230], [-66, 470], [-280, 456], [-470, 416]], 0.7, 0.012);
   city.scatter('ezra-houses-of-the-returned', returneesHouse(), stone, homes, { ...few, tier: 1 });
   city.scatter('ezra-houses-not-built', ruinedHouse(), stone, ruins, { ...few, tier: 1 });
   lanes.emit(city, 'ezra-lanes', plain, { ...few, tier: 3 });
+  yield;
 
   // --- The broken wall of the city before the exile (Nechemyah 1:3, 2:13) ------------------------------------------
   // The builders "left Yerushalayim as far as the Broad Wall", and the procession passed it (Nechemyah 3:8, 12:38). So part
@@ -980,13 +991,13 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
 // ---------------------------------------------------------------------------------------------------
 
 /** Every part begins at medium quality. Below that the older, simpler houses of `jerusalemCity.ts` stay in their places. */
-function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity {
+function* buildSheni({ stone, plain }: CityMaterials, site: CitySite): Steps<LivingCity> {
   const city = new CityExpansion('city-sheni');
   const rand = seededRandom(394480);
-  const lines: readonly (readonly [readonly Pt[], number])[] = [
+  const onLine = lineFinder([
     [FIRST_WALL.west, 6], [FIRST_WALL.south, 6], [FIRST_WALL.east, 6], [[FIRST_WALL.north[0][0], FIRST_WALL.north[1][1]], 5], [THIRD_WALL, 6],
     [[[-245, -455], [-40, -490], [155, -445]], 7.5], ...SECOND_WALL.map((line) => [line, 5] as const),
-  ];
+  ]);
   const palace: Rect = [-692, -604, 131, 200];
   const rects: readonly Rect[] = [
     [-392, -350, 127, 171], [-321, -281, 134, 174], [-377, -333, 195, 239], [-303, -261, 201, 253], [-748, -722, 153, 179], [-482, -414, -34, 114], palace,
@@ -994,7 +1005,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   ];
   // The street on the ridge of Ir David. The pool of the First Temple beside it was no longer in use.
   const ridge: readonly Pt[] = [[-6, 384], [-10, 420], [-10, 564], [-14, 640], [-22, 720], [-34, 790]];
-  const open = (x: number, z: number): boolean => (site.clear(x, z, 1.2) || (inRect([-40, 16, 392, 648], x, z) && distanceToLine(ridge, x, z) > 5)) && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half);
+  const open = (x: number, z: number): boolean => (site.clear(x, z, 1.2) || (inRect([-40, 16, 392, 648], x, z) && distanceToLine(ridge, x, z) > 5)) && !rects.some((r) => inRect(r, x, z)) && !onLine(x, z);
   const plot = new Plot(open, site.trees);
   // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Hospitality Courts) + entry steps.
   for (const s of reservedIntraMuralGezeirosSites('bayis_sheni')) {
@@ -1005,6 +1016,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   const life = { source: 'sheni_yerushalayim_houses', layer: 'estimated' } as const;
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const walls = { source: 'jerusalem_city_walls_circuit', layer: 'estimated' } as const;
+  yield;
 
   // --- Streets with stalls: Upper Market, Tyropoeon Lower Market, and East-West Market Thoroughfare -----------------
   const stalls: Lot[] = [];
@@ -1024,6 +1036,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
     const [[ax, az], [bx, bz]] = [ridge[i - 1]!, ridge[i]!];
     for (let k = 0; k <= 40; k++) plot.take(ax + ((bx - ax) * k) / 40, az + ((bz - az) * k) / 40, 7.6, 7.6, 0);
   }
+  yield;
 
   // --- Public mikvaos on the way up to the southern gates -------------------------------------------------------------
   const pools = new CellSolids();
@@ -1031,36 +1044,38 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
     if (plot.claim(x, z, 11.4, 14.4, yaw)) publicMikveh(...stand(pools, x, z, 10, 13, yaw, 1.9));
   }
   pools.emit(city, 'sheni-public-mikvaos', stone, { ...life, tier: 2 });
+  yield;
 
   // --- Mansions of the Upper City round their courts -------------------------------------------------------------------
   const upper: readonly Pt[] = [[-716, 126], [-728, 166], [-702, 204], [-486, 431], [-216, 510], [-204, 440], [-196, 330], [-252, 296], [-252, 190], [-200, 128]];
   const mansions: [Lot[], Lot[]] = [[], []];
   const rich: Quarter = { area: [[-560, 180], [-478, 126], [-256, 126], [-256, 296], [-420, 372], [-545, 300]], yaw: 0.72, lane: 5.4, unit: MANSION, size: [0.84, 1.04], fall: 6.9, alley: 1, lift: 1.25 };
-  const mansionLanes = houseRows(plot, rand, rich, (lot) => {
+  const mansionLanes = yield* houseRows(plot, rand, rich, (lot) => {
     if (rand() < 0.3) return false;
     mansions[rand() < 0.62 ? 0 : 1].push({ ...lot, scale: [lot.scale[0], 1, lot.scale[2]] });
     return true;
   });
   paveLanes(streets, plot, mansionLanes, 4, TINT.paving);
   mansions.forEach((lots, i) => city.scatter(`sheni-upper-city-mansions-${i ? 'flat' : 'tiled'}`, mansion(i === 0), stone, lots, { source: 'upper_city_houses', layer: 'estimated', tier: 1 }));
+  yield;
 
   // --- Houses of every quarter ----------------------------------------------------------------------------------------
   const sheniFgGeo = foregroundTownhousePair();
   const isSheniForeground = (lot: Lot): boolean =>
     // Tyropoeon Lower Market, East-West Market Street & Western Valley directly north of Wilson's Arch
     lot.x >= -340 && lot.x <= -180 && lot.z >= -115 && lot.z <= 92;
-  const houses = (
+  const houses = function* (
     name: string,
     info: typeof life | typeof infill,
     pair: THREE.BufferGeometry,
     quarters: readonly (Quarter & { share?: number })[],
     paving?: number,
     splitForeground = false,
-  ): void => {
+  ): Steps<void> {
     const lots: Lot[] = [];
     const fgLots: Lot[] = [];
     for (const q of quarters) {
-      const lanes = houseRows(plot, rand, q, (lot) => {
+      const lanes = yield* houseRows(plot, rand, q, (lot) => {
         if (rand() > (q.share ?? 1)) return false;
         if (splitForeground && isSheniForeground(lot)) fgLots.push(lot);
         else lots.push(lot);
@@ -1074,8 +1089,8 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
     }
   };
   const terraced = { unit: HOUSE_PAIR, size: [0.84, 1.08], fall: 3.8, alley: 2, lane: 3.7, bend: 3.6 } as const;
-  houses('sheni-upper-city-houses', life, housePair('tiled'), [{ ...terraced, bend: 4, area: upper, yaw: 0.72, lane: 4 }], 0.7);
-  houses('sheni-lower-city-houses', life, sheniFgGeo.clone(), [
+  yield* houses('sheni-upper-city-houses', life, housePair('tiled'), [{ ...terraced, bend: 4, area: upper, yaw: 0.72, lane: 4 }], 0.7);
+  yield* houses('sheni-lower-city-houses', life, sheniFgGeo.clone(), [
     { ...terraced, area: [[-142, 330], [-15.6, 330], [-15.6, 600], [-20, 640], [-28, 720], [-30, 796], [-50, 868], [-56, 800], [-100, 780], [-118, 600], [-134, 420]], yaw: PI / 2, front: -15.4 + 3.7 },
     { ...terraced, area: [[0, 330], [62, 330], [122, 334], [90, 376], [36, 420], [8, 466], [8, 540], [12, 590], [18, 640], [8, 684], [-8, 728], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
     { ...terraced, area: [[-204, 440], [-196, 330], [-160, 330], [-150, 420], [-136, 520], [-130, 640], [-118, 760], [-116, 800], [-118, 884], [-150, 850], [-196, 690], [-204, 520]], yaw: 1.66 },
@@ -1083,7 +1098,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   // The new quarter in the north stays strictly inside the Third Wall (no houses crossing or extending outside the wall),
   // and fills the Western Valley / Tyropoeon Street gap north of Wilson's Arch across all 3 amah standards (0.48, 0.54, 0.576 m).
   const tyropoeon = { unit: HOUSE_PAIR, size: [0.80, 1.00], fall: 4.5, alley: 2, lane: 3.4, bend: 2.2 } as const;
-  houses('sheni-northern-quarter-houses', infill, backgroundHousePair('mixed'), [
+  yield* houses('sheni-northern-quarter-houses', infill, backgroundHousePair('mixed'), [
     { ...terraced, area: [[24, -474], [108, -484], [136, -366], [122, -346], [24, -346]], yaw: -0.1 },
     { ...terraced, area: [[-24, -474], [-24, -298], [-190, -298], [-264, -330], [-334, -424]], yaw: -0.13 },
     { ...terraced, area: [[-390, -26], [-208, -26], [-208, -210], [-278, -254], [-350, -200], [-388, -116]], yaw: 1.4 },
@@ -1117,7 +1132,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
       z >= -205 && z <= 78
       && x >= -214 && x <= wallX48(z) - 18.8
       && !rects.some((r) => inRect(r, x, z))
-      && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
+      && !onLine(x, z)
       && !gateLanes.some((seg) => distanceToLine(seg, x, z) < 6.8)
     );
     const frontageLots: Lot[] = [];
@@ -1132,7 +1147,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
       yaw: PI / 2,
     };
     // Share `plot` so frontage lots validate against already-placed Northern Quarter & Tyropoeon footprints (0 overlaps).
-    houseRows(plot, rand, frontageQ, (lot) => {
+    yield* houseRows(plot, rand, frontageQ, (lot) => {
       frontageLots.push(lot);
       return true;
     }, ground, frontageOpen);
@@ -1145,6 +1160,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
 
   city.scatter('sheni-market-stalls', stall(), plain, stalls, { ...life, tier: 2 });
   streets.emit(city, 'sheni-streets', stone, { ...life, tier: 3 });
+  yield;
 
   // --- The Second Wall and gates in the walls ---------------------------------------------------------------------------
   const [second, towers] = [new CellSolids(), new CellSolids()];
@@ -1159,6 +1175,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
     gateHouse(...stand(towers, x, z, 14, 10, yaw), { passage: 4.4, tower: 4.6, deep: 7.4, high: 12, tint: TINT.estimate });
   }
   towers.emit(city, 'sheni-wall-towers-and-gates', stone, { ...walls, tier: 1 });
+  yield;
 
   // --- The king's house beside the three towers: two halls and a paved court with columns --------------------------------
   const royal = new Solids();
@@ -1185,6 +1202,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   for (let i = 0; i < 10; i++) royal.box(-4, 4, -seat.fall - 1.6, -0.36 * i - 0.02, hd + i * 0.5, hd + (i + 1) * 0.5, TINT.paving, 'dn');
   royal.box(-15, -4, 0, 1.1, hd - 0.6, hd, TINT.ashlar).box(4, 15, 0, 1.1, hd - 0.6, hd, TINT.ashlar).box(-15, 15, 0, 1.1, -hd, -hd + 0.6, TINT.ashlar);
   city.solid('sheni-western-palace', royal, stone, { source: 'jerusalem_citadel_reservoirs', layer: 'estimated', tier: 2, receiveShadow: true });
+  yield;
 
   // --- Ten Gezeiros of Jerusalem (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Courts, outer kilns/tombs/refuse/poultry) ---
   const poultry = buildTenGezeirosCityFeatures('bayis_sheni', city, ground, { stone, cloth: plain, plain });
@@ -1231,7 +1249,7 @@ function fruitTree(fruit: Rgb): THREE.BufferGeometry {
 }
 
 /** The trees on both banks of the river (Yechezkel 47:7, 12), outside Har HaBayis at the size that the visitor chose. */
-function buildShlishi({ plain }: CityMaterials, site: CitySite): CityExpansion {
+function* buildShlishi({ plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const city = new CityExpansion('city-shlishi-river-trees');
   const rand = seededRandom(47012);
   // The road of today passes at the foot of the hill. Its verge stays open, and so does the stair to the East Gate.
@@ -1267,7 +1285,7 @@ function buildShlishi({ plain }: CityMaterials, site: CitySite): CityExpansion {
 export type LivingCity = CityExpansion & { readonly life?: CityLife | null };
 
 /** The expansion of one era of Yerushalayim. */
-export function buildJerusalemEra(era: TempleEraId, mats: CityMaterials, site: CitySite): LivingCity {
+export function buildJerusalemEraSteps(era: TempleEraId, mats: CityMaterials, site: CitySite): Steps<LivingCity> {
   if (era === 'bayis_rishon') return buildRishon(mats, site);
   if (era === 'bayis_sheni_ezra') return buildEzra(mats, site);
   if (era === 'bayis_sheni') return buildSheni(mats, site);

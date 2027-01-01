@@ -31,7 +31,8 @@ import * as THREE from 'three';
 import {
   COPING_INSIDE, COURT_SLABS, GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, poolCourse, SHILOACH, SHILOACH_DROP, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS,
 } from '../data/chizkiyahuTunnel';
-import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
+import { buildChizkiyahuTunnelSteps } from './chizkiyahuTunnel';
+import { drain, type Steps } from '../engine/steps';
 import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
 import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
 import { indexExact, refreshStaticRoot, simplifyGeometry, SKYLINE_SHARE, TRIANGLE_BUDGETS } from '../engine/visibility';
@@ -45,7 +46,7 @@ import {
   drainCoverGeometry, marketBayGeometry, marketBayLampInteriorGeometry, marketBayUpperGeometry, type MarketBay,
 } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
-import { goatHairWeave, type CityMaterials } from './cityErasKit';
+import { goatHairWeave, lineFinder, type CityMaterials } from './cityErasKit';
 import type { LivingCity } from './cityErasJerusalem';
 import { PACKED_EARTH_TILE_METERS, packedEarth } from './packedEarth';
 import { FIRST_WALL, THIRD_WALL, insideCityWalls, nearCityWall } from './jerusalemWalls';
@@ -88,6 +89,10 @@ import type { ModernJerusalemFullController, SacredBoundaryOptions } from './mod
 export interface JerusalemCityOptions {
   onModernAerial?: (near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean) => void;
   onModernReady?: (modernSubtree: THREE.Group) => void;
+  /** Runs the parts that are built after a download. Without it each is built in one go. */
+  run?: <T>(steps: Steps<T>) => T | Promise<T>;
+  /** Gets those parts ready for the GPU before they are shown. */
+  warm?: (parts: readonly THREE.Object3D[]) => Promise<void>;
   getCameraPosition?: () => THREE.Vector3;
   getSolarHour?: () => number;
   getSacredBoundary?: () => SacredBoundaryOptions;
@@ -114,6 +119,16 @@ export interface JerusalemCityController {
   dispose(): void;
 }
 
+/** Takes the steps of a build for as long as it is `wanted`. Its place is kept, so the build can go on later. */
+function* whileWanted<T>(steps: Steps<T>, wanted: () => boolean): Steps<T | null> {
+  while (wanted()) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    yield step.value;
+  }
+  return null;
+}
+
 const isJerusalemEra = (era: TempleEraId): boolean =>
   era !== 'mishkan' && era !== 'shiloh' && era !== 'givon';
 
@@ -126,7 +141,10 @@ function nearSegment(px: number, pz: number, ax: number, az: number, bx: number,
   const dz = bz - az;
   const lenSq = dx * dx + dz * dz || 1;
   const t = THREE.MathUtils.clamp(((px - ax) * dx + (pz - az) * dz) / lenSq, 0, 1);
-  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz)) < pad;
+  const ex = px - (ax + t * dx);
+  const ez = pz - (az + t * dz);
+  // `Math.hypot` is slow, and a city asks this millions of times.
+  return Math.abs(ex) < pad && Math.abs(ez) < pad && Math.hypot(ex, ez) < pad;
 }
 
 const OPHEL_RIDGE_PATH: readonly [number, number][] = [
@@ -201,13 +219,13 @@ const LANDMARK_BOUNDS = [
   [-566, -504, 102, 166], // Ein Eitam SW ridge contour aqueduct approach
 ] as const;
 
-const LANDMARK_ROADS = [
+const nearLandmarkRoad = lineFinder([
   [PILGRIMAGE_PATH, 12.5],
   [OPHEL_SPUR_PATH, 3.6 + 3.5],
   [HULDAH_APPROACH, 5],
   [PROMENADE_PATH, 3.75 + 4.0],
   [EZRA_PROMENADE_PATH, 3.75 + 4.0],
-] as const;
+]);
 
 // Narrow Old City street-lane clearances (~10 m west of the Western Wall) outside
 // Ablution, Cotton Merchants', Iron, Inspector's, and Ghawanima Gates so J3DB houses never bury them.
@@ -298,14 +316,7 @@ function nearArchaeologicalLandmark(x: number, z: number, pad: number): boolean 
   for (const [x0, x1, z0, z1] of LANDMARK_BOUNDS) {
     if (x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad) return true;
   }
-  for (const [path, halfWidth] of LANDMARK_ROADS) {
-    for (let i = 1; i < path.length; i++) {
-      const [ax, az] = path[i - 1]!;
-      const [bx, bz] = path[i]!;
-      if (nearSegment(x, z, ax, az, bx, bz, halfWidth + pad)) return true;
-    }
-  }
-  return false;
+  return nearLandmarkRoad(x, z, pad);
 }
 
 /**
@@ -2510,10 +2521,13 @@ function asphaltMap(): THREE.CanvasTexture {
   return map;
 }
 
-export function decodeJ3dbV2(buffer: ArrayBuffer): {
+export const decodeJ3dbV2 = (buffer: ArrayBuffer) => drain(decodeJ3dbV2Steps(buffer));
+
+/** The same buildings, a few at a time. */
+export function* decodeJ3dbV2Steps(buffer: ArrayBuffer): Steps<{
   roofGeo: THREE.BufferGeometry;
   wallGeo: THREE.BufferGeometry;
-} {
+}> {
   const dv = new DataView(buffer);
   const magic =
     String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
@@ -2566,6 +2580,7 @@ export function decodeJ3dbV2(buffer: ArrayBuffer): {
   let wIdxCursor = 0;
 
   for (let b = 0; b < buildingCount; b++) {
+    if (b % 8 === 0) yield;
     const n = dv.getUint8(off++);
     const triCount = dv.getUint8(off++);
     let botY = dv.getInt16(off, true) * posScale; off += 2;
@@ -2772,6 +2787,7 @@ export function decodeJ3dbV2(buffer: ArrayBuffer): {
     }
   }
 
+  yield;
   const roofGeo = new THREE.BufferGeometry();
   roofGeo.setAttribute('position', new THREE.BufferAttribute(roofPos.slice(0, rVertCursor * 3), 3));
   roofGeo.setAttribute('normal', new THREE.BufferAttribute(roofNorm.slice(0, rVertCursor * 3), 3));
@@ -3397,6 +3413,14 @@ export function buildJerusalemCity(
   materials: MaterialLibrary,
   opts: JerusalemCityOptions = {},
 ): JerusalemCityController {
+  return drain(buildJerusalemCitySteps(materials, opts));
+}
+
+/** The same city, built one part at a time. */
+export function* buildJerusalemCitySteps(
+  materials: MaterialLibrary,
+  opts: JerusalemCityOptions = {},
+): Steps<JerusalemCityController> {
   const group = new THREE.Group();
   group.name = 'jerusalem-city';
 
@@ -3410,6 +3434,7 @@ export function buildJerusalemCity(
 
   const owned: Array<{ dispose(): void }> = [];
   const own = <T extends { dispose(): void }>(x: T): T => { owned.push(x); return x; };
+  const run = opts.run ?? drain;
   const noPtLights = (mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
     mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
     return mat;
@@ -3516,11 +3541,15 @@ export function buildJerusalemCity(
   };
   enableFlagstoneRelief(landmarkMats.pave as THREE.MeshStandardMaterial);
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
-  const tunnel = own(buildChizkiyahuTunnel());
+  yield;
+  const tunnel = own(yield* buildChizkiyahuTunnelSteps());
   pickable.add(tunnel.group);
+  yield;
   const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads, own);
+  yield;
   const pilgrims = buildJerusalemPilgrims(materials, terrainHeightAt, roads);
   quarters.add(pilgrims.group);
+  yield;
 
   // Batch Builder Helpers
   const dummy = new THREE.Object3D();
@@ -3591,6 +3620,7 @@ export function buildJerusalemCity(
   quarters.add(hillside);
   const terraces = makeBatch(hillside, 'kidron-dry-stone-terraces', own(terraceUnitGeometry()),
     landmarkMats.limestone, fieldStones, tones);
+  yield;
 
   // Lazy Ancient Jerusalem Groups (Bayis Rishon, Ezra, and Herodian Bayis Sheni)
   // -------------------------------------------------------------------------
@@ -3612,6 +3642,7 @@ export function buildJerusalemCity(
   let hipRoofGeo: THREE.BufferGeometry | undefined;
   let ridgeBuilt = false;
   let herodianBuilt = false;
+  let herodianLoad: Promise<void> | null = null;
   let tabernaeHighGroup: THREE.Group | null = null;
   let tabernaeLampMat: THREE.MeshStandardMaterial | null = null;
   /** The letters on the tomb of the Bnei Chezir. The stone is drawn at once and they follow. */
@@ -3860,7 +3891,7 @@ export function buildJerusalemCity(
 
   // Archaeological context, in world metres. These are illustrative elevations
   // and footprints, not surveyed plans. Keep all of them on the Sheni subtree.
-  function buildHerodianDetails() {
+  function* buildHerodianDetails(): Steps<void> {
     const stone: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
     type StoneSpanEntry = { parts: THREE.BufferGeometry[]; source: string };
@@ -4044,6 +4075,7 @@ export function buildJerusalemCity(
     // The open-air pool's northeast feeder is the walkable tunnel outlet.
     // No solid culvert or second water strip across its mouth.
 
+    yield;
     // Open-Sky Struthion Pool (Josephus, Wars 5.11.4): NW of Antonia Fortress ([-233.6, -250.5] m).
     // STRICTLY OPEN TO THE SKY in Bayis Sheni — Hadrianic twin barrel vaults were only added in 135 CE.
     const stX = -233.6, stZ = -250.5, stYaw = 0.68;
@@ -4080,6 +4112,7 @@ export function buildJerusalemCity(
     flush('struthion-pool-basin', 'struthion_pool', stone, landmarkMats.shish);
     stash(water, allWater);
 
+    yield;
     // Pools of Bethesda: two open basins in the valley north of the Mount, with a broad dam between them. The south wall is a
     // dam across the valley as well, so it stands high over the ground outside. Broad steps with landings go down into the
     // southern basin from the west and from the dam.
@@ -4154,6 +4187,7 @@ export function buildJerusalemCity(
       flush('third-wall-northern-arc', 'second_temple_ashlar_quarries_walls', arc, landmarkMats.limestone, true);
     }
 
+    yield;
     // Upper City. Open stone peristyles with four separately hipped wings
     // (the Jewish Quarter excavations, Herodian Quarter). Leave the east
     // wing open below the gallery facing Har HaBayis.
@@ -4202,6 +4236,7 @@ export function buildJerusalemCity(
         court(x, z, platform(x, z, span + 3, span + 3), span, 12.5);
     }
 
+    yield;
     // Xystus and Hasmonean court (Josephus, War 2.16.3). The surveyed
     // Wilson line comes ashore south of the square, near z=101, not z=0.
     const palace = platform(-454, -5, 46, 50);
@@ -4238,6 +4273,7 @@ export function buildJerusalemCity(
     flushColumns('upper_city_houses');
     batch('upper-city-hipped-wings', 'upper_city_houses', hipRoofGeo!, roofMat!, roofs, [0xa95838, 0xb87642, 0xcbb696]);
 
+    yield;
     // Avigad's Palatial Mansion. Leave the west vestibule, reception
     // room and one representative immersion pool open to view from above.
     {
@@ -4304,6 +4340,7 @@ export function buildJerusalemCity(
       stash(water, allWater);
     }
 
+    yield;
     // Herodian Ceremonial Public Building West of Wilson's Arch (20–30 CE; IAA 2021).
     // Two dressed-ashlar reception halls flanking an open courtyard with a stepped
     // octagonal fountain, 4 geometric Corinthian-style pilasters, and a pre-70 CE
@@ -4477,6 +4514,7 @@ export function buildJerusalemCity(
       stash(water, allWater);
     }
 
+    yield;
     // Active Second Temple Western Wall Plaza 70 CE Mikveh ([-197, 158] m world metres).
     // Rock-cut plastered immersion bath (3.05 m N–S × 1.35 m E–W × 1.85 m deep) with
     // 4 descending steps from the south, clear water, and 2 white chalk stone ritual vessels.
@@ -4563,18 +4601,19 @@ export function buildJerusalemCity(
       stash(water, allWater);
     }
 
+    yield;
     // Ein Eitam (Yoma 31a; Mikva'os 4:1). Use the exact north coping of kiponusGate,
     // including its bearing and 2.55-amah cap, entering flush into the Western Wall portal.
     // Along its outer north flank runs the sealed interlocking stone-block inverted siphon
     // (silon avanim) fed by the elevated Western Hill Header Chamber (Castellum) & SW ridge contour.
     const [wx, wz] = HERODIAN_WORLD_METERS.wilson;
     const dStart = -0.3 * AMAH;
-    const run = (556 + 0.3) * AMAH;
+    const reach = (556 + 0.3) * AMAH;
     const channel = (offset: number, width: number, base: number, top: number, into = stone) => {
-      const conduit = new THREE.BoxGeometry(width, top - base, run);
+      const conduit = new THREE.BoxGeometry(width, top - base, reach);
       const p = conduit.getAttribute('position');
-      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getZ(i) + run / 2) * 0.001);
-      dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, run / 2 + dStart)
+      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getZ(i) + reach / 2) * 0.001);
+      dressed(conduit.translate(-13.6 * AMAH + offset, (base + top) / 2 + 2.55 * AMAH, reach / 2 + dStart)
         .rotateY(westStreetYaw).translate(wx, 0, wz), into);
     };
     // Covered limestone conduit for the Lower Aqueduct across Wilson's Arch (capped with dressed
@@ -4582,7 +4621,7 @@ export function buildJerusalemCity(
     channel(0, 0.88, -0.31, 0.08);
     for (const s of [-1, 1]) channel(s * 0.36, 0.16, 0.08, 0.41);
     channel(0, 0.94, 0.41, 0.56); // Continuous dressed capstone cover slabs sealing the bridge conduit
-    for (let lz = 1.2; lz < run - 0.8; lz += 2.4) {
+    for (let lz = 1.2; lz < reach - 0.8; lz += 2.4) {
       dressed(new THREE.BoxGeometry(0.98, 0.06, 0.18)
         .translate(-13.6 * AMAH, 2.55 * AMAH + 0.59 + (lz) * 0.001, lz + dStart)
         .rotateY(westStreetYaw).translate(wx, 0, wz));
@@ -4680,6 +4719,7 @@ export function buildJerusalemCity(
     stashSpan(stone, westStone, 'eitam_lower_aqueduct');
     stash(water, allWater);
 
+    yield;
     // Josephus, War 5.4.3 — Hippicus, Phasael and Mariamne. Width and
     // overall height in cubits. Distinguish the solid podium, inhabited
     // upper storeys, projecting cornice and stepped parapets.
@@ -4705,6 +4745,7 @@ export function buildJerusalemCity(
     stashSpan(stone, westStone, 'jerusalem_citadel_reservoirs');
     stash(openings, allOpenings);
 
+    yield;
     // Kidron, west-facing facades. Traditional monument names identify
     // the sites, without assigning an occupant or adding sculpted figures.
     const monument = (x: number, z: number, pyramid: boolean) => {
@@ -4755,7 +4796,7 @@ export function buildJerusalemCity(
       const finalStrokes = { 1: '0.4 0.2 0.4 5 3.6 5 3.6 0.2 0.4 0.2', 2: '1 5 2.4 5 2.4 -1.6', 3: '0.4 2.6 0.4 4.6 1.2 5 3.4 5 3.6 4.2 3.6 -1.6' };
       const carving = new Carving(1536, 268);
       const look = { tone: limestoneTone([0.83, 0.745, 0.61], 31, 0.05), groove: [0.25, 0.18, 0.13] as [number, number, number] };
-      const { map, bump } = carving.textures(look);
+      const { map, bump } = yield* carving.texturesSteps(look);
       own(map);
       own(bump);
       const inscription = own(noPtLights(new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.006, roughness: 0.92 })));
@@ -4764,10 +4805,10 @@ export function buildJerusalemCity(
       const panel = tagSource(new THREE.Mesh(plane, inscription), 'kidron_tombs');
       panel.name = 'bnei-chezir-priestly-inscription';
       herodianDetails.add(panel);
-      inscriptionLoad = import('./keilimExtraArchaeology').then(({ SQUARE_HEBREW }) => {
+      inscriptionLoad = import('./keilimExtraArchaeology').then(async ({ SQUARE_HEBREW }) => {
         if (disposed) return;
         carving.text(lines, { glyphs: { ...SQUARE_HEBREW, ...finalStrokes }, rtl: true, margin: 24, aspect: 1.05, pen: 0.36, tracking: 1, ascent: 7.2, descent: 1.8, leading: 0.8, seed: 31 });
-        const cut = carving.textures(look);
+        const cut = await run(carving.texturesSteps(look));
         for (const [shown, next] of [[map, cut.map], [bump, cut.bump]] as const) {
           (shown.image.data as Uint8Array).set(next.image.data as Uint8Array);
           shown.needsUpdate = true;
@@ -4776,6 +4817,7 @@ export function buildJerusalemCity(
       }).catch((error: unknown) => console.warn('The letters of the Bnei Chezir inscription failed to load:', error));
     }
 
+    yield;
     // Breichas Yisrael, clear of the axial north bridge. The rim and
     // surface share a single datum even where the ridge rises to the north.
     const bed = platform(66, -297, 84, 42);
@@ -4790,6 +4832,7 @@ export function buildJerusalemCity(
     stashSpan(stone, eastNorthStone, 'jerusalem_citadel_reservoirs');
     stash(water, allWater);
 
+    yield;
     // Aliyah laregel camps below the olive terraces. One linen prototype
     // and a single masonry batch for stepped pads, press beds and rollers.
     const tents: THREE.Matrix4[] = [];
@@ -4818,6 +4861,7 @@ export function buildJerusalemCity(
     const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
     batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
     stashSpan(stone, eastNorthStone, 'jerusalem_citadel_reservoirs');
+    yield;
     // Keep Herodian landmark stone in 3 spatial MergedCityMesh zones so off-screen blocks frustum-cull cleanly.
     const outerWalls = ancientOuterWallGeometries();
     const emitStoneZone = (name: string, entries: Array<{ parts: THREE.BufferGeometry[]; source: string }>) => {
@@ -4864,13 +4908,11 @@ export function buildJerusalemCity(
     flush('herodian-recesses', 'jerusalem_citadel_reservoirs', allOpenings, darkSlateMat);
   }
 
-  const ensureHerodianBuilt = (): void => {
-    if (herodianBuilt) return;
+  const herodianSteps = (function* (): Steps<void> {
     ensureRidgeBuilt();
-    herodianBuilt = true;
     ensureAncientAssets();
 
-    buildHerodianDetails();
+    yield* buildHerodianDetails();
 
     const lowerMatrices: THREE.Matrix4[] = [];
     const lowerColors: THREE.Color[] = [];
@@ -4889,6 +4931,7 @@ export function buildJerusalemCity(
 
     // B. Broader Herodian Lower City houses outside the narrow Solomonic spur
     for (let tries = 0; tries < 9000 && lowerMatrices.length < 160; tries++) {
+      yield;
       const z = 305 + Math.pow(ancientRand(), 0.85) * 450;
       const x = -145 + ancientRand() * (275 - Math.min(118, Math.max(0, z - 350)));
       const w = 6.5 + ancientRand() * 6.5;
@@ -4907,6 +4950,7 @@ export function buildJerusalemCity(
 
     // C. Upper City / Har Tzion Herodian Villas
     for (let tries = 0; tries < 2400 && villaMatrices.length < 220; tries++) {
+      yield;
       const x = -218 - Math.pow(ancientRand(), 0.82) * 440;
       const z = -190 + ancientRand() * 610;
       const w = 10 + ancientRand() * 11;
@@ -4927,6 +4971,7 @@ export function buildJerusalemCity(
 
     // D. Bezetha Northern Quarter — strictly south/inside of the Third Wall (-340,-430) -> (115,-490) -> (142,-365)
     for (let tries = 0; tries < 1400 && northMatrices.length < 180; tries++) {
+      yield;
       const x = -310 + ancientRand() * 420;
       const wallZ = -430 + ((x + 340) / 455) * -60;
       const maxNorthZ = wallZ + 18;
@@ -4949,6 +4994,7 @@ export function buildJerusalemCity(
 
     // E. Western Valley / Tyropoeon Street Quarter (ultra_low fallback north of Wilson's Arch, strictly inside walls)
     for (let tries = 0; tries < 2200 && lowerMatrices.length < 250; tries++) {
+      yield;
       const x = -540 + ancientRand() * 328;
       const z = -200 + ancientRand() * 280;
       const w = 7.0 + ancientRand() * 6.0;
@@ -4965,6 +5011,7 @@ export function buildJerusalemCity(
       }
     }
 
+    yield;
     makeBatch(herodianCityGroup, 'city-herodian-houses', flatFarGeo!, ancientStoneMat!,
       [...lowerMatrices, ...northMatrices], [...lowerColors, ...northColors]);
     makeBatch(herodianCityGroup, 'city-herodian-domes', domeGeo!, domeMat,
@@ -4979,8 +5026,27 @@ export function buildJerusalemCity(
     estCityWalls.receiveShadow = false;
     tagSource(estCityWalls, 'jerusalem_city_walls_circuit');
     herodianDetails.add(estCityWalls);
+    yield;
     registerLazySubtree(herodianCityGroup);
+    yield;
     registerLazySubtree(herodianDetails);
+  })();
+  const ensureHerodianBuilt = (): void => {
+    if (herodianBuilt || herodianLoad) return;
+    // Like every city, it is seated while its own era is shown. The next visit takes up what is left.
+    const part = run(whileWanted(herodianSteps, () => !disposed && !presentOnly && era === 'bayis_sheni'));
+    if (!(part instanceof Promise)) {
+      herodianBuilt = true;
+      return;
+    }
+    herodianLoad = part.then(async (done) => {
+      if (done === null) return;
+      await opts.warm?.([herodianCityGroup, herodianDetails]);
+      herodianBuilt = true;
+    }).catch((error: unknown) => console.warn('The landmarks of Bayis Sheni failed to load:', error)).finally(() => {
+      herodianLoad = null;
+      if (!disposed) syncVisibility();
+    });
   };
 
   // -------------------------------------------------------------------------
@@ -5020,6 +5086,7 @@ export function buildJerusalemCity(
     ((era === 'bayis_shlishi' && existingPlatformOn) || presentOnly)
     && !detectFilteredOrOfflineNetwork().shouldUseProceduralFallback;
 
+  yield;
   const asphalt = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'ofel-asphalt', roughness: 0.97, map: own(asphaltMap()),
   })));
@@ -5029,6 +5096,7 @@ export function buildJerusalemCity(
     new THREE.Mesh(own(roadSurface(false, false)), landmarkMats.limestone));
   const kidronParapet = new THREE.Mesh(own(roadSurface(true, false)), landmarkMats.limestone);
   quarters.add(perimeter, kidronParapet);
+  yield;
 
   // Enabled selects the modern grade. Null maps keep the procedural road
   // visible while offline, on the square mount, or during a failed download.
@@ -5078,7 +5146,7 @@ export function buildJerusalemCity(
         // Fall back seamlessly to the cached legacy J3DB v2 prism file if the chunked manifest is unavailable (e.g. offline pack).
         let streamedMounted = false;
         if (fullModRes.status === 'fulfilled') {
-          const fullCtrl = fullModRes.value.createModernJerusalemFull({
+          const fullCtrl = await run(fullModRes.value.createModernJerusalemFullSteps({
             baseUrl: assetUrl('data/jerusalem-modern/'),
             quality,
             sacredBoundary: opts.getSacredBoundary?.(),
@@ -5086,7 +5154,7 @@ export function buildJerusalemCity(
             onChunkLoaded: (_chunkId, chunkGroup) => {
               if (!disposed) opts.onModernReady?.(chunkGroup);
             },
-          });
+          }));
           if (fullCtrl.manifestReady) await fullCtrl.manifestReady;
           if (disposed) {
             fullCtrl.dispose();
@@ -5114,7 +5182,12 @@ export function buildJerusalemCity(
           const binBuf = await binResp.arrayBuffer();
           if (disposed) return;
 
-          const { roofGeo, wallGeo } = decodeJ3dbV2(binBuf);
+          const { roofGeo, wallGeo } = await run(decodeJ3dbV2Steps(binBuf));
+          if (disposed) {
+            roofGeo.dispose();
+            wallGeo.dispose();
+            return;
+          }
           own(roofGeo);
           own(wallGeo);
 
@@ -5170,6 +5243,8 @@ export function buildJerusalemCity(
         );
         for (const g of heroGeos) own(g);
 
+        await opts.warm?.([modernGroup, presentDayReligiousLandmarks]);
+        if (disposed) return;
         modernLoaded = true;
         clearExternalTileFailure();
         opts.onModernReady?.(modernGroup);
@@ -5390,9 +5465,11 @@ export function buildJerusalemCity(
   // Circling Jerusalem Doves
   const doves = buildCirclingDoves();
   group.add(doves.mesh);
+  yield;
   // Outside `quarters`: the mountains also stand round the city of today, and they are never culled.
   const horizonHills = buildHorizonHills(own);
   group.add(horizonHills);
+  yield;
 
   let era: TempleEraId = 'bayis_shlishi';
   let existingPlatformOn = true;
@@ -5491,27 +5568,35 @@ export function buildJerusalemCity(
     const [scale, half] = [templeScale(), mountHalf()];
     const entry: Expansion = { era: id, scale, half, load: Promise.resolve(), city: null };
     expansions.set(id, entry);
-    // The ground of today's road is graded only in Bayis Shlishi, so a city is seated while its own era is shown. When the
-    // visitor has gone on to another era, the next visit builds it.
+    // The ground of today's road is graded only in Bayis Shlishi and in the view of today alone, so a city is seated while its
+    // own era is shown. When the visitor has gone on to another view, the next visit builds it.
     const isWanted = (): boolean => {
       if (disposed || expansions.get(id) !== entry) return false;
-      if (era === id) return true;
+      if (era === id && wantsExpansion()) return true;
       expansions.delete(id);
       return false;
     };
     entry.load = (async () => {
       try {
         const mats = cityMaterials();
-        let city: LivingCity;
+        let steps: Steps<LivingCity>;
         if (id === 'givon') return; // Hilltop and settlement belong to the Givon builder.
         if (id === 'mishkan' || id === 'shiloh') {
           const early = await import('./cityErasEarly');
           if (!isWanted()) return;
-          city = id === 'mishkan' ? early.buildMachanehYisrael(mats) : early.buildShilohTown(mats);
+          steps = id === 'mishkan' ? early.buildMachanehYisraelSteps(mats) : early.buildShilohTownSteps(mats);
         } else {
-          const { buildJerusalemEra } = await import('./cityErasJerusalem');
+          const { buildJerusalemEraSteps } = await import('./cityErasJerusalem');
           if (!isWanted()) return;
-          city = buildJerusalemEra(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale, mountHalf: half });
+          steps = buildJerusalemEraSteps(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale, mountHalf: half });
+        }
+        // The build ends when the visitor leaves this view. Nothing of it is on the GPU by then.
+        const city = await run(whileWanted(steps, isWanted));
+        if (!city) return;
+        await opts.warm?.([city.group]);
+        if (!isWanted()) {
+          city.dispose();
+          return;
         }
         entry.city = city;
         if (scalesWithTemple(id)) placeWithTemple(city.group, scale);
@@ -5521,6 +5606,8 @@ export function buildJerusalemCity(
         farShapes.set(city.group, shapes);
         opts.onModernReady?.(city.group);
         syncVisibility();
+        // The amah or the size of the mount may have changed meanwhile.
+        followTempleScale();
       } catch (error) {
         // The country and the older parts of the city stay. The next change of era tries again.
         if (expansions.get(id) === entry) expansions.delete(id);
@@ -5614,8 +5701,8 @@ export function buildJerusalemCity(
     if (showBroadWall) rishonBroadWallGroup ??= buildRishonBroadWall();
     if (rishonBroadWallGroup) rishonBroadWallGroup.visible = showBroadWall;
 
-    const showHerodian = show && isSheni;
-    if (showHerodian) ensureHerodianBuilt();
+    if (show && isSheni) ensureHerodianBuilt();
+    const showHerodian = show && isSheni && herodianBuilt;
     herodianDetails.visible = showHerodian;
     if (tabernaeHighGroup) tabernaeHighGroup.visible = showHerodian && (quality === 'high' || quality === 'ultra');
     herodianCityGroup.visible = showHerodian && !isReplaced();
@@ -5644,13 +5731,16 @@ export function buildJerusalemCity(
   };
   syncVisibility();
   initialized = true;
+  yield;
 
   return {
     group,
     quarters,
     pickable,
     get ready() {
-      const loads = [modernLoadPromise, expansions.get(era)?.load, inscriptionLoad].filter((load): load is Promise<void> => !!load);
+      // The inscription is asked for in the middle of the Herodian build.
+      const landmarksLoad = era === 'bayis_sheni' && herodianLoad ? herodianLoad.then(() => inscriptionLoad) : inscriptionLoad;
+      const loads = [modernLoadPromise, expansions.get(era)?.load, landmarksLoad].filter((load): load is Promise<void> => !!load);
       return loads.length ? Promise.all(loads).then(() => undefined) : null;
     },
     refreshNetwork: syncVisibility,
@@ -6140,6 +6230,7 @@ export async function upgradeTerrainImpostors(
   ownedOut: Array<{ dispose(): void }>,
   onUpgradedMesh?: (mesh: THREE.InstancedMesh) => void,
   isDisposed?: () => boolean,
+  warm?: (parts: readonly THREE.Object3D[]) => Promise<void>,
 ): Promise<boolean> {
   if (typeof document === 'undefined' || isDisposed?.()) return false;
   const targets: THREE.InstancedMesh[] = [];
@@ -6164,6 +6255,14 @@ export async function upgradeTerrainImpostors(
   await Promise.all([...byArch.entries()].map(async ([k, p]) => {
     const res = await p;
     if (res) pairs.set(k, res);
+  }));
+  // The new material links its shader now, on a mesh that is in no scene, and not in the frame that shows it.
+  await warm?.(targets.flatMap((mesh) => {
+    const asset = pairs.get(mesh.userData.impostorArchetype as HemiImpostorArchetype);
+    if (!asset) return [];
+    const standIn = new THREE.InstancedMesh(asset.geo, asset.mat, 1);
+    standIn.instanceColor = mesh.instanceColor;
+    return [standIn];
   }));
   if (isDisposed?.()) {
     for (const res of pairs.values()) { res.geo.dispose(); res.mat.dispose(); res.release(); }

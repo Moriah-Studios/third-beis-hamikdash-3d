@@ -54,6 +54,8 @@ export interface PhotorealisticSkinMaps {
   loadInteriorPhotos: () => Promise<void>;
   /** Upgrade 512 px opening exterior photos to full quality after first paint when `progressiveExterior: true` was used. */
   upgradeExteriorPhotos: () => Promise<void>;
+  /** The whitewash and the linen. With them here first, the builders of the altar and the garments do not paint a stand-in for each. */
+  loadWorkshopPhotos: () => Promise<void>;
 }
 
 export interface LoadPhotorealisticOptions {
@@ -840,7 +842,8 @@ function plainTexture(color: string): THREE.Texture {
   }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4;
-  const ctx = canvas.getContext('2d')!;
+  // Figure builders read these pixels back. On a GPU canvas that read waits for every shader still queued on the GPU.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, 4, 4);
   const t = new THREE.Texture(canvas);
@@ -1628,7 +1631,7 @@ export async function loadPhotorealisticTextures(
     onMapDemand(materials[material], once);
     return once;
   };
-  if (deferAltar) demand('whitewash', 'altarWhitewash');
+  const loadWhitewash = deferAltar ? demand('whitewash', 'altarWhitewash') : undefined;
   const loadLinen = deferLinen ? demand('tashbetz', 'tashbetzLinen') : undefined;
   const stage1ColorAniso = roleAnisotropy('surface', stage1Quality, maxAnisotropy);
   // Stage-1 boot fetches only visible exterior detail maps; interior gold & character micro-normals defer when requested.
@@ -1919,6 +1922,10 @@ export async function loadPhotorealisticTextures(
     return interiorTask;
   };
 
+  const loadWorkshopPhotos = async (): Promise<void> => {
+    await Promise.all([loadWhitewash?.(), loadLinen?.()]);
+  };
+
   const avnetEmbroidery = createStripedAvnetTexture(Math.min(8, maxAnisotropy));
 
   return {
@@ -1948,6 +1955,7 @@ export async function loadPhotorealisticTextures(
     loadCharacterPhotos,
     loadInteriorPhotos,
     upgradeExteriorPhotos,
+    loadWorkshopPhotos,
   };
 }
 
@@ -2118,7 +2126,8 @@ function createStripedAvnetTexture(anisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  // The wardrobe reads these pixels back for the relief of the weave.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const colors = ['#9b2129', '#34508f', '#7a3563', '#cfc3ad'] as const;
   const bands = 24;
   const bandH = size / bands;

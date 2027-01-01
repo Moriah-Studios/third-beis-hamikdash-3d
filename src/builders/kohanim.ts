@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { SkinnedMesh } from 'three';
 import { tagSource } from '../engine/sourceTags';
 import { SHARED_NIGHT_MOON, SHARED_NIGHT_WARM } from '../engine/scene';
+import { drain, type Steps } from '../engine/steps';
 import { markShadowOnly } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, amah, meters } from '../data/dimensions';
 import type { Activity, Garment } from '../data/dimensions';
@@ -5666,7 +5667,7 @@ function softColours(map: THREE.Texture, size = 64): (u: number, v: number, out:
     const source = document.createElement('canvas');
     source.width = raw.width;
     source.height = raw.height;
-    source.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height), 0, 0);
+    source.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height), 0, 0);
     ctx.drawImage(source, 0, 0, size, size);
   } else ctx.drawImage(map.image as CanvasImageSource, 0, 0, size, size);
   const { data } = ctx.getImageData(0, 0, size, size);
@@ -7701,9 +7702,15 @@ const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
  * are in a child called 'body', apart from the lamp light that falls on the Kohen Gadol.
  */
 export function buildKohanim(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): StationCast {
+  return drain(buildKohanimSteps(materials, skinMaps));
+}
+
+/** The same figures, built one man at a time. */
+export function* buildKohanimSteps(materials: MaterialLibrary, skinMaps: PhotorealisticSkinMaps): Steps<StationCast> {
   const group = new THREE.Group();
   group.name = 'Kohanim and Leviim';
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
+  yield;
   const figures: StationFigure[] = [];
   const sculptedHeads = createSculptedHeadManager();
   const seen = new Map<Activity, number>();
@@ -7770,7 +7777,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const climbers: { id: string; walker: RampWalk }[] = [];
   let gadolGlow: { light: THREE.PointLight; figure: THREE.Object3D } | null = null;
   const kevesh = new RampRound(amah(KEVESH.foot[2] - KEVESH.head[2]), amah(KEVESH.head[1] - KEVESH.foot[1]), amah(3));
-  KOHANIM_STATIONS.forEach((station, index) => {
+  for (const [index, station] of KOHANIM_STATIONS.entries()) {
     const variant = seen.get(station.activity) ?? 0;
     seen.set(station.activity, variant + 1);
     const gadol = station.garment === 'kohen_gadol';
@@ -7858,7 +7865,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         },
       });
     }
-  });
+    yield;
+  }
 
   let gadolBody: THREE.Object3D | undefined;
   const syncGadolGlow = (): void => {
@@ -8053,7 +8061,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     }
     updateSubset(elapsed, undefined, looker);
   };
+  yield;
   updateSubset(0);
+  yield;
   // The culling needs a box that holds each figure in every pose.
   group.updateMatrixWorld(true);
   for (const figure of group.children) {
@@ -8082,6 +8092,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     idx: Uint32Array | Uint16Array;
     triCount: number;
   }
+  yield;
   const distantMaterial = workshop['distant'];
   const batchEntries: StaticFarEntry[] = [];
   for (const station of figures) {
@@ -8130,6 +8141,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     });
   }
 
+  yield;
   const batchSpans: { end: number; source: string; personKey: string }[] = [];
   const distantBatchMesh = new THREE.Mesh(new THREE.BufferGeometry(), distantMaterial);
   distantBatchMesh.name = 'distant-figures-batch';
@@ -8333,7 +8345,9 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       if (batchDeferDepth === 0 && batchStale) rebuildDistantBatch();
     }
   };
+  yield;
   rebuildDistantBatch(true);
+  yield;
 
   const eye = new THREE.Vector3();
   const position = new THREE.Vector3();

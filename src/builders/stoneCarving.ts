@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drain, type Steps } from '../engine/steps';
 
 export type RGB = readonly [number, number, number];
 
@@ -389,6 +390,11 @@ export class Carving {
 
   /** Bake colour and height. Light falls from the upper left, as in a museum case. */
   textures(look: Look): { map: THREE.DataTexture; bump: THREE.DataTexture } {
+    return drain(this.texturesSteps(look));
+  }
+
+  /** The same bake, some rows at a time. */
+  *texturesSteps(look: Look): Steps<{ map: THREE.DataTexture; bump: THREE.DataTexture }> {
     const { w, h, cut, loss } = this;
     const height = new Float32Array(w * h);
     const table = lattice2();
@@ -397,6 +403,7 @@ export class Carving {
     const swell = gridded(cells, (u, v) => fbm2(u * cells * 0.36, v * cells * 0.36, 4));
     const side = cells * 4;
     for (let y = 0; y < h; y++) {
+      if (y % 32 === 0) yield;
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         // Broad undulation plus a per-texel speck for the crystalline grain of the stone.
@@ -418,6 +425,7 @@ export class Carving {
     // Raised strokes start from a lower ground, so that they do not run out of the top of the bump map.
     const ground = look.raised ? 0.35 : 0.7;
     for (let y = 0; y < h; y++) {
+      if (y % 32 === 0) yield;
       const up = y < h - 1 ? w : 0;
       const down = y > 0 ? -w : 0;
       for (let x = 0; x < w; x++) {

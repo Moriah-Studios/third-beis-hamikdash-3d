@@ -61,6 +61,7 @@ import {
 } from './gpuClassifier';
 import { updateFrameMatrices } from './frameMatrices';
 import { compareOpaque, setOrderEye } from './opaqueOrder';
+import type { FrameQueue } from './shaderWarmup';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
 import { HAR_HABAYIS, MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
 import { JERUSALEM_DEM } from '../data/jerusalemDem';
@@ -5429,6 +5430,10 @@ export class TempleEngine {
   private lastCloudRain = 0;
 
   readonly renderer: THREE.WebGLRenderer;
+  /** Gets new parts ready for the GPU before they are shown, in turns between the frames. The page sets it. */
+  warm?: (parts: readonly THREE.Object3D[]) => Promise<void>;
+  /** The frames that the GPU has not finished, for a browser that does not tell when a shader is linked. `warmUp` sets it. */
+  frames?: FrameQueue;
   readonly activeBackend: 'webgl2' | 'webgpu';
   /** Human-readable backend & GPU summary from the single primary renderer context. */
   readonly rendererSummary: string;
@@ -6112,7 +6117,7 @@ export class TempleEngine {
             if (b) b.value.set(5.40, 4.90, 0.54, 8);
           }
           this.tslBridge?.upgradeObject(mesh);
-        }, () => this.disposed || this.impostorTier !== tier,
+        }, () => this.disposed || this.impostorTier !== tier, this.webgpu ? undefined : this.warm,
       ))
       .then((ok) => { if (ok && !this.disposed) this.visibility.invalidateShadows(); })
       .catch(() => {});
@@ -6150,12 +6155,61 @@ export class TempleEngine {
     this.bootFastFrame = on;
   }
 
+  /**
+   * Start the link of each shader of `scope` in the variant that the frame draws: with the lights, fog and environment of
+   * the scene, and for the linear HDR target of the composer. Hidden descendants count too.
+   */
+  linkShaders(scope: THREE.Object3D): Promise<unknown> | undefined {
+    if (this.disposed || this.contextLost || this.gpuPaused) return undefined;
+    const renderer = this.webgpu?.renderer ?? this.renderer;
+    // r188 compiles argument one. Argument three supplies the real lights, fog and environment.
+    const submit = () => renderer.compileAsync(scope, this.camera, this.scene);
+    if (this.webgpu) {
+      this.tslBridge?.syncFrame();
+      return this.webgpuPost ? this.webgpuPost.withSceneTarget(submit) : submit();
+    }
+    if (!this.particlePass || isFastPreset(this.qualityPreset)) return submit();
+    const previous = this.renderer.getRenderTarget();
+    const face = this.renderer.getActiveCubeFace();
+    const mip = this.renderer.getActiveMipmapLevel();
+    try {
+      this.renderer.setRenderTarget(this.particlePass.sceneTarget);
+      return submit();
+    } finally {
+      this.renderer.setRenderTarget(previous, face, mip);
+    }
+  }
+
+  /**
+   * Run `draw` without the meshes of its main pass, and return those meshes. Shadows and effects are drawn. The shaders of
+   * the meshes can then be linked side by side, where a plain first frame waits for one after the other.
+   */
+  rehearse(draw: () => void): THREE.Object3D[] {
+    const { renderer, scene, camera } = this;
+    const real = renderer.renderBufferDirect;
+    const parts = new Set<THREE.Object3D>();
+    renderer.renderBufferDirect = (...args) => {
+      if (args[0] === camera && args[1] === scene) parts.add(args[4]);
+      else real(...args);
+    };
+    try {
+      draw();
+    } finally {
+      renderer.renderBufferDirect = real;
+    }
+    return [...parts];
+  }
+
+  /** Send one texture to the GPU before a frame needs it. */
+  uploadTexture(texture: THREE.Texture): void {
+    if (!this.disposed && !this.contextLost) (this.webgpu?.renderer ?? this.renderer).initTexture(texture);
+  }
+
   /** Submit only the opening shaders (or an explicit subtree). Never wait for this on the paint path. */
   async prewarmShadersAsync(target?: THREE.Object3D): Promise<void> {
     if (this.disposed || this.contextLost || this.gpuPaused || this.qualityPreset === 'ultra_low'
       || (typeof window !== 'undefined' && isCapture())) return;
-    const renderer = this.webgpu?.renderer ?? this.renderer;
-    if (typeof renderer.compileAsync !== 'function') return;
+    if (typeof (this.webgpu?.renderer ?? this.renderer).compileAsync !== 'function') return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -6170,27 +6224,8 @@ export class TempleEngine {
           if (mesh.visible) scope.children.push(mesh);
         }
       }
-      // r188 compiles argument one. Argument three supplies the real lights, fog and environment.
-      const submit = () => renderer.compileAsync(scope, this.camera, this.scene);
-      let work: Promise<unknown>;
-      if (this.webgpu) {
-        this.tslBridge?.syncFrame();
-        work = this.webgpuPost ? this.webgpuPost.withSceneTarget(submit) : submit();
-      } else if (this.particlePass && !isFastPreset(this.qualityPreset)) {
-        // Match the composer's linear HDR shader variants. Restore state before yielding to a draw.
-        const previous = this.renderer.getRenderTarget();
-        const face = this.renderer.getActiveCubeFace();
-        const mip = this.renderer.getActiveMipmapLevel();
-        try {
-          this.renderer.setRenderTarget(this.particlePass.sceneTarget);
-          work = submit();
-        } finally {
-          this.renderer.setRenderTarget(previous, face, mip);
-        }
-      } else {
-        work = submit();
-      }
-      await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, 1500); })]);
+      // `linkShaders` restores the state of the renderer before this yields to a draw.
+      await Promise.race([this.linkShaders(scope), new Promise<void>((resolve) => { timer = setTimeout(resolve, 1500); })]);
     } catch {
       // Best effort only. A lost device or unavailable program leaves compilation to the normal draw.
     } finally {
@@ -6499,11 +6534,12 @@ export class TempleEngine {
   /**
    * Mark the Sanctuary reflection probes as out of date without baking now. The next `update()` with the camera in
    * the House (interior > 0.05) bakes them, so a caller can change the hour or the era outdoors and leave the bake
-   * until it is needed.
+   * until it is needed. With `soon` the next frame indoors bakes them even when a bake has only just ended or time stands still.
    */
-  public invalidateInteriorReflection(): void {
+  public invalidateInteriorReflection(soon = false): void {
     if (this.disposed) return;
     this.interiorProbeDirty = true;
+    if (soon) this.lastInteriorBakeTime = -Infinity;
   }
 
   /**
@@ -6518,6 +6554,7 @@ export class TempleEngine {
       this.interiorProbeDirty = true;
       return false;
     }
+    performance.mark('interior-reflection-bake');
     const { heichal, devir, shell } = this.visibility.getSanctuaryProbePositions();
     const heichalPos = position ? new THREE.Vector3(position.x, position.y, position.z) : heichal;
     if (this.webgpu) {

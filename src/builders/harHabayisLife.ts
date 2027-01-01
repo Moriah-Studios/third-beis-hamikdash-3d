@@ -37,6 +37,7 @@ import {
   markCrowdTextureRows,
   packCrowdInstanceTransforms,
 } from '../engine/gpuCrowdVat';
+import { drain, type Steps } from '../engine/steps';
 import type { CrowdTintBuffer, CrowdTransformBuffer, GpuCrowdPatchHandle } from '../engine/gpuCrowdVat';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -5308,6 +5309,11 @@ interface FarBatchGpu {
 }
 
 export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeController {
+  return drain(buildHarHabayisLifeSteps(materials));
+}
+
+/** The same crowd, built one part at a time. */
+export function* buildHarHabayisLifeSteps(materials: MaterialLibrary): Steps<HarHabayisLifeController> {
   const group = new THREE.Group();
   group.name = 'har-habayis-life';
   group.scale.setScalar(AMAH);
@@ -5370,6 +5376,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let era: TempleEraId = 'bayis_shlishi';
   let currentModern = era === 'bayis_shlishi';
   const nearHeroPool = createNearHeroPool(group);
+  yield;
   const firelight = createFirelight(group);
   let night = false;
   let holyDay = false;
@@ -5427,6 +5434,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   };
   syncNightBounce();
   const own = makeMaterials(uNightBounce);
+  yield;
   // Batched distant pedestrian cloth material: bakes `mix(1, instanceColor, aDye)` directly into vertex RGB
   // so WebGL2 and WebGPU both draw every distant cloth part in ONE native call with zero custom attributes.
   const farClothMat = new THREE.MeshStandardMaterial({
@@ -5553,6 +5561,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     readonly farGeomOwned: boolean;
   }
 
+  yield;
   const farMeshes = new Map<LayerName, THREE.InstancedMesh>();
   const parts: PartPair[] = FIGURE_PARTS.map((name) => {
     const nearMesh = layers.get(name)!;
@@ -6642,6 +6651,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     return s.build();
   };
+  yield;
   const tinyMeshes = new Map<FigurePart, THREE.InstancedMesh>();
   const tinyBuckets = new Map<FigurePart, PartBucket>();
   const tinyGeomCache = new Map<string, THREE.BufferGeometry>();
@@ -6672,6 +6682,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     });
   }
 
+  yield;
   const farClothSources: THREE.InstancedMesh[] = [];
   const farMatteSources: THREE.InstancedMesh[] = [];
   for (const [name, farMesh] of farMeshes) {
@@ -6684,6 +6695,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const farMatteBatch = new FarBatch('har-habayis-far: props', own.matte, false);
   let waresGeo: THREE.BufferGeometry | null = null;
 
+  yield;
   const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     mesh.name = `har-habayis: ${['stone', 'bronze', 'wares'][i]}`;
@@ -7532,7 +7544,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
   };
 
+  yield;
   show();
+  yield;
 
   const applyQuality = (next: QualityPreset): void => {
     quality = next;

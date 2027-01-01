@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, fillFromHtml, MiniEvent } from './lib/miniDom.mjs';
+import { checkBakeCalls, checkLazyBake, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
 import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
@@ -680,7 +681,7 @@ function stripComments(src) {
 
 /** The text of `function name(...) { ... }`, found by matching braces, or throws if the function is missing. */
 function functionSource(src, name) {
-  const head = new RegExp(`(?:export\\s+)?function\\s+${name}\\s*\\(`).exec(src);
+  const head = new RegExp(`(?:export\\s+)?function\\*?\\s+${name}\\s*\\(`).exec(src);
   assert.ok(head, `function ${name} not found`);
   const open = src.indexOf('{', src.indexOf('):', head.index) >= 0 ? src.indexOf('):', head.index) : head.index);
   assert.ok(open >= 0, `body of ${name} not found`);
@@ -14650,6 +14651,21 @@ async function checkSignupInvitation(vite) {
   console.log('  PASS  Sign-up card: six languages, layers, touch sizes and late loading');
 }
 
+/**
+ * After the first frame the page stays quick to answer (Cycle 23). The long builds take one short turn in each frame and stand back for
+ * the visitor, and nothing bakes the mirrors of the Sanctuary outdoors. `scripts/test-cycle23-boot-zero-freeze.mjs` measures the page itself.
+ */
+async function checkBootPacing(vite) {
+  console.log('\nAfter the first frame: builds in turns, input first, no bake outdoors');
+  const note = await checkPacer(await vite.ssrLoadModule('/src/engine/pacer.ts'), await vite.ssrLoadModule('/src/engine/steps.ts'));
+  console.log(`  PASS  The builds share the frames and stand back for input: ${note}`);
+  await checkWarmUp(await vite.ssrLoadModule('/src/engine/shaderWarmup.ts'));
+  console.log('  PASS  New parts come with their shaders linked, and the page does not wait for the GPU');
+  checkLazyBake((await vite.ssrLoadModule('/src/engine/scene.ts')).TempleEngine);
+  checkBakeCalls(fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
+  console.log('  PASS  Outdoors the start and a change of quality bake nothing, and inside the House the Sanctuary is baked');
+}
+
 async function main() {
   // Early sanity check: verify installed Three.js matches package-lock.json to diagnose stale shader-chunk crashes immediately.
   const installedThree = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/three/package.json'), 'utf8')).version;
@@ -15153,6 +15169,7 @@ async function main() {
     await checkPass152DailyLearning(vite);
     await checkEraTransitionVeil(vite);
     await checkMeasuredHills(vite);
+    await checkBootPacing(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
@@ -22029,7 +22046,7 @@ function checkPass142PerfGuardrails() {
     /depthBuffer\s*:\s*false/.test(composerFn) && !/samples\s*:\s*[1-9]/.test(composerFn) && /new\s+EffectComposer\s*\(\s*this\.renderer\s*,\s*target\s*\)/.test(composerFn),
     'scene.ts ensureComposer must construct a single-sample depthless EffectComposer target (samples: 0 / omitted, depthBuffer: false)',
   );
-  const invBlock = extractBlockAfter(sceneSrc, /invalidateInteriorReflection\s*\(\s*\)[^{]*\{/);
+  const invBlock = extractBlockAfter(sceneSrc, /invalidateInteriorReflection\s*\([^)]*\)[^{]*\{/);
   assert.ok(
     /interiorProbeDirty\s*=\s*true/.test(invBlock),
     'scene.ts must expose invalidateInteriorReflection() setting interiorProbeDirty = true',
