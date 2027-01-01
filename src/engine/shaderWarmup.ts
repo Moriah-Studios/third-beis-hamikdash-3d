@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { REST } from './pacer';
 import type { Steps } from './steps';
 
@@ -33,6 +33,7 @@ export interface ShaderHost {
 export class FrameQueue {
   private still = 0;
   private last = 0;
+  private lost = false;
   private readonly sent: WebGLSync[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
@@ -40,6 +41,8 @@ export class FrameQueue {
   /** A frame has been drawn. A headset and an exact capture draw without a look at `full`, so the finished ones go here as well. */
   note(): void {
     const { gl, sent } = this;
+    // A lost context gives a fence too, and the context that follows it never says that this one is passed.
+    if (this.lost || gl.isContextLost()) return;
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!fence) return;
     gl.flush();
@@ -51,6 +54,12 @@ export class FrameQueue {
   /** Forget all frames. */
   dispose(): void {
     for (const fence of this.sent.splice(0)) this.gl.deleteSync(fence);
+  }
+
+  /** The context went away, or the next one came. Neither has anything to say about the frames before it. */
+  setLost(lost: boolean): void {
+    this.lost = lost;
+    this.dispose();
   }
 
   /** How many frames are on their way. */
@@ -101,28 +110,31 @@ function loaded(texture: THREE.Texture): boolean {
 
 type Resource = THREE.Texture | THREE.Material;
 
-/** Notes what is disposed while the warm-up waits. A texture that gets new pixels after that is in use again. */
-function watchDisposals() {
-  /** Each resource, and the version that was disposed. */
-  const seen = new Map<Resource, number | undefined>();
-  const note = ({ target }: { target: Resource }): void => { seen.set(target, target.version); };
-  const watch = (resource: Resource): void => {
-    if (seen.has(resource)) return;
-    seen.set(resource, undefined);
-    resource.addEventListener('dispose', note as never);
-  };
-  return {
-    /** Watch what the parts are made of at this moment. */
-    watch(parts: readonly Drawn[]): void {
-      for (const part of parts) for (const material of materialsOf(part)) {
-        watch(material);
-        for (const texture of texturesOf(material)) watch(texture);
-      }
-    },
-    isGone: (resource: Resource): boolean => seen.get(resource) === resource.version,
-    stop(): void { for (const resource of seen.keys()) resource.removeEventListener('dispose', note as never); },
-  };
+/** What has been freed: which version of it, and how many were freed before. */
+interface Freed {
+  count: number;
+  readonly marks: WeakMap<Resource, { version: number; order: number }>;
 }
+
+const FREED = Symbol.for('temple.freed');
+
+/**
+ * Three keeps no note of what was freed. A listener can come too late for a texture that arrives and is freed between two steps, so
+ * `dispose` itself keeps the note. It is wrapped once, also when this module is loaded twice.
+ */
+const freed = ((): Freed => {
+  const owner = THREE.Texture.prototype as THREE.Texture & { [FREED]?: Freed };
+  if (owner[FREED]) return owner[FREED];
+  const made: Freed = { count: 0, marks: new WeakMap() };
+  for (const prototype of [THREE.Texture.prototype, THREE.Material.prototype] as Resource[]) {
+    const { dispose } = prototype;
+    prototype.dispose = function (this: Resource): void {
+      made.marks.set(this, { version: this.version, order: made.count++ });
+      dispose.call(this);
+    };
+  }
+  return (owner[FREED] = made);
+})();
 
 /** Programs that have been asked for their uniforms. That call waits for the link, and it is free from the second time on. */
 const met = new WeakSet<object>();
@@ -131,28 +143,22 @@ const met = new WeakSet<object>();
  * Prepare parts that are in the scene but not drawn yet. Their shaders are linked and their textures are sent to the GPU one at
  * a time, so that the frame that shows them has nothing left to wait for. Before the first frame nobody needs the GPU for
  * anything else: `together` then links all the shaders side by side. A shader that fails does not keep the others back. It is
- * reported at the end.
+ * reported at the end. `first` is read at the call, so that what is freed before the first step counts too.
  */
-export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], together = false): Steps<void> {
-  const disposals = watchDisposals();
+export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], together = false, first = freed.count): Steps<void> {
   const failures: unknown[] = [];
-  const parts = partsOf(roots);
-  const steps = prepare(host, parts, together, disposals.isGone, failures);
-  try {
-    // A part can get another material between two steps, and a material another texture. That is watched from the next step on.
-    for (let step; disposals.watch(parts), !(step = steps.next()).done;) {
-      disposals.watch(parts);
-      yield step.value;
-    }
-  } finally {
-    steps.return();
-    disposals.stop();
-  }
+  yield* prepare(host, roots, together, first, failures);
   if (failures.length) throw new Error(`${failures.length} shaders could not be linked`, { cause: failures[0] });
 }
 
-/** One part for each shader variant below `roots`. */
-function partsOf(roots: readonly THREE.Object3D[]): Drawn[] {
+function* prepare(host: ShaderHost, roots: readonly THREE.Object3D[], together: boolean, first: number, failures: unknown[]): Steps<void> {
+  const start = performance.now();
+  const until = start + PATIENCE;
+  /** Freed since the warm-up was asked for. What was freed before and is still here is in use, and so is what got new pixels since. */
+  const isGone = (resource: Resource): boolean => {
+    const mark = freed.marks.get(resource);
+    return !!mark && mark.order >= first && mark.version === resource.version;
+  };
   const parts: Drawn[] = [];
   const seen = new Set<string>();
   for (const root of roots) root.traverse((node) => {
@@ -162,25 +168,20 @@ function partsOf(roots: readonly THREE.Object3D[]): Drawn[] {
     for (const material of materialsOf(part)) seen.add(variantOf(part, material));
     if (seen.size > before) parts.push(part);
   });
-  return parts;
-}
-
-function* prepare(
-  host: ShaderHost, parts: readonly Drawn[], together: boolean, isGone: (resource: Resource) => boolean, failures: unknown[],
-): Steps<void> {
-  const start = performance.now();
-  const until = start + PATIENCE;
   yield;
   const gl = host.activeBackend === 'webgl2' ? host.renderer.getContext() as WebGL2RenderingContext : undefined;
   const parallel = !gl || !!gl.getExtension('KHR_parallel_shader_compile');
   const frames = gl && !parallel ? host.frames ??= new FrameQueue(gl) : undefined;
+  const list = host.renderer.info?.programs;
+  /** Nobody finishes what was asked of a lost context. Three starts a new list of programs for the next one. */
+  const isLost = (): boolean => gl!.isContextLost() || host.renderer.info.programs !== list;
   const programs = (): readonly Program[] => (gl ? host.renderer.info.programs ?? [] : []) as unknown as readonly Program[];
   /** Ask the finished programs for their uniforms. */
   const meet = function* (): Steps<void> {
     for (const program of [...programs()]) {
       if (met.has(program)) continue;
       while (!program.isReady()) {
-        if (performance.now() > until || gl!.isContextLost()) return;
+        if (performance.now() > until || isLost()) return;
         yield REST;
       }
       met.add(program);
@@ -201,7 +202,7 @@ function* prepare(
       const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       try {
-        while (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until && !gl.isContextLost()) yield REST;
+        while (fence && !isLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until) yield REST;
       } finally {
         gl.deleteSync(fence);
       }
@@ -237,15 +238,13 @@ function* prepare(
   yield* meet();
   frames?.pause(0);
   const sent = new Set<THREE.Texture>();
-  /** What a part still waits for. This is read again after each turn, because a material can have other textures by then. */
-  const nextOf = (part: Drawn): THREE.Texture | undefined => {
-    for (const material of materialsOf(part)) {
-      if (isGone(material)) continue;
-      for (const texture of texturesOf(material)) if (!sent.has(texture) && loaded(texture) && !isGone(texture)) return texture;
-    }
+  /** What a material of a part still waits for. This is read again after each turn, because either can be another one by then. */
+  const nextOf = (part: Drawn, index: number): THREE.Texture | undefined => {
+    const material = materialsOf(part)[index];
+    if (material && !isGone(material)) for (const texture of texturesOf(material)) if (!sent.has(texture) && loaded(texture) && !isGone(texture)) return texture;
     return undefined;
   };
-  for (const part of parts) for (let texture; (texture = nextOf(part));) {
+  for (const part of parts) for (let index = 0; index < materialsOf(part).length; index++) for (let texture; (texture = nextOf(part, index));) {
     sent.add(texture);
     host.uploadTexture(texture);
     yield;

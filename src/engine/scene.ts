@@ -5704,12 +5704,15 @@ export class TempleEngine {
       this.createGpuTimer();
       const { domElement } = this.renderer;
       const { signal } = this.contextEvents;
-      domElement.addEventListener('webglcontextlost', (event) => this.onContextLost(event), { signal });
+      domElement.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        this.particlePass?.invalidate();
+        this.setContextLost(true);
+      }, { signal });
       domElement.addEventListener('webglcontextrestored', () => {
-        this.contextLost = false;
+        this.setContextLost(false);
         // The old queries went with the context.
         this.createGpuTimer();
-        this.contextLostHandler?.(false);
         const rebakeInterior = this.interiorBakedOnce;
         this.interiorBakedOnce = false;
         setInteriorReflectionEnvMap(null);
@@ -7703,14 +7706,12 @@ export class TempleEngine {
     this.gpuTimer?.invalidate();
   }
 
-  /** The GPU finishes nothing more in this context. Free the fences of the frames and of the shadow cache now, and the copy of the shadows. */
-  private onContextLost(event: Event): void {
-    event.preventDefault();
-    this.particlePass?.invalidate();
-    this.frames?.dispose();
+  /** The context went away, or the next one came. Either way the fences of the frames and of the shadow cache, and its copy, are of no use. */
+  private setContextLost(lost: boolean): void {
+    this.contextLost = lost;
+    this.frames?.setLost(lost);
     this.staticShadowCache?.release();
-    this.contextLost = true;
-    this.contextLostHandler?.(true);
+    this.contextLostHandler?.(lost);
   }
 
   /** Measure GPU time only where the governor may act on it, so a capture or a fixed ratio issues no queries at all. */

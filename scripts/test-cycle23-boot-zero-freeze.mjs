@@ -93,7 +93,7 @@ async function guardWithoutBrowser() {
     await check('one short turn in each frame, and input holds the builds back', async () => checkPacer(await load('engine/pacer'), { drain }));
     await check('new parts come with their shaders linked, and the page does not wait for the GPU', async () => checkWarmUp(await load('engine/shaderWarmup')));
     await check('the fences of the frames and of the shadow cache are few, and they are freed', async () => checkFences(await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
-    await check('a lost context frees the fences of the frames and of the shadow cache at once', async () => checkLostContext(await load('engine/scene'), await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
+    await check('a lost context frees the fences of the frames and of the shadow cache at once, and takes no new ones until it is back', async () => checkLostContext(await load('engine/scene'), await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
     await check('outdoors no bake of the Sanctuary, inside the House one', async () => {
       checkLazyBake((await load('engine/scene')).TempleEngine);
       checkBakeCalls(readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
@@ -459,21 +459,40 @@ const watchFrames = (page) => page.addInitScript(() => {
 });
 
 /**
- * Before the app starts: a GPU that never gets to the fence of the shadow cache, or to a frame after it, and that does not say when a link
- * is done. `count` gives the fences that are not deleted, by the method that asked for them.
+ * Before the app starts: a GPU that does not say when a link is done, and that never gets to the fence of the shadow cache or to a frame
+ * after it while `hold` is set. It counts the fences by the method that asked for them, the questions about a fence of an earlier context,
+ * and how often the shadow cache takes its copy (`copies`) and uses it (`uses`).
  */
 const watchFences = (page) => page.addInitScript(() => {
-  const live = new Map(), gl = WebGL2RenderingContext.prototype, { fenceSync, deleteSync, getSyncParameter, getExtension } = gl;
-  const count = () => Object.fromEntries(['note', 'queueIsEmpty'].map((name) => [name, [...live.values()].filter((one) => one === name).length]));
-  window.__FENCES__ = { count };
+  const live = new Map(), gl = WebGL2RenderingContext.prototype, { fenceSync, deleteSync, getSyncParameter, getExtension, blitFramebuffer } = gl;
+  const caller = (names) => names.exec(new Error().stack)?.[1];
+  const gpu = window.__GPU__ = {
+    hold: true, context: 0, frames: [], madeWhileLost: 0, stale: 0, copies: 0, uses: 0,
+    waiting: () => Object.fromEntries(['note', 'queueIsEmpty'].map((name) => [name, [...live.values()].filter(({ who }) => who === name).length])),
+  };
+  window.addEventListener('webglcontextrestored', () => { gpu.context++; }, { capture: true });
   gl.getExtension = function (name) { return name === 'KHR_parallel_shader_compile' ? null : getExtension.call(this, name); };
   gl.fenceSync = function (...args) {
-    const fence = fenceSync.apply(this, args), who = /\b(note|queueIsEmpty)\b/.exec(new Error().stack)?.[1];
-    if (fence && who) live.set(fence, who);
+    const fence = fenceSync.apply(this, args), who = caller(/\b(note|queueIsEmpty)\b/);
+    if (!who) return fence;
+    if (who === 'note') gpu.frames.push(performance.now());
+    if (this.isContextLost()) gpu.madeWhileLost++;
+    if (fence) live.set(fence, { who, context: this.isContextLost() ? null : gpu.context });
     return fence;
   };
   gl.deleteSync = function (fence) { live.delete(fence); deleteSync.call(this, fence); };
-  gl.getSyncParameter = function (fence, name) { return live.has(fence) && count().queueIsEmpty ? this.UNSIGNALED : getSyncParameter.call(this, fence, name); };
+  gl.getSyncParameter = function (fence, name) {
+    const one = live.get(fence);
+    if (one && one.context !== gpu.context) gpu.stale++;
+    return one && gpu.hold && gpu.waiting().queueIsEmpty ? this.UNSIGNALED : getSyncParameter.call(this, fence, name);
+  };
+  gl.blitFramebuffer = function (...args) {
+    if (args[8] === this.DEPTH_BUFFER_BIT) {
+      const who = caller(/\b(storeStatic)\b/) ?? caller(/\.(draw)\b/);
+      if (who) gpu[who === 'draw' ? 'uses' : 'copies']++;
+    }
+    return blitFramebuffer.apply(this, args);
+  };
 });
 
 /** Look at all sides of a page, also after one of them had a fault. */
@@ -517,25 +536,44 @@ async function guardStarts(browser, origin, server) {
     assert.deepEqual(errors, []);
     return JSON.stringify(city);
   }));
-  await check('a context that is lost while frames and the shadow cache wait for the GPU leaves no fence', async () => withPage(browser, origin, desktop('quality=medium'), { before: watchFences }, async (page, errors) => {
-    const counts = () => page.evaluate(() => window.__FENCES__.count());
-    for (const end = Date.now() + 60_000; ; await sleep(100)) {
-      const { note, queueIsEmpty } = await counts();
-      if (note && queueIsEmpty) break;
-      assert.ok(Date.now() < end, `the page waits for ${note} frames and ${queueIsEmpty} shadow caches`);
-    }
-    const { before, after } = await page.evaluate(() => new Promise((resolve) => {
-      const canvas = document.querySelector('#app canvas'), { count } = window.__FENCES__;
-      let before;
-      // The first listener runs before those of the app, and the second after them, in the same event.
-      window.addEventListener('webglcontextlost', () => { before = count(); }, { capture: true, once: true });
-      canvas.addEventListener('webglcontextlost', () => resolve({ before, after: count() }), { once: true });
-      canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  await check('a context that is lost leaves no fence, and when it comes back the frames and the shadow cache go on', async () => withPage(browser, origin, desktop('quality=medium'), { before: watchFences }, async (page, errors) => {
+    await page.waitForFunction(() => { const { note, queueIsEmpty } = window.__GPU__.waiting(); return note && queueIsEmpty; }, null, { polling: 100, timeout: 60_000 });
+    const lost = await page.evaluate(async () => {
+      const gpu = window.__GPU__, canvas = document.querySelector('#app canvas'), context = window.__CONTEXT__ = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+      // This listener runs after those of the app, in the same event.
+      const before = gpu.waiting(), after = new Promise((resolve) => { canvas.addEventListener('webglcontextlost', () => resolve(gpu.waiting()), { once: true }); });
+      context.loseContext();
+      return { after: await after, before };
+    });
+    assert.ok(lost.before.note > 0 && lost.before.queueIsEmpty > 0, `before: ${JSON.stringify(lost.before)}`);
+    assert.deepEqual(lost.after, { note: 0, queueIsEmpty: 0 }, 'the event leaves no fence');
+    // The page goes on with its frames, and the visitor moves the view.
+    const without = await page.evaluate(async () => {
+      for (let i = 0; i < 40; i++) {
+        if (i % 10 === 0) window.__TEMPLE_APP__.setCamera([60 + i, 30, 60], [0, 10, 0], 50);
+        await new Promise(requestAnimationFrame);
+      }
+      const { madeWhileLost, waiting } = window.__GPU__;
+      return { madeWhileLost, waiting: waiting() };
+    });
+    assert.deepEqual(without, { madeWhileLost: 0, waiting: { note: 0, queueIsEmpty: 0 } }, 'the frames of a lost context make no fence');
+    const from = await page.evaluate(() => new Promise((resolve) => {
+      const gpu = window.__GPU__;
+      document.querySelector('#app canvas').addEventListener('webglcontextrestored', () => {
+        Object.assign(gpu, { hold: false, frames: [], copies: 0, uses: 0 });
+        resolve(performance.now());
+      }, { once: true });
+      window.__CONTEXT__.restoreContext();
     }));
-    assert.ok(before.note > 0 && before.queueIsEmpty > 0, `before: ${JSON.stringify(before)}`);
-    assert.deepEqual(after, { note: 0, queueIsEmpty: 0 }, 'the event leaves no fence');
+    await page.waitForFunction(() => { const { frames, copies, uses } = window.__GPU__; return frames.length >= 30 && copies && uses >= 10; }, null, { polling: 100, timeout: 60_000 }).catch(() => {});
+    const { frames, copies, uses, stale, speed } = await page.evaluate(() => ({ ...window.__GPU__, speed: window.__BOOT__.speed }));
+    const waits = frames.slice(0, 30).map((at, i) => at - (frames[i - 1] ?? from)), told = `${frames.length} frames, the longest wait ${Math.round(Math.max(...waits))} ms, ${copies} copies of the shadows, used ${uses} times`;
+    assert.equal(stale, 0, 'nobody asks for a fence of the old context');
+    // A queue that waits for a fence of the old context lets one frame go in five seconds.
+    assert.ok(frames.length >= 30 && Math.max(...waits) < 4000 * Math.max(1, speed / SPEED), `the frames go on: ${told}`);
+    assert.ok(copies > 0 && uses >= 10, `the shadow cache goes on: ${told}`);
     assert.deepEqual(errors, []);
-    return `${before.note} of frames and ${before.queueIsEmpty} of the shadow cache, then none`;
+    return told;
   }));
   await check('the gold of the page after a change of quality while its photos load', async () => {
     let release, held = 0;

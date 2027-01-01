@@ -564,6 +564,8 @@ export class StaticShadowCache {
    * the start there are shaders to link, so the one check of the copy waits for it between the frames.
    */
   private queueIsEmpty(gl: WebGL2RenderingContext): boolean {
+    // A lost context gives a fence too, but nobody passes it.
+    if (gl.isContextLost?.()) return false;
     if (this.queueEnd) return gl.getSyncParameter(this.queueEnd, gl.SYNC_STATUS) === gl.SIGNALED;
     this.queueEnd = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
     if (!this.queueEnd) return true;

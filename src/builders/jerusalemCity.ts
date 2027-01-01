@@ -6216,10 +6216,10 @@ function createModernTreeImpostorFactory(getQuality: () => QualityPreset) {
       normalMap: pair.normal,
       scaleMul,
     });
-    const baseDispose = material.dispose.bind(material);
     material.dispose = () => {
       pair.release();
-      baseDispose();
+      // Looked up now: the shader warm-up wraps it to note what is freed.
+      THREE.Material.prototype.dispose.call(material);
     };
     return { geometry, material, release: pair.release };
   };

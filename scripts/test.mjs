@@ -14666,7 +14666,7 @@ async function checkBootPacing(vite) {
   const note = await checkPacer(await vite.ssrLoadModule('/src/engine/pacer.ts'), await vite.ssrLoadModule('/src/engine/steps.ts'));
   console.log(`  PASS  The builds share the frames and stand back for input: ${note}`);
   const warmup = await vite.ssrLoadModule('/src/engine/shaderWarmup.ts');
-  await checkWarmUp(warmup);
+  await checkWarmUp(warmup, await vite.ssrLoadModule('three'));
   console.log('  PASS  New parts come with their shaders linked, and the page does not wait for the GPU');
   const shadows = await vite.ssrLoadModule('/src/engine/staticShadowCache.ts'), scene = await vite.ssrLoadModule('/src/engine/scene.ts');
   checkFences(warmup, shadows);
