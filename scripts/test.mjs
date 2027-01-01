@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, fillFromHtml, MiniEvent } from './lib/miniDom.mjs';
-import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
+import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkLostContext, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
 import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
@@ -14668,12 +14668,14 @@ async function checkBootPacing(vite) {
   const warmup = await vite.ssrLoadModule('/src/engine/shaderWarmup.ts');
   await checkWarmUp(warmup);
   console.log('  PASS  New parts come with their shaders linked, and the page does not wait for the GPU');
-  checkFences(warmup, await vite.ssrLoadModule('/src/engine/staticShadowCache.ts'));
-  console.log('  PASS  The fences of the frames and of the shadow cache are few, and they are freed');
+  const shadows = await vite.ssrLoadModule('/src/engine/staticShadowCache.ts'), scene = await vite.ssrLoadModule('/src/engine/scene.ts');
+  checkFences(warmup, shadows);
+  checkLostContext(scene, warmup, shadows);
+  console.log('  PASS  The fences of the frames and of the shadow cache are few, and they are freed, also when the context is lost');
   await checkInteriorPhotos(...await Promise.all(['photoTextures', 'textures', 'shaders'].map((name) => vite.ssrLoadModule(`/src/materials/${name}.ts`))));
   console.log('  PASS  A change of quality while the photos of the Sanctuary load does not lose them');
   console.log(`  PASS  A city that the visitor leaves while it is built frees what it had made: ${await checkLeftCities((file) => vite.ssrLoadModule(`/src/${file}.ts`))}`);
-  checkLazyBake((await vite.ssrLoadModule('/src/engine/scene.ts')).TempleEngine);
+  checkLazyBake(scene.TempleEngine);
   checkBakeCalls(fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
   console.log('  PASS  Outdoors the start and a change of quality bake nothing, and inside the House the Sanctuary is baked');
 }

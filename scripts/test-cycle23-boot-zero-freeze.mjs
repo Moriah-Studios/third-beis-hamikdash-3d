@@ -27,7 +27,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, createServer } from 'vite';
-import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
+import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkLostContext, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -93,6 +93,7 @@ async function guardWithoutBrowser() {
     await check('one short turn in each frame, and input holds the builds back', async () => checkPacer(await load('engine/pacer'), { drain }));
     await check('new parts come with their shaders linked, and the page does not wait for the GPU', async () => checkWarmUp(await load('engine/shaderWarmup')));
     await check('the fences of the frames and of the shadow cache are few, and they are freed', async () => checkFences(await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
+    await check('a lost context frees the fences of the frames and of the shadow cache at once', async () => checkLostContext(await load('engine/scene'), await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
     await check('outdoors no bake of the Sanctuary, inside the House one', async () => {
       checkLazyBake((await load('engine/scene')).TempleEngine);
       checkBakeCalls(readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
@@ -230,13 +231,21 @@ function installProbe({ gpu, draws }) {
   new MutationObserver(() => {
     for (const name of ['is-loaded', 'is-ready', 'is-failed']) if (document.body?.classList.contains(name)) probe.at[name] ??= performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-  /** Whether the drawer takes input, and whether it is on the screen. It slides for 150 ms, so the second follows the first. */
+  /**
+   * Whether the drawer takes input, how much of it the visitor sees (`whole`, `part` or `none`), and whether it has come to rest. A slide
+   * that is under way or paused is no rest, and neither is an open drawer that stands beside its place.
+   */
   const drawer = probe.drawer = () => {
-    const panel = document.querySelector('.hud-drawer'), box = panel?.getBoundingClientRect();
-    const open = !!panel && !panel.inert && panel.closest('.hud').classList.contains('has-drawer');
-    const seen = !!box && getComputedStyle(panel).visibility === 'visible' && box.width > 100 && box.height > 100
-      && box.left < innerWidth - 50 && box.right > 50 && box.top < innerHeight - 50 && box.bottom > 50;
-    return { open, seen };
+    const panel = document.querySelector('.hud-drawer'), box = panel.getBoundingClientRect();
+    const inView = (from, to, size) => Math.max(0, Math.min(to, size) - Math.max(from, 0));
+    const width = inView(box.left, box.right, innerWidth), height = inView(box.top, box.bottom, innerHeight);
+    const whole = box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1 && box.width - width <= 1 && box.height - height <= 1;
+    const open = !panel.inert && panel.closest('.hud').classList.contains('has-drawer');
+    return {
+      open,
+      seen: !width || !height || !panel.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ? 'none' : whole ? 'whole' : 'part',
+      still: panel.getAnimations().every(({ playState }) => playState === 'finished') && (!open || new DOMMatrix(getComputedStyle(panel).transform).isIdentity),
+    };
   };
   // The time stamp of a click is from the moment that the browser got it, so a page that stands still makes it late.
   window.addEventListener('click', ({ timeStamp, isTrusted }) => {
@@ -246,9 +255,10 @@ function installProbe({ gpu, draws }) {
     /** Until the drawer has come to rest, or until the next click. */
     const follow = () => {
       if (probe.clicks.at(-1) !== click) return;
-      click.rest = drawer();
+      const { open, seen, still } = click.rest = drawer();
       click.restMs = performance.now() - timeStamp;
-      if (click.rest.open !== click.after || click.rest.seen !== click.after) setTimeout(follow, 30);
+      click.settled = still && open === click.after && seen === (open ? 'whole' : 'none');
+      if (!click.settled) setTimeout(follow, 30);
     };
     requestAnimationFrame(() => setTimeout(() => {
       click.ms = performance.now() - timeStamp;
@@ -285,16 +295,49 @@ const DEVICES = {
 };
 const WINDOW = 15_000;
 
-/** Each click on the settings has to open the drawer or to close it, and in the end the whole drawer is on the screen or off it. */
+/** Each click on the settings has to open the drawer or to close it. Then the drawer comes to rest, and the whole of it is on the screen or off it. */
 function checkDrawer(clicks) {
   const done = clicks.filter(({ rest }) => rest);
   for (const [i, { before, after, rest }] of done.entries()) {
     assert.equal(after, !before, `click ${i + 1} leaves the drawer ${before ? 'open' : 'closed'}`);
-    assert.deepEqual(rest, { open: after, seen: after }, `after click ${i + 1} the drawer comes to rest ${after ? 'on' : 'off'} the screen`);
+    assert.deepEqual(rest, { open: after, seen: after ? 'whole' : 'none', still: true }, `after click ${i + 1} the drawer comes to rest ${after ? 'on' : 'off'} the screen, and not ${JSON.stringify(rest)}`);
   }
   const opened = done.filter(({ after }) => after).length;
   assert.ok(opened >= 3 && done.length - opened >= 3, `of ${clicks.length} clicks, ${opened} opened the drawer and ${done.length - opened} closed it`);
   return opened;
+}
+
+/** Click on the settings `count` times, each time after the drawer has come to rest or had two seconds for it. Give what the page noted. */
+async function clickSettings(page, count) {
+  const box = await page.locator('[data-rail="settings"]').first().boundingBox();
+  await page.evaluate(() => { window.__BOOT__.clicks = []; });
+  for (let i = 0; i < count; i++) {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForFunction((at) => window.__BOOT__.clicks[at]?.settled, i, { timeout: 2000 }).catch(() => {});
+  }
+  const clicks = await page.evaluate(() => window.__BOOT__.clicks);
+  assert.equal(clicks.length, count, 'each click is noted');
+  return clicks;
+}
+
+/** `checkDrawer` has to find fault with an open drawer that stays half way, with one that slides on and on, and with a button that does nothing. */
+async function checkDrawerFaults(page) {
+  if (await page.evaluate(() => window.__BOOT__.drawer().open)) await clickSettings(page, 1);
+  for (const [fault, style] of [
+    ['stops at 70% of its way', 'transform: translateX(70%) !important; transition: none !important'],
+    ['stops a little beside its place', 'transform: translateX(-3px) !important; transition: none !important'],
+    ['takes a minute to slide in', 'transition: transform 60s linear !important'],
+  ]) {
+    const sheet = await page.addStyleTag({ content: `.hud.has-drawer .hud-drawer { ${style} }` });
+    const clicks = await clickSettings(page, 2);
+    assert.throws(() => checkDrawer(clicks), /after click 1 the drawer comes to rest on the screen/, `this check finds a drawer that ${fault}`);
+    await sheet.evaluate((node) => node.remove());
+  }
+  // Without these styles the same clicks are right, so it was the style that the check found.
+  checkDrawer(await clickSettings(page, 6));
+  await page.evaluate(() => window.addEventListener('click', (event) => event.stopImmediatePropagation(), { capture: true }));
+  const dead = await clickSettings(page, 6);
+  assert.throws(() => checkDrawer(dead), /leaves the drawer/, 'this check finds a drawer that does not open');
 }
 
 /** Open the site on `device`, and give the page when it is ready for the visitor. */
@@ -326,10 +369,11 @@ export async function measure(browser, origin, device, { clicks = true, limit = 
   return withPage(browser, origin, device, { limit, ...options }, async (page, errors) => {
     const from = Date.now(), box = await page.locator('[data-rail="settings"]').first().boundingBox();
     assert.ok(box, 'the button of the settings is on the screen');
-    // The clicks keep their own time. One that waited for the page to answer would never fall into a freeze.
+    // The clicks keep their own time. One that waited for the page to answer would never fall into a freeze. On a busy computer the drawer
+    // can need 0.9 s to come to rest.
     const clicking = !clicks ? undefined : setInterval(() => {
       if (Date.now() - from < WINDOW) page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
-    }, 900);
+    }, 1200);
     let parts = await partsOf(page), idle = 0, doneAt = null;
     const complete = ({ vessels, people, city, modern, life, gold }) => vessels && people && city && modern && life && gold;
     while (Date.now() - from < WINDOW + 1000 || (doneAt === null && Date.now() - from < limit)) {
@@ -414,6 +458,24 @@ const watchFrames = (page) => page.addInitScript(() => {
   setTimeout(hook, 0);
 });
 
+/**
+ * Before the app starts: a GPU that never gets to the fence of the shadow cache, or to a frame after it, and that does not say when a link
+ * is done. `count` gives the fences that are not deleted, by the method that asked for them.
+ */
+const watchFences = (page) => page.addInitScript(() => {
+  const live = new Map(), gl = WebGL2RenderingContext.prototype, { fenceSync, deleteSync, getSyncParameter, getExtension } = gl;
+  const count = () => Object.fromEntries(['note', 'queueIsEmpty'].map((name) => [name, [...live.values()].filter((one) => one === name).length]));
+  window.__FENCES__ = { count };
+  gl.getExtension = function (name) { return name === 'KHR_parallel_shader_compile' ? null : getExtension.call(this, name); };
+  gl.fenceSync = function (...args) {
+    const fence = fenceSync.apply(this, args), who = /\b(note|queueIsEmpty)\b/.exec(new Error().stack)?.[1];
+    if (fence && who) live.set(fence, who);
+    return fence;
+  };
+  gl.deleteSync = function (fence) { live.delete(fence); deleteSync.call(this, fence); };
+  gl.getSyncParameter = function (fence, name) { return live.has(fence) && count().queueIsEmpty ? this.UNSIGNALED : getSyncParameter.call(this, fence, name); };
+});
+
 /** Look at all sides of a page, also after one of them had a fault. */
 async function lookAt(...sides) {
   const faults = [];
@@ -454,6 +516,26 @@ async function guardStarts(browser, origin, server) {
     for (const [name, { meshes, shown }] of Object.entries(city)) assert.ok(meshes > 0 && shown === (name !== 'herodian-outer-city'), `${name}: ${JSON.stringify(city)}`);
     assert.deepEqual(errors, []);
     return JSON.stringify(city);
+  }));
+  await check('a context that is lost while frames and the shadow cache wait for the GPU leaves no fence', async () => withPage(browser, origin, desktop('quality=medium'), { before: watchFences }, async (page, errors) => {
+    const counts = () => page.evaluate(() => window.__FENCES__.count());
+    for (const end = Date.now() + 60_000; ; await sleep(100)) {
+      const { note, queueIsEmpty } = await counts();
+      if (note && queueIsEmpty) break;
+      assert.ok(Date.now() < end, `the page waits for ${note} frames and ${queueIsEmpty} shadow caches`);
+    }
+    const { before, after } = await page.evaluate(() => new Promise((resolve) => {
+      const canvas = document.querySelector('#app canvas'), { count } = window.__FENCES__;
+      let before;
+      // The first listener runs before those of the app, and the second after them, in the same event.
+      window.addEventListener('webglcontextlost', () => { before = count(); }, { capture: true, once: true });
+      canvas.addEventListener('webglcontextlost', () => resolve({ before, after: count() }), { once: true });
+      canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+    }));
+    assert.ok(before.note > 0 && before.queueIsEmpty > 0, `before: ${JSON.stringify(before)}`);
+    assert.deepEqual(after, { note: 0, queueIsEmpty: 0 }, 'the event leaves no fence');
+    assert.deepEqual(errors, []);
+    return `${before.note} of frames and ${before.queueIsEmpty} of the shadow cache, then none`;
   }));
   await check('the gold of the page after a change of quality while its photos load', async () => {
     let release, held = 0;
@@ -509,7 +591,7 @@ async function guardLive() {
       const { answers, ...result } = await measure(browser, origin, { ...DEVICES[name], ...overrides }, {
         draws: process.argv.includes('--draws'),
         // Only the desktop has a quality with mirrors. A change of quality outdoors must not bake them, and the way into the Heichal must.
-        after: name !== 'desktop' || report ? undefined : async (page) => {
+        after: report ? undefined : name !== 'desktop' ? checkDrawerFaults : async (page) => {
           const bakes = () => page.evaluate(() => performance.getEntriesByName('interior-reflection-bake').length);
           const start = await bakes();
           for (const quality of ['low', 'medium']) {
@@ -520,19 +602,7 @@ async function guardLive() {
           await page.evaluate(() => window.__TEMPLE_APP__.setCamera([-38, 6.6, 0], [-50, 6.6, 0], 60));
           await page.waitForFunction(() => performance.getEntriesByName('interior-reflection-bake').length > 0, null, { timeout: 30_000 }).catch(() => {});
           const bakesInside = await bakes();
-          // A page whose button does nothing has to fail the same check.
-          const box = await page.locator('[data-rail="settings"]').first().boundingBox();
-          await page.evaluate(() => {
-            window.__BOOT__.clicks = [];
-            window.addEventListener('click', (event) => event.stopImmediatePropagation(), { capture: true });
-          });
-          for (let i = 0; i < 6; i++) {
-            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-            await page.waitForTimeout(700);
-          }
-          const dead = await page.evaluate(() => window.__BOOT__.clicks);
-          assert.equal(dead.length, 6, 'the clicks on the dead button are noted');
-          assert.throws(() => checkDrawer(dead), /leaves the drawer/, 'this check finds a drawer that does not open');
+          await checkDrawerFaults(page);
           return { bakesAtStart: start, bakesAfterQuality: changed, bakesInside };
         },
       });

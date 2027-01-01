@@ -106,11 +106,18 @@ function watchDisposals() {
   /** Each resource, and the version that was disposed. */
   const seen = new Map<Resource, number | undefined>();
   const note = ({ target }: { target: Resource }): void => { seen.set(target, target.version); };
+  const watch = (resource: Resource): void => {
+    if (seen.has(resource)) return;
+    seen.set(resource, undefined);
+    resource.addEventListener('dispose', note as never);
+  };
   return {
-    watch(resource: Resource): void {
-      if (seen.has(resource)) return;
-      seen.set(resource, undefined);
-      resource.addEventListener('dispose', note as never);
+    /** Watch what the parts are made of at this moment. */
+    watch(parts: readonly Drawn[]): void {
+      for (const part of parts) for (const material of materialsOf(part)) {
+        watch(material);
+        for (const texture of texturesOf(material)) watch(texture);
+      }
     },
     isGone: (resource: Resource): boolean => seen.get(resource) === resource.version,
     stop(): void { for (const resource of seen.keys()) resource.removeEventListener('dispose', note as never); },
@@ -129,35 +136,40 @@ const met = new WeakSet<object>();
 export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], together = false): Steps<void> {
   const disposals = watchDisposals();
   const failures: unknown[] = [];
+  const parts = partsOf(roots);
+  const steps = prepare(host, parts, together, disposals.isGone, failures);
   try {
-    yield* prepare(host, roots, together, disposals, failures);
+    // A part can get another material between two steps, and a material another texture. That is watched from the next step on.
+    for (let step; disposals.watch(parts), !(step = steps.next()).done;) {
+      disposals.watch(parts);
+      yield step.value;
+    }
   } finally {
+    steps.return();
     disposals.stop();
   }
   if (failures.length) throw new Error(`${failures.length} shaders could not be linked`, { cause: failures[0] });
 }
 
-function* prepare(
-  host: ShaderHost, roots: readonly THREE.Object3D[], together: boolean, { watch, isGone }: ReturnType<typeof watchDisposals>, failures: unknown[],
-): Steps<void> {
-  const start = performance.now();
-  const until = start + PATIENCE;
+/** One part for each shader variant below `roots`. */
+function partsOf(roots: readonly THREE.Object3D[]): Drawn[] {
   const parts: Drawn[] = [];
   const seen = new Set<string>();
   for (const root of roots) root.traverse((node) => {
     const part = node as Drawn;
     if (!part.geometry || !part.material) return;
-    const materials = materialsOf(part).filter((material) => {
-      const variant = variantOf(part, material);
-      return !seen.has(variant) && seen.add(variant);
-    });
-    if (!materials.length) return;
-    parts.push(part);
-    for (const material of materials) {
-      watch(material);
-      for (const texture of texturesOf(material)) watch(texture);
-    }
+    const before = seen.size;
+    for (const material of materialsOf(part)) seen.add(variantOf(part, material));
+    if (seen.size > before) parts.push(part);
   });
+  return parts;
+}
+
+function* prepare(
+  host: ShaderHost, parts: readonly Drawn[], together: boolean, isGone: (resource: Resource) => boolean, failures: unknown[],
+): Steps<void> {
+  const start = performance.now();
+  const until = start + PATIENCE;
   yield;
   const gl = host.activeBackend === 'webgl2' ? host.renderer.getContext() as WebGL2RenderingContext : undefined;
   const parallel = !gl || !!gl.getExtension('KHR_parallel_shader_compile');
@@ -188,8 +200,11 @@ function* prepare(
       known = programs().length;
       const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
-      while (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until && !gl.isContextLost()) yield REST;
-      gl.deleteSync(fence);
+      try {
+        while (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until && !gl.isContextLost()) yield REST;
+      } finally {
+        gl.deleteSync(fence);
+      }
     }
   };
   let linked = 0, waiting = 0, atOnce = 1;

@@ -5704,13 +5704,7 @@ export class TempleEngine {
       this.createGpuTimer();
       const { domElement } = this.renderer;
       const { signal } = this.contextEvents;
-      domElement.addEventListener('webglcontextlost', (event) => {
-        event.preventDefault();
-        this.particlePass?.invalidate();
-        this.frames?.dispose();
-        this.contextLost = true;
-        this.contextLostHandler?.(true);
-      }, { signal });
+      domElement.addEventListener('webglcontextlost', (event) => this.onContextLost(event), { signal });
       domElement.addEventListener('webglcontextrestored', () => {
         this.contextLost = false;
         // The old queries went with the context.
@@ -5728,8 +5722,7 @@ export class TempleEngine {
         this.interiorCubeTarget = null;
         this.interiorCubeCamera = null;
         this.disposeNearShadow();
-        // The old copy went with the context. Hook three's new shadow map before the set binds it.
-        this.staticShadowCache?.release();
+        // Hook three's new shadow map before the set binds it.
         this.staticShadowCache?.install(this.renderer);
         this.visibility.bindShadowMap(this.renderer);
         this.sun.shadow.map?.dispose();
@@ -7708,6 +7701,16 @@ export class TempleEngine {
       this.governor.reset(ratio < this.presetPixelRatio() ? ratio : null, level > postLevel ? level : 0);
     } else this.governor.reset();
     this.gpuTimer?.invalidate();
+  }
+
+  /** The GPU finishes nothing more in this context. Free the fences of the frames and of the shadow cache now, and the copy of the shadows. */
+  private onContextLost(event: Event): void {
+    event.preventDefault();
+    this.particlePass?.invalidate();
+    this.frames?.dispose();
+    this.staticShadowCache?.release();
+    this.contextLost = true;
+    this.contextLostHandler?.(true);
   }
 
   /** Measure GPU time only where the governor may act on it, so a capture or a fixed ratio issues no queries at all. */

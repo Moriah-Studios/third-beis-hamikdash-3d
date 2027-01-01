@@ -248,6 +248,17 @@ export async function checkWarmUp({ warmUp }) {
     yield;
     for (const texture of noted) { host.uploadTexture(texture); yield; }
   }), /the textures that are in use/, 'this check finds a warm-up that sends what it noted before');
+  await checkReplacements(warmUp);
+  // This one looks at the materials again before it sends, but it listens only to what was there when it began.
+  await assert.rejects(checkReplacements(function* (host, [root]) {
+    const gone = new Set(), note = ({ target }) => gone.add(target);
+    const watched = root.children.flatMap(({ material }) => [material, material.map]);
+    for (const resource of watched) resource.addEventListener('dispose', note);
+    yield;
+    for (const part of root.children) { host.linkShaders(part); yield; }
+    for (const { material } of root.children) if (!gone.has(material) && !gone.has(material.map)) { host.uploadTexture(material.map); yield; }
+    for (const resource of watched) resource.removeEventListener('dispose', note);
+  }), /a replacement that was freed/, 'this check finds a warm-up that does not listen to a replacement');
   await checkFailedLink(warmUp);
   await assert.rejects(checkFailedLink(function* (host, [root]) {
     for (const part of root.children) {
@@ -287,6 +298,53 @@ async function checkTextures(warmUp) {
   for (const { material } of [kept, changed]) assert.equal(material._listeners?.dispose?.length ?? 0, 0, 'the warm-up leaves no listener behind');
 }
 
+const listeners = (resource) => resource._listeners?.dispose?.length ?? 0;
+
+/**
+ * Between two turns one part gets another photo and another part a whole new material. Both are freed a turn later, before they are
+ * sent. They stay off the GPU then, and those that are kept go there. This happens while the shaders are linked, and again while the
+ * textures are sent.
+ */
+async function checkReplacements(warmUp) {
+  const picture = (name) => Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), { name, needsUpdate: true });
+  const paint = (name) => new THREE.MeshBasicMaterial({ map: picture(name) });
+  for (const [stage, at] of [['linked', 0], ['sent', 1]]) {
+    const names = ['first', 'second', 'freed photo', 'freed material', 'kept photo', 'kept material'];
+    const parts = names.map((name) => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), paint(`${name}: old`)), { name }));
+    const [, , freedPhoto, freedMaterial, keptPhoto, keptMaterial] = parts;
+    const used = new Set(), note = () => { for (const { material } of parts) used.add(material).add(material.map); };
+    note();
+    const host = makeQuietHost(), steps = warmUp(host, [new THREE.Group().add(...parts)]);
+    for (let turn = 0; !steps.next().done;) {
+      await tasks();
+      for (const resource of used) assert.ok(listeners(resource) <= 1, `${listeners(resource)} listeners on one resource`);
+      if (host[stage].length < at + turn) continue;
+      if (turn === 0) {
+        for (const part of [freedPhoto, keptPhoto]) part.material.map = picture(`${part.name}: new`);
+        for (const part of [freedMaterial, keptMaterial]) part.material = paint(`${part.name}: new`);
+        note();
+      } else if (turn === 1) {
+        freedPhoto.material.map.dispose();
+        // Its photo is not freed, and nobody shows it any more.
+        freedMaterial.material.dispose();
+      }
+      turn++;
+    }
+    assert.deepEqual(host.sent, ['first: old', 'second: old', 'kept photo: new', 'kept material: new'], `${stage}: a replacement that was freed stays off the GPU`);
+    assert.deepEqual([...used].map(listeners), [...used].map(() => 0), `${stage}: the warm-up leaves no listener behind`);
+  }
+  // Who stops the warm-up half way is rid of the listeners too, those on a replacement among them.
+  const part = Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), paint('old')), { name: 'part' });
+  const steps = warmUp(makeQuietHost(), [part]), before = part.material;
+  steps.next();
+  const after = part.material = paint('new');
+  steps.next();
+  const all = [before, before.map, after, after.map];
+  assert.deepEqual(all.map(listeners), [1, 1, 1, 1], 'a replacement is watched from the next turn on');
+  steps.return();
+  assert.deepEqual(all.map(listeners), [0, 0, 0, 0], 'a warm-up that is stopped leaves no listener behind');
+}
+
 /** One shader of three does not link. The other two are prepared, and whoever started the warm-up hears of it. */
 async function checkFailedLink(warmUp) {
   const part = (name) => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()), { name });
@@ -305,7 +363,7 @@ async function checkFailedLink(warmUp) {
 /** A GPU that counts the fences that nobody has deleted. Each is passed `delay` frames after it was made. */
 function makeFenceGl(delay) {
   const gl = {
-    SIGNALED: 1, live: new Set(), most: 0, frame: 0, flush() {}, isContextLost: () => false,
+    SIGNALED: 1, live: new Set(), most: 0, deleted: 0, frame: 0, flush() {}, isContextLost: () => false,
     fenceSync() {
       const fence = { at: gl.frame + delay };
       gl.live.add(fence);
@@ -313,7 +371,7 @@ function makeFenceGl(delay) {
       return fence;
     },
     getSyncParameter: (fence) => (gl.frame >= fence.at ? gl.SIGNALED : 0),
-    deleteSync: (fence) => { gl.live.delete(fence); },
+    deleteSync: (fence) => { gl.deleted++; gl.live.delete(fence); },
   };
   return gl;
 }
@@ -345,6 +403,32 @@ export function checkFences({ FrameQueue }, { StaticShadowCache }) {
     cache[end]();
     assert.equal(gl.live.size, 0, `${end}() of the shadow cache frees the fence`);
   }
+}
+
+/** The GPU takes the context away while frames and the shadow cache wait for it. All their fences are deleted in that event, and only once. */
+export function checkLostContext({ TempleEngine }, { FrameQueue }, { StaticShadowCache }) {
+  const lose = (onContextLost) => {
+    const gl = makeFenceGl(Infinity), frames = new FrameQueue(gl), staticShadowCache = new StaticShadowCache({}), told = [];
+    staticShadowCache.install({ shadowMap: { render() {} }, getContext: () => gl });
+    frames.note();
+    frames.note();
+    assert.equal(staticShadowCache.queueIsEmpty(gl), false);
+    assert.deepEqual([gl.live.size, gl.deleted], [3, 0], 'two frames and the shadow cache wait behind a fence');
+    const engine = Object.assign(Object.create(TempleEngine.prototype), { frames, staticShadowCache, contextLostHandler: (lost) => told.push(lost) });
+    const canvas = new EventTarget(), event = new Event('webglcontextlost', { cancelable: true });
+    canvas.addEventListener('webglcontextlost', (lost) => onContextLost.call(engine, lost));
+    canvas.dispatchEvent(event);
+    assert.deepEqual([gl.live.size, gl.deleted], [0, 3], 'a lost context leaves no fence of the frames or of the shadow cache');
+    assert.deepEqual([event.defaultPrevented, engine.contextLost, told], [true, true, [true]], 'the context may come back, and the visitor is told');
+    frames.dispose();
+    staticShadowCache.release();
+    assert.equal(gl.deleted, 3, 'no fence is deleted twice');
+  };
+  lose(TempleEngine.prototype.onContextLost);
+  assert.throws(() => lose(function (event) {
+    event.preventDefault();
+    this.frames.dispose();
+  }), /a lost context leaves no fence/, 'this check finds a handler that forgets the shadow cache');
 }
 
 /**
