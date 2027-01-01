@@ -255,7 +255,7 @@ function diagnosticsOf(mods, { moment, guide = null, following = false, active =
     playthroughCtrl: active === 'playthrough' ? { active: true, currentMode: 'overhead', getVrView: () => ({ id: 'bikkurim', title: 'ביכורים', stepLabel: '1/5', stationName: '' }) } : closed,
     guidedTour: active === 'tour' ? { active: true, getVrView: () => ({ id: 'classic', tourTitle: 'סיור', stopTitle: 'המזבח' }) } : closed,
     cutawayOn: busy, classroom: { enabled: busy }, kedushahOn: busy, scaleRefOn: busy, existingPlatformOn: busy, matmoniyosOn: busy, rishonBroadWall: busy,
-    compareBar: { isOpen: () => busy }, showPeople: !busy, immersiveUi: !busy, realismMode: busy ? 'realistic' : 'classroom', today: busy ? 'overlay' : 'off', todayOpacity: 0.45,
+    compareBar: { isOpen: () => busy }, showKohanim: !busy, showOtherPeople: !busy, immersiveUi: !busy, realismMode: busy ? 'realistic' : 'classroom', today: busy ? 'overlay' : 'off', todayOpacity: 0.45,
     moment, following, liveHourOn: busy, sequence: guide && { id: guide.id, stage: 1 }, guideIn: () => guide,
     actions: { state: { isNight: busy, visualContext: busy ? { subterranean: true, certainty: true, sightlines: true, eraGhost: true, findPins: true, horizonCompass: true, stratigraphy: true, stationsJourney: true } : undefined } },
     encodeShittah: () => 'amahStandard:chazon_ish', getPublicPageUrl: () => 'https://mikdash.app/',

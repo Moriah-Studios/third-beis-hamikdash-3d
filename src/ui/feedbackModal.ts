@@ -637,6 +637,8 @@ export class FeedbackModal {
   private statusTimer = 0;
   private openFrame = 0;
   private returnFocus: HTMLElement | null = null;
+  /** The `data-ref` of the button that opened the window, to find it again after the interface was drawn anew. */
+  private returnRef = '';
 
   constructor(getContext: () => FeedbackContext, captureView?: () => HTMLCanvasElement) {
     this.captureView = captureView;
@@ -696,7 +698,8 @@ export class FeedbackModal {
     if (field) this.element.querySelector<HTMLElement>(`[name="${field}"]`)?.focus({ preventScroll: true });
   }
 
-  open(prefill: { category?: FeedbackCategory; sourceId?: string; sourceTitle?: string } = {}): void {
+  /** `from`: the `data-ref` of the button that opened the window. A click with a mouse leaves no focus on it to find it by. */
+  open(prefill: { category?: FeedbackCategory; sourceId?: string; sourceTitle?: string; from?: string } = {}): void {
     const context = this.getContext();
     this.lang = context.lang;
     this.snapshot = inWords(context, context.lang);
@@ -718,6 +721,7 @@ export class FeedbackModal {
     if (!this.opened) {
       const active = document.activeElement;
       this.returnFocus = active instanceof HTMLElement && active !== document.body && active.isConnected ? active : null;
+      this.returnRef = prefill.from ?? this.returnFocus?.dataset.ref ?? '';
     }
     this.opened = true;
     this.element.hidden = false;
@@ -745,19 +749,12 @@ export class FeedbackModal {
       && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
     const back = this.returnFocus;
     this.returnFocus = null;
-    if (isVisible(back)) {
-      back.focus({ preventScroll: true });
-    } else {
-      for (const fallback of [
-        document.querySelector<HTMLElement>('[data-ref="feedback"]'),
-        document.querySelector<HTMLElement>('[data-rail="settings"]'),
-      ]) {
-        if (isVisible(fallback)) {
-          fallback.focus({ preventScroll: true });
-          break;
-        }
-      }
-    }
+    const find = (name: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-ref="${name}"]`);
+    // Turning a phone swaps the button of the dock for the one of the rail.
+    const launchers = ['feedbackRail', 'feedbackDock'];
+    const twins = launchers.includes(this.returnRef) ? launchers : [];
+    [find(this.returnRef), back, ...[...twins, 'feedback'].map(find), document.querySelector<HTMLElement>('[data-rail="settings"]'), ...launchers.map(find)]
+      .find(isVisible)?.focus({ preventScroll: true });
   }
 
   isOpen(): boolean {

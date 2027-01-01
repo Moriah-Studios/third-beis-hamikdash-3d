@@ -58,6 +58,7 @@ import {
 import type { AzarahGate, GalleryPlan, RishonSouthWay, SoregPortals } from '../cinematic/flythrough';
 import { CHEL_RAMPART, COURT_PLANS, azarahGates, chelRampartSide, chelWrap, courtPlan } from '../cinematic/chamberGround/sheniCourt';
 import { mikvehSite } from './jerusalemPilgrims';
+import type { PeopleShown } from './harHabayisLife';
 import { polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
@@ -109,9 +110,17 @@ export interface TempleErasController {
   readonly ready: Promise<void>;
   group: THREE.Group;
   setEra: (era: TempleEraId) => void;
+  /**
+   * What Settings shows: the men of the service (the copied stations and the Kohen Gadol of the era), and everyone else.
+   * The actors of a guided sequence, a festival or a story are not of these.
+   */
+  setPeopleShown: (kohanim: boolean, others: boolean) => void;
   /** Optional hint for callers that know the destination before a synchronous switch. */
   prefetchEra?: (era: TempleEraId) => Promise<void>;
-  /** Whether an era's 3D geometry is currently resident in memory (`bayis_shlishi` is managed by main.ts and returns true). */
+  /**
+   * Whether an era's 3D geometry is currently resident in memory (`bayis_shlishi` is managed by main.ts and returns true).
+   * False as well for an era that was built before the men of the Third model had loaded: the next `setEra` builds it with them.
+   */
   hasBuilt: (era: TempleEraId) => boolean;
   getEra: () => TempleEraId;
   update: (elapsed: number) => void;
@@ -141,8 +150,8 @@ export interface TempleErasOptions {
   persistentGeometryCache?: boolean;
   /** Faces and cloth of the Kohen Gadol. Without them the eras have no Kohen Gadol. */
   skinMaps?: PhotorealisticSkinMaps;
-  /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. */
-  kohanimGroup?: THREE.Group;
+  /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. Read anew for every era. */
+  readonly kohanimGroup?: THREE.Group;
   /**
    * Takes the excavation exhibits. They stand on surveyed ground in world metres, so this group must not take the scale
    * of the amah as the rest of the Temple does. Without it they stay inside their era.
@@ -1744,6 +1753,11 @@ class Detail extends THREE.LOD {
   private readonly reach = new THREE.Box3();
   private readonly eye = new THREE.Vector3();
 
+  /** Its versions got other shapes, so its reach is measured again. */
+  reshape(): void {
+    this.reach.makeEmpty();
+  }
+
   override update(camera: THREE.Camera): void {
     const { levels, reach, eye } = this;
     if (reach.isEmpty()) reach.setFromObject(levels[0]!.object);
@@ -2360,12 +2374,10 @@ interface EraFarEntry {
   personKey: string;
   mesh: THREE.SkinnedMesh;
   geo: THREE.BufferGeometry;
-  pos: Float32Array;
-  nrm: Float32Array;
-  col: Float32Array;
-  idx: Uint32Array | Uint16Array;
-  triCount: number;
+  /** His body as he stands, and then his plainer bodies, one for each further level of `Crowd.batch`. */
+  shapes: FarShape[];
 }
+interface FarShape { pos: Float32Array; nrm: Float32Array; col: Float32Array; idx: Uint32Array | Uint16Array }
 
 /** Striped Avnet wool/linen linear RGB palette matching `avodahSequences.ts` (Rambam, Klei HaMikdash 8:1). */
 const AVNET_LINEAR: readonly (readonly [number, number, number])[] = [
@@ -2383,7 +2395,8 @@ class Crowd {
   private readonly entries: EraFarEntry[] = [];
   private readonly avnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
-  private batchMesh: THREE.Mesh | null = null;
+  /** All distant men in one mesh, and the same men in plainer ones. Each has the men who are there now. */
+  private batch: Detail | null = null;
   private batchMat: THREE.Material | null = null;
   private batchSpans: { end: number; source: string; personKey: string }[] = [];
   private lastSig = '';
@@ -2473,7 +2486,7 @@ class Crowd {
     this.batchSpans = [];
     this.batchMat = null;
     this.caster = null;
-    this.batchMesh = null;
+    this.batch = null;
   }
 
   /** He stands in his place now. Returns his number. */
@@ -2487,11 +2500,7 @@ class Crowd {
     const src = (group.userData.sourceId as string | undefined) ?? 'kohen_hedyot';
     const personKey = (group.userData.personKey as string | undefined) ?? `kohen:${group.name}`;
     if (!this.batchMat) this.batchMat = Array.isArray(mesh.material) ? (mesh.material[0] ?? null) : mesh.material;
-    this.entries.push({
-      group, man, source: src, personKey, mesh, geo,
-      pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0),
-      idx: new Uint16Array(0), triCount: 0,
-    });
+    this.entries.push({ group, man, source: src, personKey, mesh, geo, shapes: [] });
     man.hasBatch = true;
     man.batched = true;
   }
@@ -2518,8 +2527,7 @@ class Crowd {
     man.park(man.isParked);
     const entry = this.entries.find(e => e.man === man);
     if (!entry) return false;
-    const { pos } = entry;
-    for (let i = 0; i < pos.length; i += 3) {
+    for (const { pos } of entry.shapes) for (let i = 0; i < pos.length; i += 3) {
       pos[i] = pos[i]! + dx;
       pos[i + 1] = pos[i + 1]! + dy;
       pos[i + 2] = pos[i + 2]! + dz;
@@ -2532,63 +2540,61 @@ class Crowd {
   }
 
   rebuildBatch(force = false): void {
-    if (!this.batchMesh) return;
+    if (!this.batch) return;
     if (!force && !this.dirty) return;
     this.dirty = false;
     let sig = '';
     const active: EraFarEntry[] = [];
     for (let i = 0; i < this.entries.length; i++) {
       const e = this.entries[i]!;
-      if (e.triCount > 0 && e.group.visible && e.man.visible && e.man.batched) {
+      if (e.shapes.length && e.group.visible && e.man.visible && e.man.batched) {
         active.push(e);
         sig += `${i},`;
       }
     }
     if (!force && sig === this.lastSig) return;
     this.lastSig = sig;
-    if (!active.length) {
-      this.batchMesh.visible = false;
-      this.batchSpans = [];
-      return;
-    }
-    let totalVerts = 0;
-    let totalIdx = 0;
-    for (const e of active) {
-      totalVerts += e.pos.length / 3;
-      totalIdx += e.idx.length;
-    }
-    const pos = new Float32Array(totalVerts * 3);
-    const nrm = new Float32Array(totalVerts * 3);
-    const col = new Float32Array(totalVerts * 4);
-    const idx = new Uint32Array(totalIdx);
-    const spans: { end: number; source: string; personKey: string }[] = [];
-    let vOff = 0;
-    let iOff = 0;
-    for (const e of active) {
-      pos.set(e.pos, vOff * 3);
-      nrm.set(e.nrm, vOff * 3);
-      col.set(e.col, vOff * 4);
-      for (let k = 0; k < e.idx.length; k++) idx[iOff + k] = e.idx[k]! + vOff;
-      vOff += e.pos.length / 3;
-      iOff += e.idx.length;
-      spans.push({ end: iOff / 3, source: e.source, personKey: e.personKey });
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    this.batchMesh.geometry.dispose();
-    this.batchMesh.geometry = geo;
-    this.batchSpans = spans;
-    this.batchMesh.visible = true;
+    this.batch.visible = active.length > 0;
+    this.batchSpans = [];
+    if (!active.length) return;
+    let end = 0;
+    for (const { source, personKey, shapes } of active) this.batchSpans.push({ end: end += shapes[0]!.idx.length / 3, source, personKey });
+    this.batch.levels.forEach(({ object }, level) => {
+      const mesh = object as THREE.Mesh;
+      const shapes = active.map((e) => e.shapes[level]!);
+      const sum = (key: keyof FarShape): number => shapes.reduce((n, shape) => n + shape[key].length, 0);
+      const pos = new Float32Array(sum('pos'));
+      const nrm = new Float32Array(pos.length);
+      const col = new Float32Array(sum('col'));
+      const idx = new Uint32Array(sum('idx'));
+      let vOff = 0;
+      let iOff = 0;
+      for (const one of shapes) {
+        pos.set(one.pos, vOff * 3);
+        nrm.set(one.nrm, vOff * 3);
+        col.set(one.col, vOff * 4);
+        for (let k = 0; k < one.idx.length; k++) idx[iOff + k] = one.idx[k]! + vOff;
+        vOff += one.pos.length / 3;
+        iOff += one.idx.length;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+    });
+    this.batch.reshape();
   }
 
   finish(into: THREE.Object3D, joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[]): void {
     if (this.places.length) {
       this.caster = shadowOf(MAN_SHADOW, this.places);
+      // Draw this mesh itself. Of a batch with empty places the engine draws a copy, and that would keep the men of now.
+      this.caster.userData.essentialShadow = true;
       this.caster.userData.__eraSharedGeo = true;
       into.add(this.caster);
     }
@@ -2654,33 +2660,56 @@ class Crowd {
         col[i * 4 + 2] = srcCol.getZ(i);
         col[i * 4 + 3] = hasAlpha ? srcCol.getW(i) : 0;
       }
-      e.pos = pos;
-      e.nrm = nrm;
-      e.col = col;
-      e.idx = srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array);
-      e.triCount = e.idx.length / 3;
+      e.shapes.push({ pos, nrm, col, idx: srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array) });
       // Hide individual SkinnedMesh levels while initially batched.
       for (const lvl of e.man.levels) lvl.object.visible = false;
     }
-    const batch = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat);
-    batch.name = 'distant-era-figures-batch';
-    batch.castShadow = false;
-    batch.receiveShadow = true;
-    batch.visible = false;
-    batch.raycast = (raycaster, hits) => {
+    const batch = this.batch = new Detail();
+    const level = (from: number): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat!);
+      mesh.name = 'distant-era-figures-batch';
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      // The pointer asks the finest one alone, at every distance.
+      mesh.raycast = () => undefined;
+      batch.addLevel(mesh, from);
+      return mesh;
+    };
+    const near = level(0);
+    near.raycast = (raycaster, hits) => {
       const first = hits.length;
-      THREE.Mesh.prototype.raycast.call(batch, raycaster, hits);
+      THREE.Mesh.prototype.raycast.call(near, raycaster, hits);
       let nearest: THREE.Intersection | null = null;
       for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
       if (!nearest) return;
       const face = nearest.faceIndex ?? 0;
       const hitSpan = this.batchSpans.find(({ end }) => face < end);
-      if (hitSpan?.source) tagSource(batch, hitSpan.source);
-      else delete batch.userData.sourceId;
-      if (hitSpan?.personKey) batch.userData.personKey = hitSpan.personKey;
-      else delete batch.userData.personKey;
+      if (hitSpan?.source) tagSource(near, hitSpan.source);
+      else delete near.userData.sourceId;
+      if (hitSpan?.personKey) near.userData.personKey = hitSpan.personKey;
+      else delete near.userData.personKey;
     };
-    this.batchMesh = batch;
+    // Each man gets his plainer bodies by himself, so that any of them can leave or come back at every distance.
+    const men = this.entries.filter(({ shapes }) => shapes.length);
+    let last = men.reduce((n, { shapes }) => n + shapes[0]!.idx.length / 3, 0);
+    for (const cell of CELLS) {
+      if (last < 900) break;
+      const plain = men.map(({ shapes: [{ pos, nrm, col, idx }] }): FarShape => {
+        const body = new THREE.BufferGeometry();
+        body.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        body.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+        body.setAttribute('color', new THREE.BufferAttribute(col, 4));
+        body.setIndex(new THREE.BufferAttribute(idx, 1));
+        const { attributes, index } = simplifyGeometry(body, cell / into.matrixWorld.getMaxScaleOnAxis());
+        const of = (name: string): Float32Array => Float32Array.from(attributes[name]!.array);
+        return { pos: of('position'), nrm: of('normal'), col: of('color'), idx: Uint32Array.from(index!.array) };
+      });
+      const triangles = plain.reduce((n, { idx }) => n + idx.length / 3, 0);
+      if (!triangles || triangles > last * 0.66) continue;
+      last = triangles;
+      men.forEach(({ shapes }, i) => shapes.push(plain[i]!));
+      level((cell * STRAY) / PIXEL);
+    }
     into.add(batch);
     this.rebuildBatch(true);
   }
@@ -2959,8 +2988,8 @@ interface BuiltEra {
   borrowedStations: ReadonlySet<string>;
   /** While a guided sequence shows its own Kohen Gadol, the one of the era stands aside. */
   setHoldGadol: (hold: boolean) => void;
-  /** Hide the copies of the stations in `dormant`, and the Kohen Gadol when his Avodah is not at this hour. */
-  syncAvodah: (dormant: ReadonlySet<string>) => void;
+  /** Hide the copies of the stations in `dormant`, the Kohen Gadol when his Avodah is not at this hour, and whom Settings hides. */
+  syncAvodah: (dormant: ReadonlySet<string>, shown: PeopleShown) => void;
   /** World-space position of a station copy (or the era's Kohen Gadol). */
   getStationWorldPos: (stationId: string, out: THREE.Vector3) => boolean;
   /** Thoroughly dispose all era-owned geometries, InstancedMeshes, lights, and era-specific materials. */
@@ -3089,8 +3118,11 @@ export class Workshop {
   private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
   private readonly borrowedStations = new Set<string>();
   /** Every copy of a station, so that one at the wrong hour of the day can be taken away from all its places. */
-  private readonly doubles: { station: string; group: THREE.Group; body: Man | null; reading?: (options: ShittahOptions) => boolean }[] = [];
+  private readonly doubles: { station: string; group: THREE.Group; body: Man | null; reading?: (options: ShittahOptions) => boolean; visitor?: boolean }[] = [];
   private dormant: ReadonlySet<string> = new Set();
+  private shown: PeopleShown = { kohanim: true, others: true };
+  /** The shade under the feet of the singers on the steps, which is there only with them. */
+  singerShade: THREE.Material | null = null;
   private readonly ownedEffects: THREE.Object3D[] = [];
   readonly ownedTextures: THREE.Texture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -3144,7 +3176,7 @@ export class Workshop {
       rig.root.rotation.y = WEST;
       tagSource(rig.root, levi ? source : 'givon_bamah_gedolah');
       this.group.add(rig.root);
-      this.doubles.push({ station: levi ? 'music-1-1' : 'blessing-1', group: rig.root, body: null });
+      this.doubles.push({ station: levi ? 'music-1-1' : 'blessing-1', group: rig.root, body: null, visitor: !levi });
       return rig;
     };
     const singer = figure('givon-song', -47, -9, 42, true);
@@ -3647,22 +3679,27 @@ export class Workshop {
     return group;
   }
 
-  /** Show only the stations whose Avodah is at this hour. Stations in `dormant` are taken away, with their shadows. */
-  syncAvodah(dormant: ReadonlySet<string>): void {
+  /** Show only the stations whose Avodah is at this hour, and that Settings shows. The others are taken away, with their shadows. */
+  syncAvodah(dormant: ReadonlySet<string>, shown: PeopleShown): void {
     this.dormant = dormant;
+    this.shown = shown;
     let changed = false;
-    for (const { station, group, body, reading } of this.doubles) {
-      const avodahActive = !dormant.has(station) && (reading?.(this.lastShittah) ?? true);
+    let singing = false;
+    for (const { station, group, body, reading, visitor } of this.doubles) {
+      // A story or a sequence that ends brings back only whom it finds active, so nobody returns whom Settings has hidden.
+      const avodahActive = (visitor ? shown.others : shown.kohanim) && !dormant.has(station) && (reading?.(this.lastShittah) ?? true);
       group.userData.avodahActive = avodahActive;
       const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);
+      singing ||= !away && station.startsWith('music-');
       if (group.visible === !away && (!body || body.isParked === away)) continue;
       group.visible = !away;
       body?.park(away);
       changed = true;
     }
     if (changed) this.crowd.rebuildBatch();
+    if (this.singerShade) this.singerShade.visible = singing;
     if (this.kohenGadol) {
-      const gadolActive = !dormant.has('gadol');
+      const gadolActive = shown.kohanim && !dormant.has('gadol');
       this.kohenGadol.userData.avodahActive = gadolActive;
       this.kohenGadol.visible = !this.holdGadol && gadolActive && !this.kohenGadol.userData.storyHidden && !this.kohenGadol.userData.festivalHidden;
     }
@@ -4014,7 +4051,7 @@ export class Workshop {
     }
     for (const hook of this.shittahHooks) hook(options);
     // Some men stand in another place with another reading.
-    this.syncAvodah(this.dormant);
+    this.syncAvodah(this.dormant, this.shown);
   }
 
   finish(): BuiltEra {
@@ -4247,7 +4284,7 @@ export class Workshop {
       applyShittah: (options) => this.applyShittah(options),
       kohenGadol: this.kohenGadol,
       borrowedStations: this.borrowedStations,
-      syncAvodah: (dormant) => this.syncAvodah(dormant),
+      syncAvodah: (dormant, shown) => this.syncAvodah(dormant, shown),
       setHoldGadol: (hold) => { this.holdGadol = hold; this.syncCrimsonInspection(); },
       getStationWorldPos: (stationId, out) => {
         if (stationId === 'gadol') {
@@ -17476,7 +17513,7 @@ function buildSheni(store: Store): BuiltEra {
   const rgba = new THREE.BufferAttribute(new Float32Array(contact.attributes.position!.count * 4), 4);
   rgba.setW(0, 0.65);
   contact.setAttribute('color', rgba);
-  const shade = w.ownMaterial(new THREE.MeshBasicMaterial({
+  const shade = w.singerShade = w.ownMaterial(new THREE.MeshBasicMaterial({
     name: 'Nikanor contact shade', vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
@@ -18527,6 +18564,19 @@ export function buildTempleEras(
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let rishonBroadWall = true;
   let sequenceActive = false;
+  const people: PeopleShown = { kohanim: true, others: true };
+  /** The eras that were built while the men of the Third model had not loaded, so that nobody could be copied. */
+  const unpeopled = new WeakSet<BuiltEra>();
+  const menLoaded = (): boolean => Boolean(options.kohanimGroup?.children.length);
+  /** The era as it was built, unless its men could be copied by now. */
+  const resident = (id: AlternateEra): BuiltEra | undefined => {
+    const have = built.get(id);
+    return have && unpeopled.has(have) && menLoaded() ? undefined : have;
+  };
+  const syncPeople = (): void => {
+    const dormant = dormantNow();
+    for (const b of built.values()) b.syncAvodah(dormant, people);
+  };
   const NONE: ReadonlySet<string> = new Set();
   const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
 
@@ -18655,7 +18705,7 @@ export function buildTempleEras(
   };
 
   const show = (id: AlternateEra): BuiltEra => {
-    const have = built.get(id);
+    const have = resident(id);
     if (have) {
       // Refresh LRU recency.
       built.delete(id);
@@ -18678,7 +18728,7 @@ export function buildTempleEras(
       next.applyShittah(shittah);
       next.setBroadWall?.(rishonBroadWall);
       next.setHoldGadol(sequenceActive);
-      next.syncAvodah(dormantNow());
+      next.syncAvodah(dormantNow(), people);
       group.add(next.group);
       next.group.updateMatrixWorld(true);
       if (next.survey) {
@@ -18691,7 +18741,12 @@ export function buildTempleEras(
       next.dispose();
       throw error;
     }
+    if (!menLoaded()) unpeopled.add(next);
+    // Another build of this era stands only if it had no people. Its place is taken now.
+    const empty = built.get(id);
+    built.delete(id);
     built.set(id, next);
+    empty?.dispose();
     evictLRU(id);
     if (batch) persist(batch);
     return next;
@@ -18701,14 +18756,14 @@ export function buildTempleEras(
     group,
     get ready() { return store?.m.ready ?? idle; },
     getEra: () => era,
-    hasBuilt: (id) => (id === 'bayis_shlishi' ? true : built.has(id)),
+    hasBuilt: (id) => (id === 'bayis_shlishi' ? true : Boolean(resident(id))),
     async prefetchEra(id) {
       if (!persistent || id === 'bayis_shlishi' || built.has(id)) return;
       const wanted = formatGeometryCacheKey(cacheKey(id));
       await prefetchEraGeometry(group.parent ?? group, key => formatGeometryCacheKey(key) === wanted);
     },
     setEra(next) {
-      if (next === era) return;
+      if (next === era && (next === 'bayis_shlishi' || resident(next))) return;
       // Keep the current scene intact until the new group has been built and upgraded.
       const third = next === 'bayis_shlishi';
       const activeEra = third ? null : show(next);
@@ -18756,12 +18811,14 @@ export function buildTempleEras(
       sequenceActive = active;
       for (const b of built.values()) {
         b.setHoldGadol(active);
-        b.syncAvodah(dormantNow());
       }
+      syncPeople();
     },
-    syncAvodahVisibility() {
-      const dormant = dormantNow();
-      for (const b of built.values()) b.syncAvodah(dormant);
+    syncAvodahVisibility: syncPeople,
+    setPeopleShown(kohanim, others) {
+      if (kohanim === people.kohanim && others === people.others) return;
+      Object.assign(people, { kohanim, others });
+      syncPeople();
     },
     setMishkanKerashim(mode) {
       shittah = { ...shittah, mishkanKerashim: mode } as ShittahOptions;

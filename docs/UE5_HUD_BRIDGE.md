@@ -104,7 +104,9 @@ All outbound messages include `"v": 1`.
 | `setVisualLens` | `lens`, `on: boolean` | Any Visual Context lens (`subterranean`, `certainty`, `sightlines`, `eraGhost`, `findPins`, `horizonCompass`, `stratigraphy`, `stationsJourney`) |
 | `setOverlay` | `overlay`, `value`, `opacity?` | Present-day overlay (`today`), `scaleRef`, `existingPlatform`, `matmoniyos`, `rishonBroadWall`, `classroom` |
 | `setQuality` | `preset: 'ultra_low' \| 'low' \| 'medium' \| 'high' \| 'ultra'` | Graphics quality preset changed |
-| `setShowPeople` | `on: boolean` | Crowd/people visibility toggle |
+| `setShowKohanim` | `on: boolean` | Settings switch for the Kohanim & Levi'im |
+| `setShowOtherPeople` | `on: boolean` | Settings switch for the other people: visitors on Har HaBayis and pilgrims in the city |
+| `setShowPeople` | `on: boolean` | Both groups at once. The HUD's own Settings no longer sends this one; hosts should keep handling it |
 | `setLanguage` | `lang: 'en' \| 'he' \| 'yi' \| 'fr' \| 'ru' \| 'es'`, `rtl: boolean` | UI language switched |
 | `startStory` | `storyId` | Story Theater launched |
 | `storyStep` | `storyId`, `sceneIdx`, `sceneId?`, `action?: 'jump' \| 'play' \| 'pause' \| 'exit'` | Story Theater jumps scene or exits (always reports the active story ID) |
@@ -137,6 +139,8 @@ Synchronizes engine state (including live Avodah sequence progress and stage cal
   "subterranean": false,
   "kedushah": true,
   "labels": true,
+  "showKohanim": true,
+  "showOtherPeople": false,
   "sequenceId": "tamid",
   "stageIndex": 2,
   "sequenceTime": 6.4,
@@ -148,6 +152,8 @@ Synchronizes engine state (including live Avodah sequence progress and stage cal
   "vr": { "active": true, "locomotion": "teleport", "snapAngle": 30, "comfortVignette": true, "headsetName": "OpenXR" }
 }
 ```
+
+`showPeople` still sets both people switches at once. `showKohanim` and `showOtherPeople` in the same event win over it.
 
 ### `pickSource`
 Opens the full 6-language Torah source card immediately when the user clicks or VR-laser-picks a vessel, gate, or chamber in UE5 (without echoing `hudMode`):

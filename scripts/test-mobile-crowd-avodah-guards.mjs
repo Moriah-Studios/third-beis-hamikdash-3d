@@ -1736,19 +1736,24 @@ async function guardTier(tier) {
     }
     await page.evaluate(() => window.__TEMPLE_APP__.setSolarHour(23.5));
     await check(`${tier}: the Mizbeach, its horns and fire, the Kohanim and the Kiyor stay while the camera draws back`, async () => {
-      const steps = [0, 0.15, 0.3, 0.5, 0.7, 1, 1.6, 2.6, 4];
-      const all = {};
-      for (const f of steps) {
-        const pos = between(ALTAR_NEAR.pos, ALTAR_BACK.pos, f);
-        await look(pos, between(ALTAR_NEAR.target, ALTAR_BACK.target, Math.min(f, 1)));
-        const { missing, kinds, horns } = await page.evaluate(() => window.__GUARD__.altar());
-        assert.deepEqual(missing, [], `camera at ${pos.map((n) => n.toFixed(1))}`);
-        assert.ok(horns.every((n) => n >= 4), `camera at ${pos.map((n) => n.toFixed(1))}: the horns have ${horns} corners`);
-        for (const [kind, n] of Object.entries(kinds)) all[kind] = Math.max(all[kind] ?? 0, n);
-        if (!f) assert.ok(kinds['altar-fire'] >= 6, `near by, the fires have only ${kinds['altar-fire']} parts`);
+      if (tier === 'ultra_low') await page.evaluate(() => window.__TEMPLE_APP__.setShowKohanim(true));
+      try {
+        const steps = [0, 0.15, 0.3, 0.5, 0.7, 1, 1.6, 2.6, 4];
+        const all = {};
+        for (const f of steps) {
+          const pos = between(ALTAR_NEAR.pos, ALTAR_BACK.pos, f);
+          await look(pos, between(ALTAR_NEAR.target, ALTAR_BACK.target, Math.min(f, 1)));
+          const { missing, kinds, horns } = await page.evaluate(() => window.__GUARD__.altar());
+          assert.deepEqual(missing, [], `camera at ${pos.map((n) => n.toFixed(1))}`);
+          assert.ok(horns.every((n) => n >= 4), `camera at ${pos.map((n) => n.toFixed(1))}: the horns have ${horns} corners`);
+          for (const [kind, n] of Object.entries(kinds)) all[kind] = Math.max(all[kind] ?? 0, n);
+          if (!f) assert.ok(kinds['altar-fire'] >= 6, `near by, the fires have only ${kinds['altar-fire']} parts`);
+        }
+        for (const kind of ['Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kiyor', 'Kano', 'Dadim', 'Muchni', 'altar-fire', 'watch-fire', 'ramp', 'embers', 'wood']) assert.ok(all[kind], `${kind} was in no picture. There were: ${Object.keys(all).join(', ')}`);
+        return `${steps.length} places from ${Math.round(Math.hypot(18, 9, 16))} to ${Math.round(Math.hypot(...between(ALTAR_NEAR.pos, ALTAR_BACK.pos, 4)))} m; parts in the picture: ${Object.entries(all).map(([kind, n]) => `${n} ${kind}`).join(', ')}`;
+      } finally {
+        if (tier === 'ultra_low') await page.evaluate(() => window.__TEMPLE_APP__.setShowKohanim(false));
       }
-      for (const kind of ['Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kiyor', 'Kano', 'Dadim', 'Muchni', 'altar-fire', 'watch-fire', 'ramp', 'embers', 'wood']) assert.ok(all[kind], `${kind} was in no picture. There were: ${Object.keys(all).join(', ')}`);
-      return `${steps.length} places from ${Math.round(Math.hypot(18, 9, 16))} to ${Math.round(Math.hypot(...between(ALTAR_NEAR.pos, ALTAR_BACK.pos, 4)))} m; parts in the picture: ${Object.entries(all).map(([kind, n]) => `${n} ${kind}`).join(', ')}`;
     });
     // Here all four horns, the fires, the Kohen at the second fire and the Kiyor are in one picture.
     await look([30, 36, 12], [-8, 6, 1], 58);

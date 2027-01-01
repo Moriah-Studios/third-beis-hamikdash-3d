@@ -44,6 +44,8 @@ export interface AudioScriptLine {
   readonly speakerEn: string;
   readonly speakerHe: string;
   readonly voiceProfile: VoiceProfileId;
+  /** A Kohen or a Levi speaks. Settings hides them apart from everyone else. */
+  readonly kohenOrLevi: boolean;
   readonly textEn: string;
   readonly pauseAfterSec: number;
   readonly estDurationSec: number;
@@ -150,7 +152,9 @@ export const VOICE_PROFILES: Readonly<Record<VoiceProfileId, VoiceProfile>> = {
     ['jSuBIjxMKhqIfb0wCK1F', 'Baxter', 0.5, 0.18, 0.97], ['Zubenelgenubi', 0.97], [0.94, 0.97]),
 };
 
-type Role = readonly [speakerEn: string, speakerHe: string, voice: VoiceProfileId];
+/** `KOHEN_LEVI` marks a Kohen or a Levi. His name and his voice do not always say it. */
+type Role = readonly [speakerEn: string, speakerHe: string, voice: VoiceProfileId, kohenOrLevi?: true];
+const KOHEN_LEVI = true;
 type Spoken<K extends string> = readonly [role: K, text: string, pauseAfterSec?: number];
 
 /** A rough length for captions, used until a studio clip gives the exact one. */
@@ -162,10 +166,10 @@ export const estimateLineSec = (text: string, voice: VoiceProfileId): number => 
 
 function lines<K extends string>(scene: string, cast: Readonly<Record<K, Role>>, spoken: readonly Spoken<K>[]): AudioScriptLine[] {
   return spoken.map(([role, textEn, pauseAfterSec = 0.5], index) => {
-    const [speakerEn, speakerHe, voiceProfile] = cast[role];
+    const [speakerEn, speakerHe, voiceProfile, kohenOrLevi = false] = cast[role];
     return {
       id: `${scene}-${String(index + 1).padStart(2, '0')}`,
-      speakerEn, speakerHe, voiceProfile, textEn, pauseAfterSec,
+      speakerEn, speakerHe, voiceProfile, kohenOrLevi, textEn, pauseAfterSec,
       estDurationSec: estimateLineSec(textEn, voiceProfile),
     };
   });
@@ -244,7 +248,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       gate: ['Av Beis Din of the lower court', 'אב בית הדין שבפתח הר הבית', 'av_beis_din'],
       young: ['Young Dayan', 'דיין צעיר', 'scholar_young'],
       scribe: ['Scribe', 'סופר הדיינים', 'court_scribe'],
-      kohen: ['Kohen who draws the water', 'הכהן השואב', 'kohen_senior'],
+      kohen: ['Kohen who draws the water', 'הכהן השואב', 'kohen_senior', KOHEN_LEVI],
     }, [
       ['gate', 'Peace to you, our masters at the entrance of the Azarah. We have come up from the gate of Har HaBayis with two questions that we could not settle.'],
       ['head', 'Shalom. Sit with us. Scribe, write who comes and what he asks. What is the first?'],
@@ -287,7 +291,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       elder: ['Elder of the Sanhedrin', 'זקן הסנהדרין', 'dayan_elder'],
       young: ['Younger sage', 'חכם צעיר', 'scholar_young'],
       scribe: ['Scribe of the court', 'סופר בית הדין', 'court_scribe'],
-      kohen: ['Kohen who draws the water', 'הכהן השואב', 'kohen_senior'],
+      kohen: ['Kohen who draws the water', 'הכהן השואב', 'kohen_senior', KOHEN_LEVI],
     }, [
       ['av', 'Seventy-one are seated. Let the courts of the two gates come in and stand before us.'],
       ['scribe', 'Stand here, in the open side of the half circle. The sages sit like half of a round threshing floor, so that each one can see the others. We two scribes stand to the right and to the left.'],
@@ -328,8 +332,8 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       av: ['Av Beis Din', 'אב בית הדין', 'av_beis_din'],
       elder: ['Elder of the Sanhedrin', 'זקן הסנהדרין', 'dayan_elder'],
       scribe: ['Scribe of the court', 'סופר בית הדין', 'court_scribe'],
-      witness: ['Kohen of his father’s house', 'כהן מבית אביו', 'kohen_senior'],
-      kohen: ['Kohen, twenty years old', 'כהן בן עשרים שנה', 'scholar_young'],
+      witness: ['Kohen of his father’s house', 'כהן מבית אביו', 'kohen_senior', KOHEN_LEVI],
+      kohen: ['Kohen, twenty years old', 'כהן בן עשרים שנה', 'scholar_young', KOHEN_LEVI],
     }, [
       ['av', 'Come closer, my son. This court examines every Kohen before he serves, first his family and then his body. Which watch are you from?'],
       ['kohen', 'From the watch of Yedayah, Rebbi. I am twenty years old, and my brothers the Kohanim say that my time has come.'],
@@ -445,7 +449,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_sheni_ezra: place([92, 8.6, -55], [104, 16, -32], [92, 7, -52], 60),
     },
     lines: lines('shofaros', {
-      treasurer: ['Kohen, treasurer', 'כהן גזבר', 'kohen_treasurer'],
+      treasurer: ['Kohen, treasurer', 'כהן גזבר', 'kohen_treasurer', KOHEN_LEVI],
       father: ['Father', 'אב', 'pilgrim_father'],
       mother: ['Mother', 'אם', 'pilgrim_mother'],
       child: ['Child', 'ילד', 'pilgrim_child'],
@@ -484,9 +488,9 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_sheni_ezra: place([144, 8.6, -48], [150, 14, -31], [143.4, 7, -48.5], 50),
     },
     lines: lines('wood', {
-      old: ['Old Kohen', 'כהן זקן', 'kohen_senior'],
-      young: ['Young Kohen with a broken hand', 'כהן צעיר שנשברה ידו', 'scholar_young'],
-      altar: ['Kohen from the Mizbeach', 'כהן מן המערכה', 'kohen_treasurer'],
+      old: ['Old Kohen', 'כהן זקן', 'kohen_senior', KOHEN_LEVI],
+      young: ['Young Kohen with a broken hand', 'כהן צעיר שנשברה ידו', 'scholar_young', KOHEN_LEVI],
+      altar: ['Kohen from the Mizbeach', 'כהן מן המערכה', 'kohen_treasurer', KOHEN_LEVI],
     }, [
       ['old', 'Turn it toward the light. No, all the way around. A worm does not announce himself.'],
       ['young', 'This one looks clean to me.'],
@@ -525,7 +529,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       child: ['Child', 'ילד', 'pilgrim_child'],
       father: ['Father', 'אב', 'pilgrim_father'],
       mother: ['Mother', 'אם', 'pilgrim_mother'],
-      levi: ['Levi at the gate', 'לוי שוער', 'watch_levi'],
+      levi: ['Levi at the gate', 'לוי שוער', 'watch_levi', KOHEN_LEVI],
     }, [
       ['child', 'Father, are those stones, or are they houses?'],
       ['father', 'Stones, my son. People cut every one of them and set it in its place. Go ahead, put your hand on it.'],
@@ -561,10 +565,10 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_sheni_ezra: place([12.4, 17.6, 13], [0, 20.5, 6], [12.4, 16, 14], 56),
     },
     lines: lines('tuning', {
-      singer: ['Leader of the singers', 'ראש המשוררים', 'levi_singer'],
-      young: ['Young singer', 'משורר צעיר', 'scholar_young'],
-      elder: ['Elder of the Levi’im', 'זקן הלויים', 'dayan_elder'],
-      boy: ['Levite boy', 'ילד בן לוי', 'pilgrim_child'],
+      singer: ['Leader of the singers', 'ראש המשוררים', 'levi_singer', KOHEN_LEVI],
+      young: ['Young singer', 'משורר צעיר', 'scholar_young', KOHEN_LEVI],
+      elder: ['Elder of the Levi’im', 'זקן הלויים', 'dayan_elder', KOHEN_LEVI],
+      boy: ['Levite boy', 'ילד בן לוי', 'pilgrim_child', KOHEN_LEVI],
     }, [
       ['singer', 'Listen. No, lower. Bring the string up to your voice, and not your voice to the string.', 0.9],
       ['young', 'Now?'],
@@ -601,9 +605,9 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_sheni_ezra: place([26.4, 16.1, -2.9], [20.4, 17.6, 0.6], [25, 15.5, -2.9], 44),
     },
     lines: lines('metzora', {
-      kohen: ['Kohen', 'כהן', 'kohen_senior'],
+      kohen: ['Kohen', 'כהן', 'kohen_senior', KOHEN_LEVI],
       man: ['Healed metzora', 'מצורע שנרפא', 'mourner'],
-      second: ['Kohen with the oil', 'הכהן שבידו השמן', 'scholar_young'],
+      second: ['Kohen with the oil', 'הכהן שבידו השמן', 'scholar_young', KOHEN_LEVI],
     }, [
       ['kohen', 'Stand here, on the threshold. Not one step further, please. Are you all right?'],
       ['man', 'I have waited a long time to stand here. I can wait a little more.'],
@@ -640,9 +644,9 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_rishon: place([31, 2.6, -12.4], [43, 6.5, -3], [31, 2.2, -12], 46),
     },
     lines: lines('watch', {
-      levi: ['Levi on guard', 'לוי שומר', 'watch_levi'],
-      young: ['Young Levi, first night', 'לוי צעיר בלילו הראשון', 'scholar_young'],
-      captain: ['Ish Har HaBayis', 'איש הר הבית', 'watch_captain'],
+      levi: ['Levi on guard', 'לוי שומר', 'watch_levi', KOHEN_LEVI],
+      young: ['Young Levi, first night', 'לוי צעיר בלילו הראשון', 'scholar_young', KOHEN_LEVI],
+      captain: ['Ish Har HaBayis', 'איש הר הבית', 'watch_captain', KOHEN_LEVI],
     }, [
       ['levi', 'On your feet. Do you see the torches, there at the corner? He is coming around.'],
       ['young', 'How do you know that it is he?'],
@@ -685,7 +689,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       givon: place([-29, 2.6, -6.4], [-19, 7, 2], [-31, 1.6, -4], 52),
     },
     lines: lines('birds', {
-      kohen: ['Kohen', 'כהן', 'kohen_senior'],
+      kohen: ['Kohen', 'כהן', 'kohen_senior', KOHEN_LEVI],
       mother: ['Mother', 'אם', 'pilgrim_mother'],
       father: ['Father', 'אב', 'pilgrim_father'],
     }, [

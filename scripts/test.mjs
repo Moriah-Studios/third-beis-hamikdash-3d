@@ -4455,8 +4455,7 @@ async function checkPass34(vite) {
     && lifeSrc.includes('setStationHidden(id, hidden)'),
     'harHabayisLife.ts must merge static prop layers and support setStationHidden');
   const pilgrimsSrc = read('src/builders/jerusalemPilgrims.ts');
-  assert.ok(pilgrimsSrc.includes('mesh.name = `${name}-merged`;')
-    && pilgrimsSrc.includes("flush('mikvaos');"),
+  assert.ok(/\bmergeGeometries\(/.test(pilgrimsSrc) && pilgrimsSrc.includes("flush('mikvaos');"),
     'jerusalemPilgrims.ts must coalesce static mikvaos meshes');
   console.log('  PASS  Track 34B (night skyline, MergedCityMesh, Ezra seam, eastSeg, Perf Round 8)');
 

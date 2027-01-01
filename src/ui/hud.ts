@@ -112,7 +112,10 @@ export interface SceneState {
   /** What the sources place at this hour. `following` is true while the scene shows it. Null until the calendar has loaded. */
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
+  /** Anyone at all: `showKohanim || showOtherPeople`. */
   readonly showPeople?: boolean;
+  readonly showKohanim?: boolean;
+  readonly showOtherPeople?: boolean;
   readonly overheardVoices?: boolean;
   readonly immersiveUi?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
@@ -218,7 +221,10 @@ export interface HudActions {
   playSequence(playing: boolean): void;
   exitSequence(): void;
   setQuality(quality: Quality): void;
+  /** Both switches at once. */
   setShowPeople?(on: boolean): void;
+  setShowKohanim?(on: boolean): void;
+  setShowOtherPeople?(on: boolean): void;
   setOverheardVoices?(on: boolean): void;
   setImmersiveUi?(on: boolean): void;
   setRenderer?(mode: 'webgl' | 'webgpu'): void;
@@ -408,6 +414,7 @@ const ICONS = {
   ear: icon('<path d="M6.2 8a3.9 3.9 0 0 1 7.8 0c0 3.2-3.2 3.9-3.2 6.6A2.4 2.4 0 0 1 6.6 16"/><path d="M8.4 8.2a1.7 1.7 0 0 1 3.4 0c0 1.2-1.4 1.6-1.4 2.7"/>'),
   eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
   close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
+  feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
   exitWalk: icon('<path d="M8.5 3.5H4.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/><path d="M12.5 13.5 16 10l-3.5-3.5"/><path d="M16 10H7.5"/>'),
   prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
   next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
@@ -466,6 +473,9 @@ function template(lang: Lang): string {
     UI_STRINGS[baseLang(lang)][key] ? w(key) : escapeHtml(baseLang(lang) === 'he' ? he : en);
   const envLabel = isStagingEnv ? 'stagingBadge' : 'betaBadge';
   const envTitle = isStagingEnv ? 'stagingBadgeTitle' : 'betaBadgeTitle';
+  // The rail has room for it on a wide screen, the dock on a phone. The style sheet shows one of the two.
+  const feedback = (ref: string, classes: string, label: string): string =>
+    `<button type="button" class="${classes}" data-ref="${ref}" aria-haspopup="dialog" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}<span class="${label}">${w('feedback')}</span></button>`;
   return `
 <div class="hud-vignette" aria-hidden="true"></div>
 <div class="hud-bar hud-bar-top" aria-hidden="true"></div>
@@ -515,6 +525,7 @@ function template(lang: Lang): string {
   </div>
   <div class="hud-segment hud-modes">
     <button type="button" class="hud-listen" data-ref="listenInDock" style="display:grid;place-items:center;min-width:44px" aria-expanded="false" title="${w('listenInHint')}" aria-label="${w('listenIn')}">${ICONS.ear}</button>
+    ${feedback('feedbackDock', 'hud-feedback', 'hud-feedback-label')}
   </div>
 </div>
 
@@ -526,6 +537,7 @@ function template(lang: Lang): string {
     return `<button type="button" class="hud-rail-btn" data-rail="${item.id}" aria-expanded="false" aria-pressed="false" title="${tip}" aria-label="${w(item.label)}">${ICONS[item.icon]}<span class="hud-rail-label">${w(item.label)}</span></button>`;
   }).join('')}
   <div class="hud-rail-spacer" aria-hidden="true"></div>
+  ${feedback('feedbackRail', 'hud-rail-btn hud-feedback', 'hud-rail-label')}
   <button type="button" class="hud-rail-btn" data-rail="settings" aria-expanded="false" aria-pressed="false" title="${w('settingsNote')}" aria-label="${w('railSettings')}">${ICONS.gear}<span class="hud-rail-label">${w('railSettings')}</span></button>
 </nav>
 
@@ -772,7 +784,9 @@ export class TempleHUD {
   private prefetchTimeout = 0;
   private pendingShittahKey: keyof ShittahOptions | null = null;
   private pendingFocusSourceCard = false;
-  private pendingModal: 'shortcuts' | null = null;
+  private pendingModal: 'shortcuts' | 'feedback' | null = null;
+  /** The `data-ref` of the button that asked for the feedback window. */
+  private feedbackFrom: string | undefined;
   private measuring = false;
   /** Session-scoped dismissal for the seasonal fast-story pill beside `.hud-live`. */
   private promoDismissedKey: string | null = null;
@@ -1149,8 +1163,9 @@ export class TempleHUD {
       }
       drawers.onDrawerOpened();
     }
-    if (modal === 'shortcuts' && this.currentMode === 'full') {
-      drawers.openShortcuts();
+    if (modal && this.currentMode === 'full') {
+      if (modal === 'shortcuts') drawers.openShortcuts();
+      else drawers.openFeedback({ from: this.feedbackFrom });
     }
   }
 
@@ -2262,6 +2277,7 @@ export class TempleHUD {
     });
     study('listenInDock', () => this.actions.openListenIn?.(true));
     study('accountBtn', () => this.actions.openAccount?.());
+    for (const name of ['feedbackRail', 'feedbackDock']) study(name, () => this.openFeedback(name));
 
     this.bindStage(signal);
     this.bindPad(signal);
@@ -2715,6 +2731,17 @@ export class TempleHUD {
       this.drawers.openShortcuts();
     } else {
       this.pendingModal = 'shortcuts';
+      void this.ensureDrawersLoaded();
+    }
+  }
+
+  /** Open the feedback window, which loads on first use. `from`: the `data-ref` of the button that gets the focus back. */
+  openFeedback(from?: string): void {
+    this.feedbackFrom = from;
+    if (this.drawers) {
+      this.drawers.openFeedback({ from });
+    } else {
+      this.pendingModal = 'feedback';
       void this.ensureDrawersLoaded();
     }
   }

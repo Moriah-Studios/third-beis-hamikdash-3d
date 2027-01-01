@@ -99,6 +99,8 @@ export type UeOutboundPayload =
   | { readonly type: 'setOverlay'; readonly overlay: 'today' | 'scaleRef' | 'existingPlatform' | 'matmoniyos' | 'rishonBroadWall' | 'classroom'; readonly value: string | boolean; readonly opacity?: number }
   | { readonly type: 'setQuality'; readonly preset: Quality }
   | { readonly type: 'setShowPeople'; readonly on: boolean }
+  | { readonly type: 'setShowKohanim'; readonly on: boolean }
+  | { readonly type: 'setShowOtherPeople'; readonly on: boolean }
   | { readonly type: 'setLanguage'; readonly lang: Lang; readonly rtl: boolean }
   | { readonly type: 'startStory'; readonly storyId: StoryId }
   | { readonly type: 'storyStep'; readonly storyId: StoryId; readonly sceneIdx: number; readonly sceneId?: string; readonly action?: 'jump' | 'play' | 'pause' | 'exit' }
@@ -155,7 +157,10 @@ export interface UeStateSyncEvent {
   readonly subterranean?: boolean;
   readonly kedushah?: boolean;
   readonly labels?: boolean;
+  /** Both groups at once. `showKohanim` and `showOtherPeople` in the same event win over it. */
   readonly showPeople?: boolean;
+  readonly showKohanim?: boolean;
+  readonly showOtherPeople?: boolean;
   readonly quality?: Quality;
   readonly lang?: Lang;
   readonly camera?: UeCameraSyncPayload;
@@ -509,7 +514,7 @@ export function parseUeInboundEvent(raw: unknown): UeInboundEvent | null {
         if (typeof obj.amahStandard !== 'string' || !AMAH_SET.has(obj.amahStandard)) return null;
         out.amahStandard = obj.amahStandard;
       }
-      for (const flag of ['cutaway', 'ruler', 'subterranean', 'kedushah', 'labels', 'showPeople', 'sequencePlaying'] as const) {
+      for (const flag of ['cutaway', 'ruler', 'subterranean', 'kedushah', 'labels', 'showPeople', 'showKohanim', 'showOtherPeople', 'sequencePlaying'] as const) {
         if (obj[flag] !== undefined) {
           if (typeof obj[flag] !== 'boolean') return null;
           out[flag] = obj[flag];

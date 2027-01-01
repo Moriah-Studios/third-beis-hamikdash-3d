@@ -184,7 +184,8 @@ async function boot(): Promise<void> {
   let todayOpacity = 0.72;
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
   let quality: Quality = 'high';
-  let showPeople = true;
+  let showKohanim = true;
+  let showOtherPeople = true;
   let overheardVoices = false;
   let immersiveUi = false;
   let scaleRefOn = false;
@@ -640,6 +641,8 @@ async function boot(): Promise<void> {
           tunnel: false,
           blocked: Boolean(storyTheater?.active || sequenceState),
           quiet: film.mode === 'cinematic' && film.playing,
+          kohanim: showKohanim,
+          others: showOtherPeople,
         }),
         isMutedByUser: () => userMutedAudio,
         setSound(on) { void setUnifiedSound(on); },
@@ -935,7 +938,9 @@ async function boot(): Promise<void> {
         return liveScratch;
       },
       get quality() { return quality; },
-      get showPeople() { return showPeople; },
+      get showPeople() { return showKohanim || showOtherPeople; },
+      get showKohanim() { return showKohanim; },
+      get showOtherPeople() { return showOtherPeople; },
       get overheardVoices() { return overheardVoices; },
       get immersiveUi() { return immersiveUi; },
       get renderer(): 'webgl' | 'webgpu' { return 'webgl'; },
@@ -1170,8 +1175,18 @@ async function boot(): Promise<void> {
       hud.sync();
     },
     setShowPeople(on) {
-      showPeople = on;
+      showKohanim = showOtherPeople = on;
       bridge.emit({ type: 'setShowPeople', on });
+      hud.sync();
+    },
+    setShowKohanim(on) {
+      showKohanim = on;
+      bridge.emit({ type: 'setShowKohanim', on });
+      hud.sync();
+    },
+    setShowOtherPeople(on) {
+      showOtherPeople = on;
+      bridge.emit({ type: 'setShowOtherPeople', on });
       hud.sync();
     },
     setOverheardVoices(on) {
@@ -1418,9 +1433,8 @@ async function boot(): Promise<void> {
             kedushahOn = event.kedushah;
             classroomCtrl?.setKedushahActive(kedushahOn);
           }
-          if (typeof event.showPeople === 'boolean') {
-            showPeople = event.showPeople;
-          }
+          showKohanim = event.showKohanim ?? event.showPeople ?? showKohanim;
+          showOtherPeople = event.showOtherPeople ?? event.showPeople ?? showOtherPeople;
           if (event.quality) {
             quality = event.quality;
           }

@@ -442,7 +442,8 @@ function buildRobedLeg(footHex: number, upTo = -0.61): THREE.BufferGeometry {
     .build();
 }
 
-type Part = { frame: THREE.Matrix4; local: THREE.Matrix4; color: number };
+/** `carried`: it belongs to a person who stands still, and goes with him. */
+type Part = { frame: THREE.Matrix4; local: THREE.Matrix4; color: number; carried: boolean };
 type Batch = { mesh: THREE.InstancedMesh; parts: Part[] };
 
 function place(x: number, y: number, z: number, yaw = 0) {
@@ -973,6 +974,8 @@ export function buildJerusalemPilgrims(
   const staticGeos: THREE.BufferGeometry[] = [];
   const walkerGeos: THREE.BufferGeometry[] = [];
   const walkerInstMeshes: THREE.InstancedMesh[] = [];
+  /** All who walk, stand and sit, and what they carry. The stalls, the benches and the booths are not of these. */
+  const persons: THREE.Object3D[] = [];
   const walkerBodyMeshes = new Map<WalkerArchetype, THREE.InstancedMesh>();
   let walkerArmMesh: THREE.InstancedMesh | null = null;
   let walkerLegMesh: THREE.InstancedMesh | null = null;
@@ -992,6 +995,7 @@ export function buildJerusalemPilgrims(
   const footPlaces: { sole: THREE.Vector3[]; shoe: THREE.Vector3[] } = { sole: [], shoe: [] };
   let era: TempleEraId | undefined;
   let aerial = false;
+  let shown = true;
   let disposed = false;
 
   // The street props: where they stand, and what is drawn of them now. Only `high` and `ultra` load the model.
@@ -1302,7 +1306,7 @@ export function buildJerusalemPilgrims(
     group.clear();
     bathGroups.clear();
     visibleBaths = undefined;
-    batches.length = staticGeos.length = walkerGeos.length = walkers.length = walkerSlots.length = walkerInstMeshes.length = 0;
+    batches.length = staticGeos.length = walkerGeos.length = walkers.length = walkerSlots.length = walkerInstMeshes.length = persons.length = 0;
     walkerBodyMeshes.clear();
     walkerArmMesh = null;
     walkerLegMesh = null;
@@ -1388,14 +1392,9 @@ export function buildJerusalemPilgrims(
   let lastTime = 0;
   function update(time: number) {
     syncProps();
-    if (!group.visible) {
-      for (const one of sculpted) if (one.slot) sendHome(one);
-      people?.manager.setQuality('low');
-      return;
-    }
     // Like JerusalemCity.templeScale, follow the Temple sibling about the
     // Even HaShtiyah pivot. Keep bodies and benches in real-world metres.
-    if (bathGroups.size) {
+    if (group.visible && bathGroups.size) {
       let root: THREE.Object3D = group;
       while (root.parent) root = root.parent;
       let scale = 1;
@@ -1413,6 +1412,11 @@ export function buildJerusalemPilgrims(
         visibleBaths = next;
         next.visible = true;
       }
+    }
+    if (!group.visible || !shown) {
+      for (const one of sculpted) if (one.slot) sendHome(one);
+      people?.manager.setQuality('low');
+      return;
     }
     for (let i = 0; i < walkers.length; i++) walkers[i]!.move(time);
     chooseSculpted(time, Math.max(0, time - lastTime));
@@ -1492,17 +1496,19 @@ export function buildJerusalemPilgrims(
     const parts: Part[][] = shapes.map(() => []);
     const staticPeopleGeos: THREE.BufferGeometry[] = [];
     let frame = new THREE.Matrix4();
+    let carried = false;
     const shape = (index: number) => (color: number, x: number, y: number, z: number,
       width: number, height: number, depth: number) => {
       const local = new THREE.Matrix4().makeScale(width, height, depth).setPosition(x, y, z);
-      parts[index].push({ frame, local, color });
+      parts[index].push({ frame, local, color, carried });
     };
     const box = shape(0), drum = shape(1), oval = shape(2);
     function flush(name: string, moving = false, maxDistance = 0, parent = group) {
       const created: THREE.Object3D[] = [];
       if (!moving) {
-        const mergedParts: THREE.BufferGeometry[] = [...staticPeopleGeos];
-        staticPeopleGeos.length = 0;
+        // Two meshes, so that the people can go while the stalls and the benches stay.
+        const standing = staticPeopleGeos.splice(0);
+        const things: THREE.BufferGeometry[] = [];
         const tmpColor = new THREE.Color();
         parts.forEach((list, index) => {
           if (!list.length) return;
@@ -1520,23 +1526,23 @@ export function buildJerusalemPilgrims(
             }
             g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
             if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vCount * 2), 2));
-            mergedParts.push(g);
+            (p.carried ? standing : things).push(g);
           }
           parts[index] = [];
         });
-        if (mergedParts.length) {
-          const merged = mergeGeometries(mergedParts, false);
-          for (const p of mergedParts) p.dispose();
-          if (merged) {
-            merged.computeBoundingBox();
-            merged.computeBoundingSphere();
-            staticGeos.push(merged);
-            const mesh = new THREE.Mesh(merged, staticMaterial);
-            mesh.name = `${name}-merged`;
-            mesh.castShadow = false;
-            mesh.receiveShadow = false;
-            created.push(mesh);
-          }
+        for (const list of [things, standing]) {
+          const merged = list.length ? mergeGeometries(list, false) : null;
+          for (const p of list) p.dispose();
+          if (!merged) continue;
+          merged.computeBoundingBox();
+          merged.computeBoundingSphere();
+          staticGeos.push(merged);
+          const mesh = new THREE.Mesh(merged, staticMaterial);
+          mesh.name = `${name}-${list === standing ? 'people' : 'merged'}`;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          created.push(mesh);
+          if (list === standing) persons.push(mesh);
         }
       } else {
         parts.forEach((list, index) => {
@@ -1550,6 +1556,7 @@ export function buildJerusalemPilgrims(
           mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
           batches.push(batch);
           created.push(mesh);
+          persons.push(mesh);
           parts[index] = [];
         });
       }
@@ -1675,6 +1682,7 @@ export function buildJerusalemPilgrims(
         mesh.boundingSphere = boundSphere.clone();
         walkerBodyMeshes.set(arch, mesh);
         walkerInstMeshes.push(mesh);
+        persons.push(mesh);
         group.add(mesh);
       }
       const armGeo = buildSculptedArm(0xffffff, 0xc99672, true);
@@ -1697,6 +1705,7 @@ export function buildJerusalemPilgrims(
       walkerArmMesh = armInst;
       walkerLegMesh = legInst;
       walkerInstMeshes.push(armInst, legInst);
+      persons.push(armInst, legInst);
       group.add(armInst, legInst);
       legInst.onBeforeRender = noteEye;
       for (let i = 0; i < Math.max(...Object.values(SCULPTED_WALKERS)); i++) {
@@ -1978,7 +1987,9 @@ export function buildJerusalemPilgrims(
     for (const [i, [x, z, yaw]] of (era === 'bayis_sheni' ? POOLSIDE : []).entries()) {
       frame = place(x, SHILOACH_POOL.rim, z, yaw);
       addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
+      carried = true;
       if (i % 2) basket(0.4, 0, 0.14);
+      carried = false;
     }
 
     // Pilgrimage Road Lower Plaza Bikkurim & Libation-Token (Chosamos) Hospitality Booths (Mishnah Shekalim 5:3–4):
@@ -2076,6 +2087,7 @@ export function buildJerusalemPilgrims(
       // The Stepped Road is not drawn in Bayis Shlishi. The festival of the
       // water drawing draws its foot, so the daily walkers stop above that.
       build(road);
+      for (const one of persons) one.visible = shown;
       update(0);
     }
   }
@@ -2090,6 +2102,13 @@ export function buildJerusalemPilgrims(
     setModernAerialVisible(active: boolean) {
       aerial = active;
       sync();
+    },
+    /** Whether the viewer wants people in the streets. The stalls, the booths, the benches and the baths stay. */
+    setShown(on: boolean) {
+      if (shown === on) return;
+      shown = on;
+      for (const one of persons) one.visible = on;
+      update(lastTime);
     },
     dispose() {
       if (disposed) return;
