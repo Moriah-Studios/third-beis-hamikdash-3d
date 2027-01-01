@@ -1,2 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /translate
+Disallow: /api/
+Disallow: /auth/
+
+Sitemap: https://mikdash.app/sitemap.xml

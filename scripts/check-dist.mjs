@@ -22,6 +22,7 @@ export const LEFT_OUT = [
   { pattern: /^data\/jerusalem-modern\//, why: 'streamed on-demand Full Modern Jerusalem spatial chunks (107 files, 3.7 MB)' },
   { pattern: /^assets\/(?:admin|translate|review)-[\w-]+\.(?:js|css)$/, why: 'staff pages need the network' },
   { pattern: /^assets\/visitorAnalytics-[\w-]+\.js$/, why: 'optional usage counters require a network connection' },
+  { pattern: /^fonts\//, why: 'only the landing pages of the Worker use these' },
   { pattern: /\.map$/, why: 'source map' },
   { pattern: /^sw\.js$/, why: 'the browser stores the service worker itself' },
   { pattern: /^offline-manifest\.json$/, why: 'the list itself, stored by the service worker' },

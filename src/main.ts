@@ -500,6 +500,10 @@ function updateReadyText(activeLang: Lang): string {
   return t(activeLang, coarse ? 'updateReady' : 'updateReadyClick');
 }
 
+/** The title and description of index.html are written for search engines. They stay while the page shows the same thing. */
+const servedTitle = document.title;
+const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+const servedDescription = description?.content;
 /** The parts of index.html that show or speak words. */
 function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
   const root = document.documentElement;
@@ -507,8 +511,9 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
   root.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
   root.setAttribute('translate', 'no');
   root.classList.add('notranslate');
-  document.title = templeName(era, presentOnly);
-  document.querySelector('meta[name="description"]')?.setAttribute('content', t(lang, 'description'));
+  const served = lang === 'en' && era === 'bayis_shlishi' && !presentOnly;
+  document.title = served ? servedTitle : templeName(era, presentOnly);
+  if (description) description.content = served ? servedDescription! : t(lang, 'description');
   document.getElementById('app')?.setAttribute('aria-label', t(lang, 'appLabel'));
   const title = document.querySelector<HTMLElement>('#loader h1');
   if (title) {

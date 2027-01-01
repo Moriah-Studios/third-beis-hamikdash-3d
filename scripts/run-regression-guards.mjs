@@ -60,6 +60,7 @@ const GUARDS = [
   ['scripts/test-mount-elevations-huldah-xray.mjs'],
   ['scripts/test-p1-p7-world-halacha-grounding.mjs'],
   ['scripts/test-shlishi-parapets-lintels-nashim.mjs'],
+  ['scripts/test-seo-routes.mjs'],
   ['scripts/test-settings-people-toggles.mjs'],
   ['scripts/test-staging-config.mjs'],
   ['scripts/test-ten-gezeiros-and-city-grounding.mjs'],

@@ -29,6 +29,7 @@ import { accountErrorText } from '../src/ui/accountShared';
 import { handleAccountAndDataApi, hasGoogle, isAccountOrDataPath } from './accountApi';
 import { handleVisitorAnalytics } from './visitorAnalytics';
 import { withNativeClients } from './nativeAuth';
+import { seoResponse } from './seoPages';
 import {
   ADMIN_HTML_PATH,
   ADMIN_PATH,
@@ -414,6 +415,8 @@ const site = {
         },
       });
     }
+    const landingPage = seoResponse(request, url);
+    if (landingPage) return landingPage;
     if (url.pathname.startsWith(AUTH_PREFIX)) {
       return handleAuthRoute(request, env, url);
     }
