@@ -1,8 +1,31 @@
 import * as THREE from 'three';
+import type { JerusalemCityController } from '../builders/jerusalemCity';
 import type { ShittahController } from '../builders/shittahVisuals';
+import type { ShittahOptions } from '../data/shittahDefaults';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import { preparePhotoExport } from '../materials/photoTextures';
+import type { TempleEngine } from './scene';
 import { onlyFullDetail } from './visibility';
+
+/** The readings that the native apps load as parts of their own. */
+const VARIANT_OPTIONS = {
+  menorah_curved: { menorahBranches: 'curved' },
+  kevesh_east: { keveshDirection: 'east' },
+  incense_altar_yechezkel: { incenseAltar: 'yechezkel_2x2x3' },
+  ezras_nashim_third: { ezrasNashim: 'included' },
+  yesod_all_round: { altarYesod: 'all_round' },
+  ritzpah_on_columns: { ritzpah: 'on_columns' },
+  paroches_offset: { paroches: 'offset' },
+  devir_40: { devirCeiling: 'amos_40' },
+  open_yard: { westernBuilding: 'open_yard' },
+  har_habayis_kanim_500: { harHaBayisScale: 'kanim_500' },
+  soreg_chel: { outerCourt: 'soreg_chel', ezrasNashim: 'omitted' },
+  soreg_chel_nashim: { outerCourt: 'soreg_chel', ezrasNashim: 'included' },
+  soreg_chel_rear: { outerCourt: 'soreg_chel', westernBuilding: 'open_yard' },
+  gate_eilim_60: { gateEilim: 'sixty_amos' },
+  lishkos_ramchal: { lishkosHakodesh: 'ramchal_pillars' },
+} satisfies Record<string, Partial<ShittahOptions>>;
+export type VariantId = keyof typeof VARIANT_OPTIONS;
 
 export interface ExportOptions {
   maxTextureSize?: number;
@@ -151,6 +174,61 @@ export function splitDevirCeiling(architecture: THREE.Group, variants: ShittahCo
     include(mesh, part);
   }
   if (!ceiling.children.length) throw new Error('Missing low Devir ceiling geometry');
+}
+
+/** Export what one reading builds. The controller is left at that reading. */
+export async function exportVariant(id: VariantId, variants: ShittahController | undefined, renderer: THREE.WebGLRenderer, opts?: ExportOptions): Promise<ArrayBuffer> {
+  if (!Object.hasOwn(VARIANT_OPTIONS, id)) throw new Error('Unknown variant: ' + id);
+  if (!variants) throw new Error('Shittah module unavailable');
+  variants.apply({ ...DEFAULT_SHITTAH, ...VARIANT_OPTIONS[id] });
+  const group = variants.group.children.find((child) => child.name === id || child.name === 'Variant: ' + id);
+  if (!group?.visible) throw new Error('Missing variant: ' + id);
+  return exportModel([group], opts, renderer);
+}
+
+/** Export the land and Yerushalayim, every patch at its full detail. `restore` brings back what the quality hides. */
+export async function exportLandscape(engine: TempleEngine, city: JerusalemCityController | undefined, restore: () => void, opts?: ExportOptions): Promise<ArrayBuffer> {
+  const { visibility, terrain } = engine;
+  if (!terrain || !city) throw new Error('Missing Jerusalem layers');
+  await city.ready;
+  // The visibility pass compacts terrain indices and groves for the current frustum.
+  // Request every patch at level zero with a temporary overhead camera. No draw is needed.
+  const overview = new THREE.PerspectiveCamera(90, 1, 1, 30000);
+  overview.position.set(0, 12000, 0);
+  overview.lookAt(0, 0, 0);
+  overview.updateMatrixWorld();
+  const enabled = visibility.enabled;
+  const update = (camera: THREE.PerspectiveCamera) => visibility.update(
+    camera, engine.atmosphere.sunDirection, 0, engine.renderer.domElement.height);
+  try {
+    terrain.setCoarse(false);
+    // Export every landscape layer whatever the live preset hides (native packs map them by name).
+    terrain.setNearGroundCoverVisible(true);
+    visibility.enabled = false;
+    update(overview);
+    return await exportModel([terrain.group, city.group], opts, engine.renderer);
+  } finally {
+    visibility.enabled = enabled;
+    restore();
+    update(engine.camera);
+    visibility.invalidateShadows();
+  }
+}
+
+/** glTF has no core visibility property. Keep both choices and let assembly rules hide one. */
+export function nameChoices(roots: readonly THREE.Object3D[], meilName: string, undo: (() => void)[]): void {
+  for (const root of roots) root.traverse((node) => {
+    const { lechemShape, cheruvTurn } = node.userData;
+    if (lechemShape || cheruvTurn !== undefined) {
+      const old = node.name;
+      node.name = lechemShape ? 'loaves_' + lechemShape : 'cheruv_pivot_' + (cheruvTurn > 0 ? 'north' : 'south');
+      undo.push(() => { node.name = old; });
+    }
+    if (!node.visible && (lechemShape || node.name === 'era_menorah_curved' || node.name === meilName)) {
+      node.visible = true;
+      undo.push(() => { node.visible = false; });
+    }
+  });
 }
 
 /** Export the groups as binary glTF. Changes to the scene are undone afterwards. */

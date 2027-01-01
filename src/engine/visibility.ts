@@ -1119,6 +1119,8 @@ export class VisibilitySet {
     item.canonical = item.box.clone().applyMatrix4(inverse);
   }
 
+  get cutawayOpen(): boolean { return this.cutaway; }
+
   setCutaway(open: boolean): void {
     if (this.cutaway === open) return;
     this.cutaway = open;

@@ -1611,7 +1611,8 @@ async function guardLive() {
 
 /** One tier, with a still picture (`deterministic=1`), so that a thing that is taken away changes the picture by itself alone. */
 async function guardTier(tier) {
-  const app = await openPhone(`quality=${tier}&deterministic=1&era=bayis_shlishi&realism=realistic`);
+  // Pin a weekday midday local clock so Shabbos torchless rules and 03:45–04:29 pre-dawn inspection patrols never flake assertions.
+  const app = await openPhone(`quality=${tier}&deterministic=1&era=bayis_shlishi&realism=realistic&liveDate=2027-01-04T12:00`);
   const { page, look, errors } = app;
   try {
     const stage = (id, index) => page.evaluate(async ([id, index]) => {
@@ -1819,7 +1820,7 @@ async function guardTier(tier) {
 /** Start as a phone does: the tier that the app picks, and what it loads by itself. */
 async function guardPhoneStart() {
   for (const query of ['era=bayis_sheni', 'era=bayis_sheni&quality=ultra_low']) await check(`a phone that opens ?${query} gets the city by itself, and the night watch has its people`, async () => {
-    const app = await openPhone(`${query}&live=0`, { gpu: true });
+    const app = await openPhone(`${query}&live=0&liveDate=2027-01-04T12:00`, { gpu: true });
     try {
       const { page } = app;
       const tier = await page.evaluate(() => document.documentElement.dataset.quality);
@@ -1829,9 +1830,14 @@ async function guardPhoneStart() {
         .catch(() => { throw new Error(`${tier}: the city did not load in two minutes`); });
       const drawn = await page.evaluate(() => window.__GUARD__.city());
       await page.evaluate(() => window.__TEMPLE_APP__.startSequence('tamid', 0));
-      await page.waitForFunction(() => window.__GUARD__.beings().length >= 3, null, { timeout: 60_000, polling: 1000 });
-      const beings = await page.evaluate(() => window.__GUARD__.beings());
-      for (const { name, triangles } of beings) assert.ok(triangles > 60, `${tier}: ${name} has no body`);
+      // The picture takes up new people over its next few frames, and this browser draws only two or three in a second.
+      const beings = await page.waitForFunction(() => {
+        const all = window.__GUARD__.beings();
+        return all.length >= 3 && all.every(({ triangles }) => triangles > 60) && all;
+      }, null, { timeout: 60_000, polling: 1000 }).then((all) => all.jsonValue(), async () => {
+        const all = await page.evaluate(() => window.__GUARD__.beings());
+        throw new Error(`${tier}: ${all.length} people, and without a body: ${all.filter(({ triangles }) => triangles <= 60).map(({ name }) => name).join(', ') || 'nobody'}`);
+      });
       // The people of the stage come first. The guards at the gates belong to the crowd, which loads after them.
       await page.waitForFunction(() => window.__GUARD__.crowd().torches.length >= 24, null, { timeout: 90_000, polling: 1000 })
         .catch(() => { throw new Error(`${tier}: the guards at the 24 posts did not come in a minute and a half`); });

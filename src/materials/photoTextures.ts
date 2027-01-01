@@ -54,6 +54,8 @@ export interface PhotorealisticSkinMaps {
   loadInteriorPhotos: () => Promise<void>;
   /** Upgrade 512 px opening exterior photos to full quality after first paint when `progressiveExterior: true` was used. */
   upgradeExteriorPhotos: () => Promise<void>;
+  /** The whitewash and the linen. With them here first, the builders of the altar and the garments do not paint a stand-in for each. */
+  loadWorkshopPhotos: () => Promise<void>;
 }
 
 export interface LoadPhotorealisticOptions {
@@ -208,6 +210,7 @@ function trackPhotoImage(texture: THREE.Texture | null | undefined): void {
 
 export function disposeSharedDetailMaps(): void {
   ++activePhotoToken; // A loader still decoding must dispose its results instead of installing them.
+  ++photoLife;
   releaseStage1Prefetch();
   for (const bitmap of ownedPhotoImages) bitmap.close();
   ownedPhotoImages.clear();
@@ -840,7 +843,8 @@ function plainTexture(color: string): THREE.Texture {
   }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4;
-  const ctx = canvas.getContext('2d')!;
+  // Figure builders read these pixels back. On a GPU canvas that read waits for every shader still queued on the GPU.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, 4, 4);
   const t = new THREE.Texture(canvas);
@@ -862,6 +866,8 @@ function plainLinearTexture(r: number, g: number, b: number): THREE.DataTexture 
 }
 
 let activePhotoToken = 0;
+/** Changes when the shared maps are freed. A library from before that loads nothing more. */
+let photoLife = 0;
 let loadedPhotoSignature: string | null = null;
 let characterPhotosLoaded = false;
 let interiorPhotosLoaded = false;
@@ -1597,6 +1603,7 @@ export async function loadPhotorealisticTextures(
     }
   };
   const token = ++activePhotoToken;
+  const life = photoLife;
   let tashbetzLinen: THREE.Texture | undefined;
   let tashbetzNormal: THREE.Texture | undefined;
   const demand = (name: 'whitewash' | 'tashbetz', material: 'altarWhitewash' | 'tashbetzLinen') => {
@@ -1628,7 +1635,7 @@ export async function loadPhotorealisticTextures(
     onMapDemand(materials[material], once);
     return once;
   };
-  if (deferAltar) demand('whitewash', 'altarWhitewash');
+  const loadWhitewash = deferAltar ? demand('whitewash', 'altarWhitewash') : undefined;
   const loadLinen = deferLinen ? demand('tashbetz', 'tashbetzLinen') : undefined;
   const stage1ColorAniso = roleAnisotropy('surface', stage1Quality, maxAnisotropy);
   // Stage-1 boot fetches only visible exterior detail maps; interior gold & character micro-normals defer when requested.
@@ -1874,11 +1881,10 @@ export async function loadPhotorealisticTextures(
   };
 
   let interiorTask: Promise<void> | null = null;
-  const loadInteriorPhotos = (): Promise<void> => {
-    if (!deferInterior || interiorPhotosLoaded) return Promise.resolve();
-    if (interiorTask) return interiorTask;
-    const myToken = token;
-    interiorTask = (async () => {
+  const loadInteriorPhotos = (): Promise<void> => interiorTask ??= (async () => {
+    // A change of quality meanwhile leaves these photos out, so they are loaded again for the new one.
+    while (deferInterior && !interiorPhotosLoaded && life === photoLife) {
+      const myToken = activePhotoToken;
       const q = textureQuality();
       const color = roleAnisotropy('surface', q, maxAnisotropy);
       const orm = roleAnisotropy('orm', q, maxAnisotropy);
@@ -1901,7 +1907,7 @@ export async function loadPhotorealisticTextures(
         }
         disposeTextureAndBitmap(beatenGold);
         disposeTextureAndBitmap(beatenGoldFallback);
-        return;
+        continue;
       }
       if (beatenGold || beatenGoldFallback) {
         const prevGold = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
@@ -1915,8 +1921,11 @@ export async function loadPhotorealisticTextures(
       materials.syncLinked();
       interiorPhotosLoaded = true;
       releaseScratchCanvas();
-    })();
-    return interiorTask;
+    }
+  })().finally(() => { interiorTask = null; });
+
+  const loadWorkshopPhotos = async (): Promise<void> => {
+    await Promise.all([loadWhitewash?.(), loadLinen?.()]);
   };
 
   const avnetEmbroidery = createStripedAvnetTexture(Math.min(8, maxAnisotropy));
@@ -1948,6 +1957,7 @@ export async function loadPhotorealisticTextures(
     loadCharacterPhotos,
     loadInteriorPhotos,
     upgradeExteriorPhotos,
+    loadWorkshopPhotos,
   };
 }
 
@@ -2050,7 +2060,6 @@ export async function reloadPhotorealisticTextures(
   // 2. Bind new detail & base textures (using shared=true so old textures stay alive until linked clones rebind).
   applyDetailMaps(details, detailSize, bakedNormals);
   applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true, bakedPairs);
-  interiorPhotosLoaded = includeInterior;
   // Notify listeners synchronously before awaiting character photos so alternate Paroches weaves never flash eagle for a frame.
   onBaseUpgradesApplied?.();
 
@@ -2118,7 +2127,8 @@ function createStripedAvnetTexture(anisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+  // The wardrobe reads these pixels back for the relief of the weave.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const colors = ['#9b2129', '#34508f', '#7a3563', '#cfc3ad'] as const;
   const bands = 24;
   const bandH = size / bands;

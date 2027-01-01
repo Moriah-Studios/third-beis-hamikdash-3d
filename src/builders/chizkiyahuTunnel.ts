@@ -6,6 +6,7 @@ import {
   SPRING_STEP_HALF, TUNNEL_INTERVALS, TUNNEL_LENGTH, WATER_DEPTH, hasChizkiyahuTunnel, outletKey, springSteps, vaultHeight,
 } from '../data/chizkiyahuTunnel';
 import { tagSource } from '../engine/sourceTags';
+import { drain } from '../engine/steps';
 import { indexGeometry } from '../engine/visibility';
 import { applyBoxUV } from '../materials/textures';
 import { Carving, KTAV_IVRI, SHILOACH_LINES, fbm2, limestoneTone } from './stoneCarving';
@@ -66,7 +67,10 @@ function strip() {
   };
 }
 
-export function buildChizkiyahuTunnel() {
+export const buildChizkiyahuTunnel = () => drain(buildChizkiyahuTunnelSteps());
+
+/** The same tunnel, built one part at a time. */
+export function* buildChizkiyahuTunnelSteps() {
   const group = tagSource(new THREE.Group(), 'chizkiyahu_tunnel');
   group.name = 'Chizkiyahu’s Tunnel';
   const owned = new Set<{ dispose(): void }>();
@@ -91,7 +95,9 @@ export function buildChizkiyahuTunnel() {
   // Baked diffuse with local, warm falloff. Native Three materials use the
   // same vertex colours and texture transforms in both renderers.
   const stoneMap = own(surfaceMap(false));
+  yield;
   const flow = own(surfaceMap(true));
+  yield;
   const rock = own(new THREE.MeshBasicMaterial({ name: 'Hewn limestone', map: stoneMap, vertexColors: true }));
   const water = own(new THREE.MeshBasicMaterial({
     name: 'Flowing Gihon', map: flow, color: 0x66d9dc, transparent: true, opacity: 0.56, depthWrite: false,
@@ -184,6 +190,7 @@ export function buildChizkiyahuTunnel() {
     }
     add(group, 'Rock-cut vault', new THREE.Mesh(wall.geometry(count), rock));
     add(group, 'Gihon water', new THREE.Mesh(surface.geometry(2), water));
+    yield;
   }
   // Fill the spandrels between the arched rings and the rectangular
   // threshold stones. These strips face out of the passage at each end.
@@ -216,10 +223,12 @@ export function buildChizkiyahuTunnel() {
 
   // Same surviving letters and lacunae as the museum view. +Z rotated
   // towards -X puts the carved face on the east, read from inside.
+  yield;
   const carving = new Carving(832, 358);
   carving.text(SHILOACH_LINES, { glyphs: KTAV_IVRI, rtl: true, margin: 16, aspect: 1.25, pen: 0.32,
     tracking: 1.1, ascent: 6.6, descent: 1.2, leading: 1.2, seed: 5 });
-  const { map, bump } = carving.textures({ tone: limestoneTone([0.76, 0.68, 0.56], 12, 0.04), groove: [0.25, 0.19, 0.13], feather: true });
+  yield;
+  const { map, bump } = yield* carving.texturesSteps({ tone: limestoneTone([0.76, 0.68, 0.56], 12, 0.04), groove: [0.25, 0.19, 0.13], feather: true });
   const tablet = standard('Ktav Ivri', { map: own(map), bumpMap: own(bump), bumpScale: 0.006,
     transparent: true, depthWrite: false, emissiveMap: map, emissive: 0xffd6a2, emissiveIntensity: 0.56, roughness: 0.94 });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.49), tablet);
@@ -227,6 +236,7 @@ export function buildChizkiyahuTunnel() {
   face.position.set(SHILOACH.x + 0.678, SHILOACH.bed + 1.24, SHILOACH.z - 7);
   tagSource(add(group, 'Shiloach inscription', face), 'shiloach_inscription');
 
+  yield;
   const masonry = boxes(group, 'Shiloach portal jambs', unit, stone);
   const shelves = boxes(group, 'Hewn lamp ledges', unit, stone);
   for (const [x, y, z] of ledges) shelves.put(x, y, z, 0.30, 0.10, 0.30);

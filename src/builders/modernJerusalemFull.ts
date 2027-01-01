@@ -25,6 +25,7 @@
 import * as THREE from 'three';
 import { SHILOACH } from '../data/chizkiyahuTunnel';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
+import { drain, type Steps } from '../engine/steps';
 import {
   drawnTerrainHeightAt,
   onTerrainGradeChange,
@@ -1111,12 +1112,12 @@ function computeNightFactor(solarHour: number): number {
   return 1;
 }
 
-function createFacadeTextures(): {
+function* createFacadeTextures(): Steps<{
   albedo: THREE.DataTexture;
   emissive: THREE.DataTexture;
   normal: THREE.DataTexture;
   roughness: THREE.DataTexture;
-} {
+}> {
   const size = 512;
   const albedoData = new Uint8Array(size * size * 4);
   const emissiveData = new Uint8Array(size * size * 4);
@@ -1126,6 +1127,7 @@ function createFacadeTextures(): {
   const courseH = 16;
 
   for (let y = 0; y < size; y++) {
+    if (y % 64 === 0) yield;
     const floorIdx = Math.floor(y / cell);
     const fy = y % cell;
     const courseIdx = Math.floor(y / courseH);
@@ -3157,9 +3159,13 @@ function validateModernCityManifest(raw: unknown): {
   return { manifest: raw as ModernCityManifest, byId };
 }
 
-export function createModernJerusalemFull(
+export const createModernJerusalemFull = (opts?: ModernJerusalemFullOptions): ModernJerusalemFullController =>
+  drain(createModernJerusalemFullSteps(opts));
+
+/** The same city, set up one part at a time. */
+export function* createModernJerusalemFullSteps(
   opts: ModernJerusalemFullOptions = {},
-): ModernJerusalemFullController {
+): Steps<ModernJerusalemFullController> {
   const baseUrl = opts.baseUrl ?? defaultBaseUrl();
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const fetchFn = opts.fetcher ?? ((url: string, signal?: AbortSignal) => fetch(url, { signal }));
@@ -3191,13 +3197,16 @@ export function createModernJerusalemFull(
   };
 
   // Shared WebGL2 + WebGPU TSL-native materials (`0` custom shaders, `0` onBeforeCompile, `FrontSide`, `TB_NO_POINT_LIGHTS`)
-  const facadeTex = createFacadeTextures();
+  const facadeTex = yield* createFacadeTextures();
   own(facadeTex.albedo);
   own(facadeTex.emissive);
   own(facadeTex.normal);
   own(facadeTex.roughness);
+  yield;
   const roofTex = own(createRoofTexture());
+  yield;
   const roadTex = own(createRoadTexture());
+  yield;
 
   const wallMat = own(makeStandardMat({
     name: 'modern-full-wall-mat',
@@ -3396,6 +3405,7 @@ export function createModernJerusalemFull(
     }).catch(() => {});
   };
 
+  yield;
   const builtLandmarks = buildNewHeroLandmarks(landmarksGroup, heroMats, templateCache);
   for (const lm of builtLandmarks) {
     for (const g of lm.geometries) own(g);
@@ -3407,7 +3417,9 @@ export function createModernJerusalemFull(
   let outerSkirtTris = 0;
   let outerSkirtBytes = 0;
   if (includeOuterSkirt) {
+    yield;
     outerSkirtFineGeo = own(buildOuterHillsideSkirt(false));
+    yield;
     outerSkirtCoarseGeo = own(buildOuterHillsideSkirt(true));
     const skirtMat = own(makeStandardMat({
       name: 'modern-full-outer-skirt-mat',

@@ -273,14 +273,15 @@ type ReliefPattern = 'vines' | 'rosette';
 type Relief = { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; users: number };
 const reliefs = new Map<ReliefPattern, Relief>();
 
-function canvas2d(size: number): CanvasRenderingContext2D {
+function canvas2d(size: number, options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
-  return canvas.getContext('2d')!;
+  return canvas.getContext('2d', options)!;
 }
 
 function bakeRelief(pattern: ReliefPattern): Relief {
-  const relief = canvas2d(SIZE);
+  // Its pixels are read back below. On the GPU that would hold the page up until all that is queued there has been drawn.
+  const relief = canvas2d(SIZE, { willReadFrequently: true });
   const center = SIZE / 2;
   relief.fillStyle = '#202020';
   relief.fillRect(0, 0, SIZE, SIZE);
@@ -416,8 +417,13 @@ function bakeRelief(pattern: ReliefPattern): Relief {
       const shade = (0.42 * dx - 0.31 * dy) / n * 37;
       const grain = ((x * 19 + y * 43 + (x * y) % 23) % 17) * 0.45;
       const tone = 147 + height[idx]! * 0.31 + shade + grain;
-      rgb.data.set([tone + 19, tone + 7, tone - 11, 255], idx);
-      nrm.data.set([128 + 127 * dx / n, 128 + 127 * dy / n, 128 + 127 / n, 255], idx);
+      rgb.data[idx] = tone + 19;
+      rgb.data[idx + 1] = tone + 7;
+      rgb.data[idx + 2] = tone - 11;
+      nrm.data[idx] = 128 + 127 * dx / n;
+      nrm.data[idx + 1] = 128 + 127 * dy / n;
+      nrm.data[idx + 2] = 128 + 127 / n;
+      rgb.data[idx + 3] = nrm.data[idx + 3] = 255;
     }
   }
   color.putImageData(rgb, 0, 0);
@@ -659,7 +665,9 @@ export function buildHuldahInterior(
     const grain = ((hash ^ (hash >>> 13)) & 31) * 0.70;
     const strata = 4 * Math.sin((z * 3 + Math.cos(x / 9)) * Math.PI / 32);
     const tone = 226 + grain + strata;
-    pixels.data.set([tone, tone, tone - 2, 255], i * 4);
+    pixels.data[i * 4] = pixels.data[i * 4 + 1] = tone;
+    pixels.data[i * 4 + 2] = tone - 2;
+    pixels.data[i * 4 + 3] = 255;
   }
   finish.putImageData(pixels, 0, 0);
   const stoneMap = new THREE.CanvasTexture(finish.canvas);

@@ -301,6 +301,7 @@ export class StaticShadowCache {
   private target: THREE.WebGLRenderTarget | null = null;
   /** The copy into a new cache target has been checked once with `gl.getError`. */
   private verified = false;
+  private queueEnd: WebGLSync | null = null;
   private broken = false;
   private disposed = false;
 
@@ -357,8 +358,14 @@ export class StaticShadowCache {
     this.freeTarget();
   }
 
+  private freeQueueEnd(): void {
+    if (this.queueEnd) (this.renderer!.getContext() as WebGL2RenderingContext).deleteSync(this.queueEnd);
+    this.queueEnd = null;
+  }
+
   private freeTarget(): void {
     this.verified = false;
+    this.freeQueueEnd();
     if (!this.target) return;
     this.target.depthTexture?.dispose();
     this.target.dispose();
@@ -552,6 +559,20 @@ export class StaticShadowCache {
     }
   }
 
+  /**
+   * Whether the GPU has done all that it had to do when this was first asked. `gl.getError` waits for that, and right after
+   * the start there are shaders to link, so the one check of the copy waits for it between the frames.
+   */
+  private queueIsEmpty(gl: WebGL2RenderingContext): boolean {
+    // A lost context gives a fence too, but nobody passes it.
+    if (gl.isContextLost?.()) return false;
+    if (this.queueEnd) return gl.getSyncParameter(this.queueEnd, gl.SYNC_STATUS) === gl.SIGNALED;
+    this.queueEnd = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null;
+    if (!this.queueEnd) return true;
+    gl.flush();
+    return false;
+  }
+
   /** Copy the static depth now in `map` into the cache target (made to match on first use). */
   private storeStatic(renderer: THREE.WebGLRenderer, map: THREE.WebGLRenderTarget): boolean {
     const target = this.ensureTarget(renderer, map.width, map.height);
@@ -559,6 +580,7 @@ export class StaticShadowCache {
     const gl = renderer.getContext();
     const check = !this.verified;
     if (check) {
+      if (!this.queueIsEmpty(gl as WebGL2RenderingContext)) return false;
       // Drop errors raised elsewhere, so that the test below sees only the copy.
       for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++);
     }
@@ -572,6 +594,7 @@ export class StaticShadowCache {
         return false;
       }
       this.verified = true;
+      this.freeQueueEnd();
     }
     return true;
   }

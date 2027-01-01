@@ -90,7 +90,6 @@ import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
 import type { ExistingPlatformController } from './builders/existingPlatform';
 import type { PlaythroughWorld, PlaythroughWorldState } from './builders/playthroughWorld';
-import type { SearchAction } from './data/searchIndex';
 import type { CommandPaletteController } from './ui/commandPalette';
 import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import type { StoryTheaterController } from './ui/storyTheater';
@@ -187,6 +186,8 @@ import {
   type WebGpuNavigatorLike,
 } from './engine/gpuClassifier';
 import type { VRController, VRSourceCard } from './engine/vrController';
+import { createPagePacer } from './engine/pacer';
+import { drain, type Steps } from './engine/steps';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { rememberOpeningFinish } from './materials/openingFinish';
 import { prepareMarbles } from './materials/textures';
@@ -199,26 +200,7 @@ import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import type { Walkthrough } from './ui/onboarding';
 import { t } from './ui/words';
 
-import type { ExportOptions } from './engine/exportGlb';
-
-const VARIANT_OPTIONS = {
-  menorah_curved: { menorahBranches: 'curved' },
-  kevesh_east: { keveshDirection: 'east' },
-  incense_altar_yechezkel: { incenseAltar: 'yechezkel_2x2x3' },
-  ezras_nashim_third: { ezrasNashim: 'included' },
-  yesod_all_round: { altarYesod: 'all_round' },
-  ritzpah_on_columns: { ritzpah: 'on_columns' },
-  paroches_offset: { paroches: 'offset' },
-  devir_40: { devirCeiling: 'amos_40' },
-  open_yard: { westernBuilding: 'open_yard' },
-  har_habayis_kanim_500: { harHaBayisScale: 'kanim_500' },
-  soreg_chel: { outerCourt: 'soreg_chel', ezrasNashim: 'omitted' },
-  soreg_chel_nashim: { outerCourt: 'soreg_chel', ezrasNashim: 'included' },
-  soreg_chel_rear: { outerCourt: 'soreg_chel', westernBuilding: 'open_yard' },
-  gate_eilim_60: { gateEilim: 'sixty_amos' },
-  lishkos_ramchal: { lishkosHakodesh: 'ramchal_pillars' },
-} satisfies Record<string, Partial<ShittahOptions>>;
-type VariantId = keyof typeof VARIANT_OPTIONS;
+import type { ExportOptions, VariantId } from './engine/exportGlb';
 
 export interface TempleAppApi {
   /** Resolves when textures, geometry, lighting and fonts are ready and one frame is drawn. */
@@ -919,15 +901,6 @@ const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | '
     ru: 'Откроется сразу после загрузки',
     es: 'Se abrirá en cuanto esté listo',
   },
-};
-
-const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
-  en: 'WebGPU is unavailable on this browser — switched back to WebGL2.',
-  he: 'מצב זה אינו זמין בדפדפן זה — חזרנו למצב הרגיל.',
-  yi: 'דער הויכער מאָדע איז ניט פאַראַן אין דעם בלעטערער — מיר האָבן זיך צוריקגעקערט צום נאָרמאַלן מאָדע.',
-  fr: 'WebGPU n’est pas disponible sur ce navigateur — retour à WebGL2.',
-  ru: 'WebGPU недоступен в этом браузере — выполнено переключение на WebGL2.',
-  es: 'WebGPU no está disponible en este navegador — se volvió a WebGL2.',
 };
 
 const WEBGL_HW_HINT: Readonly<Record<Lang, string>> = {
@@ -1965,6 +1938,7 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
     loadCharacterPhotos: () => Promise.resolve(),
     loadInteriorPhotos: () => Promise.resolve(),
     upgradeExteriorPhotos: () => Promise.resolve(),
+    loadWorkshopPhotos: () => Promise.resolve(),
   };
 };
 
@@ -1996,6 +1970,12 @@ async function boot(): Promise<Temple> {
   const deferArchitecture = !deterministic && startEra !== 'bayis_shlishi';
   if (!deterministic && !deferArchitecture) void prefetchArchitectureGeometry();
   let started = false;
+  /** True while the shaders of the first frame are linked. A photo that arrives then must not draw that frame early. */
+  let opening = false;
+  /** Something new stands in the scene. The loop shows it in its next frame, and only before the page is open nobody else draws it. */
+  function drawNews(): void {
+    if (started && !deterministic && !document.body.classList.contains('is-ready')) draw(false);
+  }
   document.body.classList.toggle('deterministic', deterministic);
   if (!isLocalePackLoaded(lang)) {
     await ensureLocalePack(lang).catch((error: unknown) => console.error(error));
@@ -2444,9 +2424,24 @@ async function boot(): Promise<Temple> {
     const m = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     return (typeof m === 'number' && m <= 4) || engine.quality === 'ultra_low' || engine.quality === 'low';
   };
-  const invalidateInteriorReflection = (): void => {
-    (engine as TempleEngine & { invalidateInteriorReflection?: () => void }).invalidateInteriorReflection?.();
+  const invalidateInteriorReflection = (soon?: boolean): void => {
+    (engine as TempleEngine & { invalidateInteriorReflection?: (soon?: boolean) => void }).invalidateInteriorReflection?.(soon);
   };
+  // What is built after the first frame takes short turns between the frames, and stands back while the visitor does something.
+  const pacer = createPagePacer();
+  const build = <T>(steps: Steps<T>): T | Promise<T> =>
+    (deterministic ? drain(steps) : pacer.run(steps, () => (document.hidden ? 200 : document.body.classList.contains('is-ready') ? 10 : 24)));
+  /** Get a part that is in the scene but hidden ready for the GPU, so that the frame that shows it does not wait for its shaders. */
+  const warm = async (parts: readonly THREE.Object3D[], together = false): Promise<void> => {
+    if (deterministic) return;
+    try {
+      const { warmUp } = await import('./engine/shaderWarmup');
+      await pacer.run(warmUp(engine, parts, together), () => (together ? 40 : 10));
+    } catch (error) {
+      console.error('The shaders are left to the first draw:', error);
+    }
+  };
+  if (!deterministic) engine.warm = warm;
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
   // The Kohanim and Levi'im, and everyone else: each has its own switch in Settings, and the choice of the viewer comes before the quality.
@@ -2571,7 +2566,7 @@ async function boot(): Promise<Temple> {
   kohanimSlot.name = 'Kohanim and Leviim slot';
   let meilRashiName = 'meil_hem_rashi_36';
   let kohanimLoaded = false;
-  let kohanimLoadTask: Promise<KohanimCast> | null = null;
+  let kohanimLoadTask: Promise<KohanimCast> | undefined;
   const emptyKohanim: KohanimCast = {
     group: new THREE.Group(),
     update() {},
@@ -2592,30 +2587,10 @@ async function boot(): Promise<Temple> {
   const syncKohanimShown = (): void => {
     kohanim.group.visible = showKohanim && (!earlier || earlier.getEra() === 'bayis_shlishi');
   };
-  const installKohanim = (built: KohanimCast): void => {
-    if (kohanim !== built) kohanim.dispose?.();
-    kohanim = built;
-    kohanimLoaded = true;
+  /** Give the Kohanim the quality and the readings in force, and what they ask for at close range. */
+  const fitKohanim = (built: KohanimCast): void => {
     built.setQuality(engine.quality);
-    built.setGarmentShittah?.({
-      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
-      meilCut: shittah.meilCut,
-      tzitzLines: shittah.tzitzLines,
-      tzitzCords: shittah.tzitzCords,
-      argamanHue: shittah.argamanHue,
-      techeilesHue: shittah.techeilesHue,
-      meilBellsPlacement: shittah.meilBellsPlacement,
-      choshenUrimMode: shittah.choshenUrimMode,
-      choshenPouchCutaway: shittah.choshenPouchCutaway,
-      ephodSilhouette: shittah.ephodSilhouette,
-      machtahGoldHue: shittah.machtahGoldHue,
-      kinnorStringsEra: shittah.kinnorStringsEra,
-      birchasKohanimHeight: shittah.birchasKohanimHeight,
-      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
-      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
-      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
-      ikkarShirahFocus: shittah.ikkarShirahFocus,
-    });
+    built.setGarmentShittah?.(shittah);
     built.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
       if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
@@ -2625,6 +2600,12 @@ async function boot(): Promise<Temple> {
     if (!deterministic && !isIOS && typeof Worker !== 'undefined') {
       built.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
     }
+  };
+  const installKohanim = (built: KohanimCast): void => {
+    if (kohanim !== built) kohanim.dispose?.();
+    kohanim = built;
+    kohanimLoaded = true;
+    fitKohanim(built);
     bases.kohanim = built.group;
     syncKohanimShown();
     kohanimSlot.clear();
@@ -2635,23 +2616,23 @@ async function boot(): Promise<Temple> {
     avodahSynced = false;
     syncAvodahClock();
   };
-  const ensurePeople = (): Promise<KohanimCast> => {
-    if (kohanimLoaded) return Promise.resolve(kohanim);
-    if (!kohanimLoadTask) {
-      kohanimLoadTask = (async () => {
-        const [maps, mod] = await Promise.all([ensureSkinMaps(), import('./builders/kohanim')]);
-        meilRashiName = mod.MEIL_HEMS.rashi_36;
-        const built = mod.buildKohanim(materials, maps);
-        installKohanim(built);
-        return built;
-      })().catch((error: unknown) => {
-        // The next time that they are wanted tries again.
-        kohanimLoadTask = null;
-        throw error;
-      });
-    }
-    return kohanimLoadTask;
-  };
+  const ensurePeople = (): Promise<KohanimCast> => pacer.hurry(buildPeople());
+  /** The same without haste, for when nobody waits for them yet. */
+  const buildPeople = (): Promise<KohanimCast> => kohanimLoaded ? Promise.resolve(kohanim) : kohanimLoadTask ??= (async () => {
+    const [maps, mod] = await Promise.all([ensureSkinMaps(), import('./builders/kohanim')]);
+    meilRashiName = mod.MEIL_HEMS.rashi_36;
+    await maps.loadWorkshopPhotos();
+    const built = await build(mod.buildKohanimSteps(materials, maps));
+    built.group.visible = false;
+    kohanimSlot.add(built.group);
+    await warm([built.group]);
+    installKohanim(built);
+    return built;
+  })().catch((error: unknown) => {
+    // The next time that they are wanted tries again.
+    kohanimLoadTask = undefined;
+    throw error;
+  });
   if (kohanimModTask) {
     status(t(lang, 'loadingKohanim'), 84);
     await yieldPaint();
@@ -2660,34 +2641,7 @@ async function boot(): Promise<Temple> {
     // The faces are measured from the loaded maps. The stand-in pixels cannot be drawn, and a link with `at` or `source` often gets here first.
     kohanim = buildKohanim(materials, maps);
     kohanimLoaded = true;
-    kohanim.setQuality(engine.quality);
-    kohanim.setGarmentShittah?.({
-      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
-      meilCut: shittah.meilCut,
-      tzitzLines: shittah.tzitzLines,
-      tzitzCords: shittah.tzitzCords,
-      argamanHue: shittah.argamanHue,
-      techeilesHue: shittah.techeilesHue,
-      meilBellsPlacement: shittah.meilBellsPlacement,
-      choshenUrimMode: shittah.choshenUrimMode,
-      choshenPouchCutaway: shittah.choshenPouchCutaway,
-      ephodSilhouette: shittah.ephodSilhouette,
-      machtahGoldHue: shittah.machtahGoldHue,
-      kinnorStringsEra: shittah.kinnorStringsEra,
-      birchasKohanimHeight: shittah.birchasKohanimHeight,
-      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
-      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
-      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
-      ikkarShirahFocus: shittah.ikkarShirahFocus,
-    });
-    kohanim.onHydrated = (figure, tier) => {
-      // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
-      if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
-      engine.visibility.refreshObject(figure);
-    };
-    if (!deterministic && !isIOS && typeof Worker !== 'undefined') {
-      kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
-    }
+    fitKohanim(kohanim);
     kohanimSlot.add(kohanim.group);
   } else {
     status(t(lang, 'loadingLight'), 84);
@@ -2742,6 +2696,10 @@ async function boot(): Promise<Temple> {
   }
   if (!vessels) temples.add(vesselsSlot);
   if (!kohanimLoaded) {
+    // The Kohen Gadol brings a light. Until he comes this one without power holds its place, because a change in the number
+    // of lights links every shader in view again.
+    const pad = showKohanim && architecture.group.getObjectByName('fill light: shader pad');
+    if (pad) kohanimSlot.add(pad.clone());
     temples.add(kohanimSlot);
     engine.visibility.add(kohanimSlot);
   }
@@ -2778,6 +2736,7 @@ async function boot(): Promise<Temple> {
     materials.syncLinked();
     applyVesselShittah();
     vesselsSlot.add(built.group);
+    built.group.visible = true;
     engine.addAnimated(built);
     // This measures the boxes for the culling, at whatever length of the amah the Temple has now.
     engine.visibility.add(built.group);
@@ -2791,15 +2750,21 @@ async function boot(): Promise<Temple> {
    * The vessels, built once. They start right after the first frame, and whatever shows, copies or moves them awaits them
    * here. A failed load is tried again at the next call.
    */
-  const ensureVesselsBuilt = (): Promise<void> => {
-    if (vessels) return Promise.resolve();
-    return (vesselsTask ??= loadVesselsLib()
-      .then((lib) => installVessels(lib.buildSacredVessels(materials)))
-      .catch((error: unknown) => {
-        vesselsTask = null;
-        throw error;
-      }));
-  };
+  const ensureVesselsBuilt = (): Promise<void> => pacer.hurry(buildVessels());
+  /** The same without haste, for when nobody waits for them yet. A start that needs them for its first frame has built them already. */
+  const buildVessels = (): Promise<void> => vessels ? Promise.resolve() : vesselsTask ??= (async () => {
+    try {
+      const [lib] = await Promise.all([loadVesselsLib(), realSkinMaps?.loadWorkshopPhotos()]);
+      const built = await build(lib.buildSacredVesselsSteps(materials));
+      built.group.visible = false;
+      vesselsSlot.add(built.group);
+      await warm([built.group]);
+      installVessels(built);
+    } catch (error) {
+      vesselsTask = null;
+      throw error;
+    }
+  })();
   /** Put the Third House that was asked for later into the scene, in step with the readings, the light and the scale of the moment. */
   const installArchitecture = (built: BuiltModule): void => {
     const lent = architecture.group;
@@ -3105,6 +3070,10 @@ async function boot(): Promise<Temple> {
   // the *current* state, even if the viewer switched away while it loaded.
   const pending = new Set<Promise<void>>();
   const tracked = new WeakSet<Promise<void>>();
+  /** Loads that go on behind a scene that is complete enough to draw. The start and who asks for the whole scene wait for them. */
+  const behind = new Set<Promise<void>>();
+  /** What those parts load in turn, such as the city of an era. The start does not wait for it. */
+  const details = deterministic ? pending : new Set<Promise<void>>();
   // These loads start lazily, inside setEra/setMode. Exact capture waits for
   // the resulting geometry. Live viewing can draw the procedural stand-ins.
   const trackAssets = (ready: Promise<void>): void => {
@@ -3113,13 +3082,17 @@ async function boot(): Promise<Temple> {
     const task = ready.then(() => {
       engine.visibility.invalidateShadows();
       tintCertainty();
-      if (!deterministic && started) draw(false);
-    }).finally(() => pending.delete(task));
-    if (deterministic) pending.add(task);
+      drawNews();
+    }).catch((error: unknown) => {
+      if (deterministic) throw error;
+      console.error(error);
+    }).finally(() => details.delete(task));
+    details.add(task);
   };
-  const waitForScene = async (): Promise<void> => {
+  const waitForScene = async (...sets: Set<Promise<void>>[]): Promise<void> => {
+    if (!sets.length) sets = [pending, behind];
     // Resolving a module may have started another load.
-    while (pending.size) await Promise.all(pending);
+    for (let loads; (loads = sets.flatMap((set) => [...set])).length;) await pacer.hurry(Promise.all(loads));
   };
   syncMaasehChoshevWeave = (): void => {
     const mode = shittah.maasehChoshevWeave;
@@ -3148,7 +3121,7 @@ async function boot(): Promise<Temple> {
       trackAssets(task.then(() => {}));
     }
   };
-  function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void, onFailure?: () => void) {
+  function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void, onFailure?: () => void, loads = pending) {
     let controller: T | undefined;
     let loading: Promise<void> | undefined;
     const show = (loaded: T): void => {
@@ -3170,11 +3143,11 @@ async function boot(): Promise<Temple> {
         console.error('Lazy module failed:', err);
         onFailure?.();
       }).finally(() => {
-        pending.delete(task);
+        loads.delete(task);
         loading = undefined;
       });
       loading = task;
-      pending.add(task);
+      loads.add(task);
       return task;
     };
   }
@@ -3458,7 +3431,9 @@ async function boot(): Promise<Temple> {
   };
   const syncLife = onDemand(
     async () => {
-      const outdoors = attach((await import('./builders/harHabayisLife')).buildHarHabayisLife(materials), false);
+      const built = await build((await import('./builders/harHabayisLife')).buildHarHabayisLifeSteps(materials));
+      built.group.visible = false;
+      const outdoors = attach(built, false);
       outdoors.setQuality(engine.quality);
       // Live WebGL2 frames place the far crowd in the vertex shader from one small float texture (two vertex samplers).
       // Exact capture keeps the CPU path with its fixed numbers, and so does WebGPU, where the material is a TSL node.
@@ -3468,6 +3443,8 @@ async function boot(): Promise<Temple> {
         && engine.renderer.capabilities.maxVertexTextures >= 4,
       );
       engine.onAtmosphere(() => syncLifeNight());
+      await warm([built.group]);
+      built.group.visible = true;
       return outdoors;
     },
     (outdoors) => {
@@ -3486,6 +3463,8 @@ async function boot(): Promise<Temple> {
       (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_watch_24_posts', hideWatch);
       syncLifeVisibility();
     },
+    undefined,
+    behind,
   );
   const inEarlierEra = (): boolean => era !== 'bayis_shlishi';
   let variants: ShittahController | undefined;
@@ -3675,51 +3654,81 @@ async function boot(): Promise<Temple> {
     target?.setShowPresentDayReligiousLandmarks?.(today === 'present_only');
   };
 
+  /** Put the city in step with the era and the choices of the moment. */
+  const dressCity = (city: JerusalemCityController): void => {
+    city.setQuality(engine.quality);
+    city.setPilgrimsVisible(showOtherPeople);
+    city.setRishonBroadWall(rishonBroadWall);
+    engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
+    engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
+    city.setEra(era);
+    city.setExistingPlatform(existingPlatformOn);
+    city.setPresentOnly(today === 'present_only');
+    syncPresentDayReligiousLandmarks(city);
+    tintCertainty();
+  };
+
   // Surrounding Modern / Ancient Jerusalem quarters + Ir David landmarks + GPU-animated doves (excluded from GLB export).
   const syncCity = onDemand(
     async () => {
-      const { buildJerusalemCity } = await import('./builders/jerusalemCity');
-      jerusalemCity = buildJerusalemCity(materials, {
+      const { buildJerusalemCitySteps } = await import('./builders/jerusalemCity');
+      // The ground that the city asks for, and the parts that it loads, wait until the city itself is shown.
+      let layGround = (): void => {};
+      let hidden: (() => void)[] | null = [];
+      const city = await build(buildJerusalemCitySteps(materials, {
         onModernAerial: (near, wide, enabled) => {
-          engine.terrain?.setModernAerial(near, wide, enabled);
-          if (!deterministic && started) draw(false);
+          layGround = () => engine.terrain?.setModernAerial(near, wide, enabled);
+          if (!jerusalemCity) return;
+          layGround();
+          drawNews();
         },
         onModernReady: (modernSubtree) => {
-          freezeStaticTransforms(modernSubtree);
-          engine.visibility.add(modernSubtree);
-          tintCertainty();
-          if (!deterministic && started) draw(false);
+          const show = (): void => {
+            freezeStaticTransforms(modernSubtree);
+            engine.visibility.add(modernSubtree);
+            tintCertainty();
+            drawNews();
+          };
+          if (hidden) hidden.push(show);
+          else show();
         },
+        run: build,
+        warm,
         getCameraPosition: () => engine.camera.position,
         getSolarHour: () => film.solarHour,
         getSacredBoundary: () => ({
           mountHalfAmos: shittah.harHaBayisScale === 'kanim_500' ? 1500 : 250,
           amahMeters: AMAH_STANDARDS[shittah.amahStandard].meters,
         }),
-      });
+      }));
+      city.group.visible = false;
+      engine.scene.add(city.group);
+      await warm([city.group]);
+      jerusalemCity = city;
+      layGround();
       engine.terrain?.setTunnelOpenings(hasChizkiyahuTunnel(era) && today !== 'present_only', era);
-      jerusalemCity.setQuality(engine.quality);
-      engine.scene.add(jerusalemCity.group);
-      freezeStaticTransforms(jerusalemCity.group);
-      engine.visibility.add(jerusalemCity.quarters);
-      pickRoots.push(jerusalemCity.pickable);
-      engine.addAnimated(jerusalemCity);
-      jerusalemCityGroupRef = jerusalemCity.group;
-      return jerusalemCity;
+      city.setQuality(engine.quality);
+      freezeStaticTransforms(city.group);
+      engine.visibility.add(city.quarters);
+      pickRoots.push(city.pickable);
+      engine.addAnimated(city);
+      jerusalemCityGroupRef = city.group;
+      // It was made for today's Yerushalayim, so it takes the era in view before anyone sees it.
+      dressCity(city);
+      city.group.visible = true;
+      for (let show; (show = hidden.shift());) {
+        if (!deterministic) await pacer.turn();
+        show();
+      }
+      hidden = null;
+      return city;
     },
     (city) => {
-      city.setQuality(engine.quality);
-      city.setPilgrimsVisible(showOtherPeople);
-      city.setRishonBroadWall(rishonBroadWall);
-      engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
-      engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
-      city.setEra(era);
-      city.setExistingPlatform(existingPlatformOn);
-      city.setPresentOnly(today === 'present_only');
-      syncPresentDayReligiousLandmarks(city);
-      tintCertainty();
+      dressCity(city);
       if (city.ready) trackAssets(city.ready);
     },
+    undefined,
+    behind,
   );
   if (deterministic) syncCity(true);
   /** The late-monarchy city around Bayis Rishon. A city that still loads takes the choice when it arrives. */
@@ -4424,25 +4433,7 @@ async function boot(): Promise<Temple> {
     shittah = next;
     scaleTo(shittah.amahStandard);
     applyVesselShittah();
-    kohanim.setGarmentShittah?.({
-      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
-      meilCut: shittah.meilCut,
-      tzitzLines: shittah.tzitzLines,
-      tzitzCords: shittah.tzitzCords,
-      argamanHue: shittah.argamanHue,
-      techeilesHue: shittah.techeilesHue,
-      meilBellsPlacement: shittah.meilBellsPlacement,
-      choshenUrimMode: shittah.choshenUrimMode,
-      choshenPouchCutaway: shittah.choshenPouchCutaway,
-      ephodSilhouette: shittah.ephodSilhouette,
-      machtahGoldHue: shittah.machtahGoldHue,
-      kinnorStringsEra: shittah.kinnorStringsEra,
-      birchasKohanimHeight: shittah.birchasKohanimHeight,
-      terumasHaDeshenGarments: shittah.terumasHaDeshenGarments,
-      bigdeiLavanGrade: shittah.bigdeiLavanGrade,
-      chalilPlayersIdentity: shittah.chalilPlayersIdentity,
-      ikkarShirahFocus: shittah.ikkarShirahFocus,
-    });
+    kohanim.setGarmentShittah?.(shittah);
     lens?.setEra(era, shittah);
     if (matmoniyos) {
       vesselsLib?.setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
@@ -6390,7 +6381,8 @@ async function boot(): Promise<Temple> {
           refresh();
         }
         if (quality !== 'low' && (reloaded || wasFast)) {
-          engine.bakeInteriorReflection();
+          if (deterministic) engine.bakeInteriorReflection();
+          else invalidateInteriorReflection(true);
           refresh();
         }
       });
@@ -6778,14 +6770,33 @@ async function boot(): Promise<Temple> {
     cast.dispose();
     engine.visibility.invalidateShadows();
   };
+  const buildAmbientCast = (wanted: NonNullable<ReturnType<typeof ambientWanted>>): LivingCast | undefined =>
+    livingAvodah && livingAvodah.buildDailyAvodahCast(
+      wanted.slot,
+      livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh),
+      materials,
+      wanted.holyDay,
+      wanted.slot === 'daily_night_watch' ? livingAvodah.isPreDawnNow(liveNow(), liveTimeZone) : true,
+    );
   const syncAmbientAvodah = (): void => {
     const wanted = ambientWanted();
     if (ambientAvodah?.key === wanted?.key) return;
     dropAmbientAvodah();
     if (!wanted || wanted.key === ambientFailedKey) return;
+    if (livingLoading) return;
     if (!livingAvodah) {
       livingLoading ??= import('./builders/livingAvodah')
-        .then((module) => { livingAvodah = module; })
+        .then(async (module) => {
+          livingAvodah = module;
+          const first = deterministic ? null : ambientWanted();
+          // The shaders of these men are linked on a stand-in, and not in the frame that shows them. It shares them with the real cast.
+          const standIn = first && buildAmbientCast(first);
+          if (!standIn) return;
+          await warm([standIn.group]);
+          livingLoading = undefined;
+          syncAvodahClock();
+          standIn.dispose();
+        })
         .catch((error: unknown) => { ambientFailedKey = wanted.key; console.error(error); })
         .finally(() => {
           livingLoading = undefined;
@@ -6795,13 +6806,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     try {
-      const cast = livingAvodah.buildDailyAvodahCast(
-        wanted.slot,
-        livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh),
-        materials,
-        wanted.holyDay,
-        wanted.slot === 'daily_night_watch' ? livingAvodah.isPreDawnNow(liveNow(), liveTimeZone) : true,
-      );
+      const cast = buildAmbientCast(wanted)!;
       ambientRoot.add(cast.group);
       cast.update(film.elapsed);
       cast.group.updateMatrixWorld(true);
@@ -6913,6 +6918,8 @@ async function boot(): Promise<Temple> {
     syncViewerMinimap();
   };
   let exporting: Promise<ArrayBuffer> | null = null;
+  /** Starts what follows the first frame, on a computer that gets it. */
+  let triggerStage2: (() => void) | null = null;
   const exactDetail = { immediate: true };
   const liveDetail = { immediate: false };
   const flushEraFrame = (): void => {
@@ -6938,21 +6945,23 @@ async function boot(): Promise<Temple> {
   };
   const draw = (immediate = deterministic) => {
     // The exporter borrows materials and hides effects; keep the last frame up.
-    if (exporting || pending.size) return;
+    if (exporting || opening || pending.size || (!immediate && !engine.renderer.xr.isPresenting && engine.frames?.full)) return;
     ruler?.update();
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
     if (temples.visible) kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
     engine.renderer.info.reset();
     engine.render();
+    engine.frames?.note();
     if (contextPins && (contextPins.pinsActive || contextPins.compassActive)) {
       contextPins.update(engine.camera, cachedViewW, cachedViewH);
     }
   };
+  /** All of the scene, for who asks for it. This includes what the live page would bring later on its own. */
   const settleScene = async (): Promise<void> => {
-    // Whoever waits for the scene waits for the vessels too.
-    if (!vessels) await ensureVesselsBuilt().catch((error: unknown) => console.error(error));
-    await waitForScene();
+    if (triggerStage2 && !jerusalemCity) syncCity(true);
+    await ensureVesselsBuilt().catch((error: unknown) => console.error(error));
+    await waitForScene(pending, behind, details);
     settle();
   };
   /** The same switch for a script, which waits until the scene shows the change. */
@@ -6961,7 +6970,7 @@ async function boot(): Promise<Temple> {
     return settleScene();
   };
   const redraw = (immediate: boolean) => {
-    if (pending.size) return settleScene().then(() => draw(immediate));
+    if (pending.size) return (deterministic ? settleScene() : waitForScene(pending).then(() => settle())).then(() => draw(immediate));
     settle();
     draw(immediate);
   };
@@ -6985,7 +6994,7 @@ async function boot(): Promise<Temple> {
   };
   const exportGLB = (opts?: ExportOptions) => capture(async () => {
     await ensureVesselsBuilt();
-    if (pending.size) await settleScene();
+    if (pending.size + behind.size) await waitForScene().then(() => settle());
     prepareFigures();
     return exportModel(modelRoots.filter((root) => root !== beams && root.visible), opts, engine.renderer);
   });
@@ -6993,49 +7002,23 @@ async function boot(): Promise<Temple> {
     if (id !== 'terrain_jerusalem') throw new Error('Unknown shared layer: ' + id);
     syncCity(true);
     await settleScene();
-    if (!engine.terrain || !jerusalemCity) throw new Error('Missing Jerusalem layers');
-    await jerusalemCity.ready;
-    // The visibility pass compacts terrain indices and groves for the current frustum.
-    // Request every patch at level zero with a temporary overhead camera. No draw is needed.
-    const overview = new THREE.PerspectiveCamera(90, 1, 1, 30000);
-    overview.position.set(0, 12000, 0);
-    overview.lookAt(0, 0, 0);
-    overview.updateMatrixWorld();
-    const { visibility, terrain } = engine;
-    const enabled = visibility.enabled;
-    const update = (camera: THREE.PerspectiveCamera) => visibility.update(
-      camera, engine.atmosphere.sunDirection, 0, engine.renderer.domElement.height);
-    try {
-      terrain.setCoarse(false);
-      // Export every landscape layer whatever the live preset hides (native packs map them by name).
-      terrain.setNearGroundCoverVisible(true);
-      visibility.enabled = false;
-      update(overview);
-      return await exportModel([terrain.group, jerusalemCity.group], opts, engine.renderer);
-    } finally {
-      visibility.enabled = enabled;
-      terrain.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');
-      terrain.setNearGroundCoverVisible(...nearGroundCoverFor(engine.quality));
-      update(engine.camera);
-      visibility.invalidateShadows();
-    }
+    return (await loadGlbExporter()).exportLandscape(engine, jerusalemCity, () => {
+      engine.terrain!.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');
+      engine.terrain!.setNearGroundCoverVisible(...nearGroundCoverFor(engine.quality));
+    }, opts);
   });
   const exportShittahVariantGLB: TempleAppApi['exportShittahVariantGLB'] = (id, opts) => capture(async () => {
-    if (!Object.hasOwn(VARIANT_OPTIONS, id)) throw new Error('Unknown variant: ' + id);
     syncShittah(true);
     await waitForScene();
-    if (!variants) throw new Error('Shittah module unavailable');
     try {
-      variants.apply({ ...DEFAULT_SHITTAH, ...VARIANT_OPTIONS[id] });
-      const group = variants.group.children.find((child) => child.name === id || child.name === 'Variant: ' + id);
-      if (!group?.visible) throw new Error('Missing variant: ' + id);
-      return await exportModel([group], opts, engine.renderer);
+      return await (await loadGlbExporter()).exportVariant(id, variants, engine.renderer, opts);
     } finally {
-      variants.apply(shittah);
+      variants?.apply(shittah);
     }
   });
   const exportEraArchitectureGLB: TempleAppApi['exportEraArchitectureGLB'] = (id, opts) => capture(async () => {
     if (!Object.hasOwn(TEMPLE_ERA_MAP, id)) throw new Error('Unknown era: ' + id);
+    const exporter = await loadGlbExporter();
     const previous = shittah;
     const undo: (() => void)[] = [];
     try {
@@ -7049,26 +7032,14 @@ async function boot(): Promise<Temple> {
       if (life?.group.visible) roots.push(life.group);
       if (id === 'bayis_shlishi') {
         if (!variants) throw new Error('Shittah module unavailable');
-        (await loadGlbExporter()).splitDevirCeiling(architecture.group, variants, undo);
+        exporter.splitDevirCeiling(architecture.group, variants, undo);
         if (existingPlatform?.group.visible) roots.push(existingPlatform.group);
       } else {
         earlier!.applyShittah({ ...DEFAULT_SHITTAH, menorahBranches: 'curved' });
         earlier!.applyShittah(DEFAULT_SHITTAH);
       }
-      // glTF has no core visibility property. Keep both choices and let assembly rules hide one.
-      for (const root of roots) root.traverse((node) => {
-        const { lechemShape, cheruvTurn } = node.userData;
-        if (lechemShape || cheruvTurn !== undefined) {
-          const old = node.name;
-          node.name = lechemShape ? 'loaves_' + lechemShape : 'cheruv_pivot_' + (cheruvTurn > 0 ? 'north' : 'south');
-          undo.push(() => { node.name = old; });
-        }
-        if (!node.visible && (lechemShape || node.name === 'era_menorah_curved' || node.name === meilRashiName)) {
-          node.visible = true;
-          undo.push(() => { node.visible = false; });
-        }
-      });
-      return await exportModel(roots, opts, engine.renderer);
+      exporter.nameChoices(roots, meilRashiName, undo);
+      return await exporter.exportModel(roots, opts, engine.renderer);
     } finally {
       for (const restore of undo.reverse()) restore();
       applyShittah(previous);
@@ -7864,60 +7835,6 @@ async function boot(): Promise<Temple> {
     if (prefs.amahStandard && prefs.amahStandard !== shittah.amahStandard) setAmahStandard(prefs.amahStandard);
   });
 
-  const handleSearchAction = (action: SearchAction): void => {
-    hud.closeOverlays();
-    switch (action.kind) {
-      case 'story': actions.watchStory(action.id); break;
-      case 'ceremony': startSequence(action.id, 0, true); break;
-      case 'kli': openKeilimStudio(action.id); break;
-      case 'shittah': {
-        void ensureShittos().then(({ SHITTAH_PRESETS }) => {
-          const preset = SHITTAH_PRESETS.find((p) => p.id === action.id);
-          if (!preset) return;
-          actions.setShittah(preset.options);
-          actions.refresh();
-        }).catch(studyError);
-        break;
-      }
-      case 'korban': startSequence('korbanos', action.stage, true); break;
-      case 'korban_seq': startSequence(action.id, 0, true); break;
-      case 'playthrough': startPlaythrough(action.id); break;
-      case 'era': void setEra(action.id, true); break;
-      case 'source':
-        if (action.id === 'chizkiyahu_tunnel') actions.walkChannel();
-        else openSource(action.id);
-        break;
-      case 'tool':
-        switch (action.id) {
-          case 'guided_tour': actions.openGuidedTour(); break;
-          case 'classroom_mode': actions.setClassroom(!actions.state.classroom); break;
-          case 'shiur_studio': actions.openShiur(); break;
-          case 'daily_learning':
-            if (hud.mode !== 'full') hud.setMode('full');
-            hud.openTab('daily');
-            break;
-          case 'learning_passport': actions.openPassport(); break;
-          case 'offline_classroom': actions.openPassport({ focusOffline: true }); break;
-          case 'sanctuary_cutaway': actions.setSanctuaryCutaway(!actions.state.sanctuaryCutaway); break;
-          case 'keilim_studio': openKeilimStudio('aron_habris'); break;
-          case 'compare_shittos': actions.openShittahCompare?.(); break;
-          case 'kedushah_zones': actions.setKedushah(!actions.state.kedushah); break;
-          case 'present_day_overlay': actions.setPresentDay(today === 'off' ? 'overlay' : 'off'); break;
-          case 'lens_subterranean': setVisualContextLens('subterranean', !subterraneanOn); hud.sync(); break;
-          case 'lens_certainty': setVisualContextLens('certainty', !certaintyOn); hud.sync(); break;
-          case 'lens_sightlines': setVisualContextLens('sightlines', !sightlinesOn); hud.sync(); break;
-          case 'lens_era_ghost': setVisualContextLens('eraGhost', !eraGhostOn); hud.sync(); break;
-          case 'lens_find_pins': setVisualContextLens('findPins', !findPinsOn); hud.sync(); break;
-          case 'lens_horizon_compass': setVisualContextLens('horizonCompass', !horizonCompassOn); hud.sync(); break;
-          case 'lens_stratigraphy': setVisualContextLens('stratigraphy', !stratigraphyOn); hud.sync(); break;
-          case 'lens_stations_journey': setVisualContextLens('stationsJourney', !stationsJourneyOn); hud.sync(); break;
-          case 'measure_ruler': setMeasure(!(ruler?.active ?? false)); hud.sync(); break;
-          case 'print_sources': actions.printSheet(); break;
-        }
-        break;
-    }
-  };
-
   const seqStateScratch = { id: 'tamid' as GuideId, stage: 0, playing: false, progress: 0 };
   const lensStateScratch: { -readonly [K in keyof VisualContextLensState]: VisualContextLensState[K] } = {
     subterranean: false,
@@ -7945,11 +7862,13 @@ async function boot(): Promise<Temple> {
         return;
       }
       loadingPalette = true;
-      void import('./ui/commandPalette').then(({ createCommandPalette }) => {
+      void import('./ui/commandPalette').then(({ createCommandPalette, runSearchAction }) => {
         if (paletteDisposed || hud.mode === 'cinema') return;
         palette = createCommandPalette({
           getLang: () => lang,
-          onSelect: handleSearchAction,
+          onSelect: (action) => runSearchAction(action, {
+            hud, actions, ensureShittos, openSource, isMeasuring: () => ruler?.active ?? false, onError: studyError,
+          }),
           onOpenChange(open: boolean) { document.body.classList.toggle('has-search', open); },
         });
         palette.open();
@@ -8648,12 +8567,13 @@ async function boot(): Promise<Temple> {
       if (document.body.classList.contains('is-failed')) return;
       materials.syncLinked();
       architecture.syncMaterials();
-      if (started) draw(false);
+      drawNews();
     }).catch((error: unknown) => console.error(error));
   }
   const ornamentTask = fastBoot ? Promise.resolve() : (architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve());
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready, ornamentTask, engine.waitForSculptedAssets()]);
   started = true;
+  opening = fastBoot;
   settle();
   architecture.syncMaterials();
   if (deterministic || !deferInterior) {
@@ -8663,6 +8583,18 @@ async function boot(): Promise<Temple> {
   if (fastBoot) {
     engine.setBootFastFrame(true);
     try {
+      // A page in the background gets few turns, and nobody sees it wait.
+      if (engine.activeBackend === 'webgl2' && !document.hidden) {
+        // First the sky and the hills, whose shaders have been on their way for a while.
+        await warm([], true);
+        opening = false;
+        const parts = engine.rehearse(() => draw(false));
+        opening = true;
+        // The fire on the Mizbeach shows its glow from the first frame at night.
+        const glow = architecture.group.getObjectByName('mizbeach-night-fire-glow');
+        await warm(glow ? [...parts, glow] : parts, true);
+      }
+      opening = false;
       draw(false);
     } finally {
       engine.setBootFastFrame(false);
@@ -8682,7 +8614,7 @@ async function boot(): Promise<Temple> {
     }).catch(() => { track = undefined; });
   }
   if (deferVessels) {
-    const hydrate = (): void => { void ensureVesselsBuilt().catch((error: unknown) => console.error(error)); };
+    const hydrate = (): void => { void buildVessels().catch((error: unknown) => console.error(error)); };
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(hydrate, { timeout: 200 });
     else window.setTimeout(hydrate, 0);
   }
@@ -8702,7 +8634,7 @@ async function boot(): Promise<Temple> {
           }
           tickLiveHour();
           hud.sync();
-          if (started) draw(false);
+          drawNews();
         } else {
           hud.sync();
         }
@@ -8858,12 +8790,11 @@ async function boot(): Promise<Temple> {
     else if (startSource) hud.focusSourceCard();
   };
   let stage2Started = false;
-  let triggerStage2: (() => void) | null = null;
   let pendingWebgpuFallbackToast = (webgpuRequested && Boolean(webgpuFallbackReason)) || webgpuLostRecoveryNotice;
   const flushWebgpuFallbackToast = (): void => {
     if (!pendingWebgpuFallbackToast) return;
     pendingWebgpuFallbackToast = false;
-    hud.toast(WEBGPU_FALLBACK_MSG[lang], 6500);
+    void optionalImport(() => import('./ui/webgpuFallbackText')).then((words) => hud.toast(words.WEBGPU_FALLBACK_MSG[lang], 6500)).catch(() => {});
   };
   const enterExperience = (choice: LoaderChoice): void => {
     if (loaderNavigating || document.body.classList.contains('is-ready')) return;
@@ -8904,18 +8835,18 @@ async function boot(): Promise<Temple> {
       const stage2Tasks: Promise<unknown>[] = [];
       if (fastBoot) {
         stage2Tasks.push(
-          ensureVesselsBuilt(),
+          buildVessels(),
           skinMaps.upgradeExteriorPhotos().then(() => {
             if (document.body.classList.contains('is-failed')) return;
             architecture.syncMaterials();
-            if (started) draw(false);
+            drawNews();
           }),
           engine.hydrateSculptedFlora(),
           architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve(),
         );
         if (showKohanim) {
-          stage2Tasks.push(ensurePeople().then(() => {
-            if (started) draw(false);
+          stage2Tasks.push(buildPeople().then(() => {
+            drawNews();
           }));
         }
         if (startGuide && !deferredLiveCancelled && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
@@ -8936,22 +8867,20 @@ async function boot(): Promise<Temple> {
         } else if (!sequence) {
           syncLife(lifeAllowed());
         }
-        if (started) draw(false);
+        drawNews();
       }
       return Promise.allSettled(stage2Tasks);
     };
-    const runStage2City = (): void => {
-      if (document.body.classList.contains('is-failed')) return;
-      syncCity(true);
-    };
     const runStage2Interior = (): void => {
       if (document.body.classList.contains('is-failed')) return;
-      void skinMaps.loadInteriorPhotos().then(() => {
+      void ensureSkinMaps().then(() => skinMaps.loadInteriorPhotos()).then(async () => {
+        await pacer.turn();
         if (document.body.classList.contains('is-failed')) return;
         syncMaasehChoshevWeave();
         architecture.syncMaterials();
-        if (deferInterior) engine.bakeInteriorReflection();
-        if (started) draw(false);
+        // The House mirrors its new gold from the next frame that looks into it. A bake out here would hold the page up for nothing.
+        invalidateInteriorReflection(true);
+        drawNews();
       });
       // The words behind the drawers come last, so that a drawer opens at once and still opens after the connection drops.
       if (!nav.connection?.saveData) void Promise.allSettled([ensureShittos(), ensureCertainty()]);
@@ -8961,25 +8890,18 @@ async function boot(): Promise<Temple> {
       cancelStage2Idle();
       if (stage2Started) return;
       stage2Started = true;
-      if (isIOS || isMobileDevice) {
-        window.setTimeout(() => {
-          void runStage2A().finally(() => {
-            window.setTimeout(() => {
-              runStage2City();
-              window.setTimeout(runStage2Interior, 650);
-            }, 550);
-          });
-        }, 350);
-      } else {
-        window.setTimeout(() => {
-          void runStage2A().finally(() => {
-            window.setTimeout(() => {
-              runStage2City();
-              window.setTimeout(runStage2Interior, 300);
-            }, 180);
-          });
-        }, 120);
-      }
+      // Each part waits for the one before it and for a visitor at rest. The pacer spreads the work of a part over the frames.
+      void (async () => {
+        await pacer.turn();
+        const first = runStage2A();
+        // On a slow GPU the first parts wait long for their shaders. The city then starts beside them.
+        await Promise.race([first, new Promise((resolve) => { window.setTimeout(resolve, 5000); })]);
+        await pacer.turn();
+        if (!document.body.classList.contains('is-failed')) await syncCity(true);
+        await first;
+        await pacer.turn();
+        runStage2Interior();
+      })();
     };
   } else if (!deterministic && !isSoftwareRenderer) {
     // The weakest phones skip the rest of stage 2, but not Yerushalayim: without the city, Har HaBayis stands in a desert.
