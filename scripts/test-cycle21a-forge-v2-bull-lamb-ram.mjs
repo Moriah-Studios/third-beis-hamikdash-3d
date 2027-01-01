@@ -12,7 +12,8 @@
  *      into the ground.
  *   7. View from below: looking up by 30 degrees from 36 sides one sees through none of them. In the compiled files the coat and the horn are rounded each on its
  *      own, so there are slits between them of about a hundredth of a millimetre. They count as closed up to 0.05 mm, and the check says how wide they are.
- *      Where the coat makes a small fold that shows its own back, one does not look into the animal. Such a strip may be 0.1 mm wide, and the check names the widest.
+ *      Small helper faces under the skin hold its corners in place. Where the neck turns, some of them stand out of the coat, by less than half a millimetre. The
+ *      app draws front faces only, so the back of such a face never shows, and it does not count as a hole. What lies behind it does.
  *   8. The app: gold on the horns of the bull and on nothing else, no fallback in the WebGPU bridge, no message from the WGSL compiler of the browser, and
  *      everything is freed. The owner's hands lie on the head (Semichah), also when the clock jumps. They touch no other person, and are laid in a moment.
  *   9. The measures themselves: each one finds the fault that it is for in a copy that has it, and finds none in the files as they are.
@@ -370,12 +371,12 @@ const FIXES = [
 const missing = FIXES.filter(([file, has]) => !has.test(fs.readFileSync(file, 'utf8'))).map(([file, , patch]) => `${file} (.task/${patch})`);
 const GAIT = pathToFileURL(path.resolve('src/builders/animalGait.ts')).href;
 /** Moves the animal as the app does, from its first frame on, and stops at some of the frames. */
-const throughMove = async (beast, move, { share = 0, shares = 1, every = 1 }, visit) => {
+const throughMove = async (beast, move, { share = 0, shares = 1, every = 1, also = [] }, visit) => {
   const { createAnimalGait } = await import(GAIT), [name, speed, mode, headTurn, seconds, phase] = move, gait = createAnimalGait(beast.scene, { headTurn, phase });
   assert.ok(gait, `${beast.kind}: the app finds no gait for this skeleton`);
   for (let f = 0; f < seconds * FPS; f++) {
     gait.update(f / FPS, 1 / FPS, speed, mode);
-    if (f % every || (f / every) % shares !== share) continue;
+    if (!also.includes(f) && (f % every || (f / every) % shares !== share)) continue;
     beast.pose();
     visit(`${name}, frame ${f}`, f);
   }
@@ -446,8 +447,8 @@ const grazing = async ({ kind, tier, turn, push = 0 }) => {
 /**
  * What one sees from the side `turn`, looking up by `up` radians (down, if it is negative), in points of `STEP` metres. The app draws front faces only. Where the nearest
  * face turns its back, one looks through a hole into the animal. Gives the number of such points, of those that would be such without any allowance for the
- * 0.05 mm between coat and horn (`raw`), and of all points that are covered. `slit` is the width of the widest slit that such a point lies in, in metres,
- * and `fold` that of the widest strip in which the back of a small fold of the coat shows.
+ * 0.05 mm between coat and horn (`raw`), and of all points that are covered. `slit` is the width of the widest slit that such a point lies in, in metres.
+ * The back of a helper face (`tiny`) hides nothing and shows nothing, for the app does not draw it. So it is left out here as well.
  */
 const STEP = 0.002;
 const holes = (beast, turn, up) => {
@@ -465,7 +466,7 @@ const holes = (beast, turn, up) => {
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3], ax = p[a] - x0, ay = p[a + 1] - y0, bx = p[b] - x0, by = p[b + 1] - y0, cx = p[c] - x0, cy = p[c + 1] - y0;
     const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-    if (Math.abs(area) < 1e-12) continue;
+    if (Math.abs(area) < 1e-12 || (area < 0 && beast.tiny[t / 3])) continue;
     const layer = area > 0 ? front : back, ex = Math.max(ax, bx, cx), ey = Math.max(ay, by, cy);
     for (let y = Math.ceil(Math.min(ay, by, cy)); y <= ey; y++) for (let x = Math.ceil(Math.min(ax, bx, cx)); x <= ex; x++) {
       const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
@@ -475,45 +476,81 @@ const holes = (beast, turn, up) => {
     }
   }
   // Coat and horn may be up to 0.05 mm apart. So a point is open only if it is so 0.05 mm to each side of it as well.
-  const depthsAt = (x, y) => {
+  const openAt = (x, y) => {
     let [near, far] = [-1e9, -1e9];
     for (let t = 0; t < index.length; t += 3) {
       const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3], ax = p[a], ay = p[a + 1], bx = p[b], by = p[b + 1], cx = p[c], cy = p[c + 1];
       if (x < Math.min(ax, bx, cx) || x > Math.max(ax, bx, cx) || y < Math.min(ay, by, cy) || y > Math.max(ay, by, cy)) continue;
       const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay), v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
-      if (!(v >= 0 && w >= 0 && v + w <= 1)) continue;
+      if (!(v >= 0 && w >= 0 && v + w <= 1) || (area < 0 && beast.tiny[t / 3])) continue;
       const depth = p[a + 2] + v * (p[b + 2] - p[a + 2]) + w * (p[c + 2] - p[a + 2]);
       if (area > 0) near = Math.max(near, depth); else far = Math.max(far, depth);
     }
-    return [near, far];
+    return far > near + 1e-4;
   };
-  const openAt = (x, y) => { const [near, far] = depthsAt(x, y); return far > near + 1e-4; };
-  // Through a slit one looks into the animal, to the skin of its other side. At a fold of the coat, the back that shows lies at the skin itself: within 2 mm of the faces 0.3 mm beside it.
-  const isFold = (x, y) => { const [, far] = depthsAt(x, y), d = 0.0003 / STEP; return [[d, 0], [-d, 0], [0, d], [0, -d]].some(([u, v]) => Math.abs(depthsAt(x + u, y + v)[0] - far) < 0.002); };
   // How wide a slit is at a point in it: in the direction in which its two sides are nearest to each other.
   const widthAt = (x, y) => Math.min(...[[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]].map(([u, v]) => [1, -1].reduce((sum, way) => {
     let [near, far] = [0, (2 * TOUCH) / STEP];
-    if (openAt(x + u * way * far, y + v * way * far)) return Infinity;
+    while (openAt(x + u * way * far, y + v * way * far)) { near = far; far *= 2; if (far > 1) return Infinity; }
     for (let i = 0; i < 9; i++) { const mid = (near + far) / 2; if (openAt(x + u * way * mid, y + v * way * mid)) near = mid; else far = mid; }
     return sum + far * STEP;
   }, 0)));
-  let [open, raw, seen, where, slit, fold] = [0, 0, 0, null, 0, 0];
+  let [open, raw, seen, where, slit] = [0, 0, 0, null, 0];
   for (let i = 0; i < W * H; i++) {
     if (front[i] > -1e8 || back[i] > -1e8) seen++;
     if (back[i] <= front[i] + 1e-4) continue;
     raw++;
     const [x, y, d] = [(i % W) + x0, Math.floor(i / W) + y0, TOUCH / STEP];
-    if ([[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(([u, v]) => openAt(x + u, y + v))) { open++; where ??= whose[i]; } else if (openAt(x, y)) { if (isFold(x, y)) fold = Math.max(fold, widthAt(x, y)); else slit = Math.max(slit, widthAt(x, y)); }
+    if ([[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(([u, v]) => openAt(x + u, y + v))) { open++; where ??= whose[i]; } else if (openAt(x, y)) slit = Math.max(slit, widthAt(x, y));
   }
-  return { open, raw, seen, slit, fold, where: where === null ? null : beast.nameOf(where) };
+  return { open, raw, seen, slit, where: where === null ? null : beast.nameOf(where) };
 };
 const SIDES = Array.from({ length: 36 }, (_, k) => (k * Math.PI) / 18), BELOW = Math.PI / 6;
+/** At this frame, with the head turned by 1.3, a helper face under the chin of the bull stands out farthest to the eye. */
+const CHIN = 278;
 const below = async ({ kind, tier, move }) => {
-  const beast = await load(kind, tier), out = { views: 0, seen: 0, open: 0, raw: 0, slit: 0, slitAt: null, fold: 0, foldAt: null, worst: null };
-  const look = (pose, ups = [BELOW]) => { for (const up of ups) for (const turn of SIDES) { const { open, raw, seen, slit, fold, where } = holes(beast, turn, up); out.views++; out.seen += seen; out.open += open; if (up === BELOW) { out.raw += raw; if (slit > out.slit) { out.slit = slit; out.slitAt = `${kind} ${tier}, ${pose}, from ${Math.round((turn * 180) / Math.PI)}°`; } if (fold > out.fold) { out.fold = fold; out.foldAt = `${kind} ${tier}, ${pose}, from ${Math.round((turn * 180) / Math.PI)}°`; } } if (open) out.worst ??= `${pose}, from ${Math.round((turn * 180) / Math.PI)}°: ${open} points at ${where}`; } };
+  const beast = await load(kind, tier), out = { views: 0, seen: 0, open: 0, raw: 0, slit: 0, slitAt: null, once: 0, worst: null };
+  const look = (pose, ups = [BELOW]) => { for (const up of ups) for (const turn of SIDES) { const { open, raw, seen, slit, where } = holes(beast, turn, up); out.views++; out.seen += seen; out.open += open; if (up === BELOW) { out.raw += raw; if (slit > out.slit) { out.slit = slit; out.slitAt = `${kind} ${tier}, ${pose}, from ${Math.round((turn * 180) / Math.PI)}°`; } } if (open) out.worst ??= `${pose}, from ${Math.round((turn * 180) / Math.PI)}°: ${open} points at ${where}`; } };
   // At rest also level, from above and from straight below.
   if (move < 0) look('at rest', [BELOW, 0, -BELOW, 1.4]);
-  else { const seconds = MOVES[move][4]; await throughMove(beast, MOVES[move], { every: Math.round((seconds * FPS) / 4) - 7 }, (pose) => look(pose)); }
+  else { const seconds = MOVES[move][4], also = Math.abs(MOVES[move][3]) === 1.3 ? [CHIN] : []; await throughMove(beast, MOVES[move], { every: Math.round((seconds * FPS) / 4) - 7, also }, (pose, f) => { look(pose); if (also.includes(f)) out.once++; }); }
+  return out;
+};
+
+/** The free corners of each helper face, and the faces of the skin round it. */
+const helpersOf = (beast) => {
+  const { index, same, faces, tiny, outer } = beast, list = [], middle = Array.from({ length: faces }, (_, t) => beast.middle(t)), far = middle.map((m, t) => Math.max(...[0, 1, 2].map((k) => beast.corner(index[t * 3 + k]).distanceTo(m))));
+  for (let t = 0; t < faces; t++) if (tiny[t]) list.push({ t, free: [0, 1, 2].map((k) => index[t * 3 + k]).filter((i) => !outer.has(same[i])), near: Array.from({ length: faces }, (_, u) => u).filter((u) => !tiny[u] && middle[u].distanceTo(middle[t]) < 0.012 + far[u]) });
+  return list;
+};
+/** How far a corner is from the nearest of these faces: above 0 outside the skin, below 0 inside. At an edge or a corner of the skin all faces that meet there decide, each by its angle. */
+const outOf = (beast, i, near) => {
+  const { at, index } = beast, p = new THREE.Vector3().fromArray(at, i * 3), q = new THREE.Vector3(), normal = new THREE.Vector3(), way = new THREE.Vector3(), sum = new THREE.Vector3(), three = new THREE.Triangle();
+  let least = Infinity;
+  for (const u of near) {
+    three.a.fromArray(at, index[u * 3] * 3); three.b.fromArray(at, index[u * 3 + 1] * 3); three.c.fromArray(at, index[u * 3 + 2] * 3);
+    const d = three.closestPointToPoint(p, q).distanceTo(p);
+    if (d > least + 1e-8) continue;
+    if (d < least - 1e-8) { sum.set(0, 0, 0); way.subVectors(p, q); }
+    least = Math.min(least, d);
+    const corner = [[three.a, three.b, three.c], [three.b, three.c, three.a], [three.c, three.a, three.b]].find(([o]) => o.distanceTo(q) < 1e-8);
+    sum.addScaledVector(three.getNormal(normal), corner ? corner[1].clone().sub(corner[0]).angleTo(corner[2].clone().sub(corner[0])) : 1);
+  }
+  return way.dot(sum) > 0 ? least : -least;
+};
+/** How far the helper faces stand out of the coat, from 40 beginnings, twice in a second, at rest or grazing and in each way to walk. */
+const helpers = async ({ kind, tier, turn }) => {
+  const beast = await load(kind, tier), { createAnimalGait } = await import(GAIT), list = helpersOf(beast), out = { kind, tier, turn, frames: 0, most: 0, at: null };
+  for (const [name, speed, mode] of WAYS) for (const phase of speed ? PHASES : LONG_GRAZE.phases) {
+    const gait = createAnimalGait(beast.scene, { headTurn: turn, phase });
+    for (let f = 0; f < 4 * FPS; f++) {
+      gait.update(f / FPS, 1 / FPS, speed, mode);
+      if (f % (speed ? 7 : FPS / 2)) continue;
+      beast.pose(); out.frames++;
+      for (const { t, free, near } of list) for (const i of free) { const far = outOf(beast, i, near); if (far > out.most) { out.most = far; out.at = `${name}, from ${phase}, head turned by ${turn}, frame ${f}: ${beast.nameOf(t)}`; } }
+    }
+    gait.reset();
+  }
   return out;
 };
 
@@ -675,37 +712,93 @@ const jumps = async ({ kinds, tier }) => {
     return rows;
   } finally { await app.close(); }
 };
-/** The owner and the Kohanim round him: how many faces of him cut one of them or what they hold, how many of the Kohanim cut one another, at 18 moments of the nine seconds, and how near his palms come. */
-const MOMENTS = Array.from({ length: 18 }, (_, k) => 1 + k / 2);
-const meets = async ({ kind, quality, moments }) => {
+/** The corners of a mesh as it is shown now, in the world, three numbers each. One that has not moved since the last picture keeps them. */
+const cornersOf = (mesh) => {
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes, count = position.count, was = mesh.userData.corners, rigged = mesh.isSkinnedMesh;
+  if (!rigged && was && was.geometry === mesh.geometry && was.version === position.version && was.at.equals(mesh.matrixWorld)) return was.points;
+  const points = was?.points.length === count * 3 ? was.points.fill(0) : new Float64Array(count * 3), ways = rigged ? mesh.skeleton.bones.map((bone, i) => new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse).multiply(bone.matrixWorld).multiply(mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix).elements) : [mesh.matrixWorld.elements];
+  for (let i = 0; i < count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    for (let k = 0; k < (rigged ? 4 : 1); k++) {
+      const share = rigged ? skinWeight.getComponent(i, k) : 1, m = ways[rigged ? skinIndex.getComponent(i, k) : 0];
+      if (!share) continue;
+      points[i * 3] += share * (m[0] * x + m[4] * y + m[8] * z + m[12]); points[i * 3 + 1] += share * (m[1] * x + m[5] * y + m[9] * z + m[13]); points[i * 3 + 2] += share * (m[2] * x + m[6] * y + m[10] * z + m[14]);
+    }
+  }
+  mesh.userData.corners = { points, geometry: mesh.geometry, version: position.version, at: mesh.matrixWorld.clone() };
+  return points;
+};
+/** A body: its meshes, and the box round all of them. */
+const bodyOf = (meshes) => {
+  const parts = meshes.map((mesh) => { const points = cornersOf(mesh), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < points.length; i++) { const k = i % 3; if (points[i] < low[k]) low[k] = points[i]; if (points[i] > high[k]) high[k] = points[i]; } return { mesh, points, index: mesh.geometry.index?.array ?? null, low, high }; });
+  return { parts, low: [0, 1, 2].map((k) => Math.min(...parts.map((p) => p.low[k]))), high: [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.high[k]))) };
+};
+/** The faces of a body that reach into a box: nine numbers and the six sides of its own box for each. */
+const facesIn = ({ parts }, low, high) => {
+  const out = [];
+  for (const { mesh, points, index, low: from, high: to } of parts) {
+    if ([0, 1, 2].some((k) => from[k] > high[k] || to[k] < low[k])) continue;
+    const count = index ? index.length : points.length / 3;
+    for (let i = 0; i < count; i += 3) {
+      const a = (index ? index[i] : i) * 3, b = (index ? index[i + 1] : i + 1) * 3, c = (index ? index[i + 2] : i + 2) * 3;
+      const x0 = Math.min(points[a], points[b], points[c]), x1 = Math.max(points[a], points[b], points[c]);
+      if (x0 > high[0] || x1 < low[0]) continue;
+      const y0 = Math.min(points[a + 1], points[b + 1], points[c + 1]), y1 = Math.max(points[a + 1], points[b + 1], points[c + 1]), z0 = Math.min(points[a + 2], points[b + 2], points[c + 2]), z1 = Math.max(points[a + 2], points[b + 2], points[c + 2]);
+      if (y0 > high[1] || y1 < low[1] || z0 > high[2] || z1 < low[2]) continue;
+      out.push({ mesh, at: points, a, b, c, x0, x1, y0, y1, z0, z1 });
+    }
+  }
+  return out.sort((p, q) => p.x0 - q.x0);
+};
+/** How many pairs of faces of two bodies cut each other, and between which parts the first pair is. */
+const meetings = (one, two) => {
+  const low = [0, 1, 2].map((k) => Math.max(one.low[k], two.low[k])), high = [0, 1, 2].map((k) => Math.min(one.high[k], two.high[k])), out = { cuts: 0, first: null };
+  if (low.some((x, k) => x > high[k])) return out;
+  const [here, there] = [facesIn(one, low, high), facesIn(two, low, high)];
+  const goes = (f, g) => [[f.a, f.b], [f.b, f.c], [f.c, f.a]].some(([p, q]) => { const at = f.at, s = meet(at[p], at[p + 1], at[p + 2], at[q] - at[p], at[q + 1] - at[p + 1], at[q + 2] - at[p + 2], g.at, g.a, g.b, g.c); return s >= 0 && s <= 1; });
+  let from = 0;
+  const wide = there.reduce((most, g) => Math.max(most, g.x1 - g.x0), 0);
+  for (const f of here) {
+    while (from < there.length && there[from].x0 < f.x0 - wide) from++;
+    for (let k = from; k < there.length && there[k].x0 <= f.x1; k++) {
+      const g = there[k];
+      if (g.x1 < f.x0 || g.y0 > f.y1 || g.y1 < f.y0 || g.z0 > f.z1 || g.z1 < f.z0 || !(goes(f, g) || goes(g, f))) continue;
+      out.cuts++; out.first ??= `${f.mesh.material.name || f.mesh.name} × ${g.mesh.material.name || g.mesh.name}`;
+    }
+  }
+  return out;
+};
+/**
+ * The owner and the Kohanim round him, in every frame of the nine seconds in which they do their work: whether a face of the owner cuts one of them or what they hold, and
+ * whether one Kohen cuts another. Twice in a second also how near the palms of the owner come to any of them.
+ */
+const ROUND = 9 * FPS, SLEEVE = Math.round(0.85 * FPS);
+const meets = async ({ kind, quality, from, to }) => {
   const app = await openApp(quality), { scenes, root, shown } = app;
   try {
-    const cast = await app.enter(kind, 'bayis_shlishi'), { man } = cast, out = { kind, quality, looks: 0, cuts: 0, among: 0, pairs: 0, near: Infinity, others: 0, worst: null, control: 0 }, inside = (o, top) => { for (let q = o; q; q = q.parent) if (q === top) return true; return false; };
-    for (const t of moments) {
-      for (let f = 14; f >= 0; f--) scenes.update(t - f / 30);
+    const cast = await app.enter(kind, 'bayis_shlishi'), { man } = cast, out = { kind, quality, frames: 0, sleeve: 0, looks: 0, cuts: 0, among: 0, bad: 0, near: Infinity, others: 0, people: Infinity, worst: null, control: 0 }, inside = (o, top) => { for (let q = o; q; q = q.parent) if (q === top) return true; return false; };
+    const real = (o) => o.isMesh && !o.isInstancedMesh && o.material.colorWrite !== false && !/shadow|glow|blood/i.test(o.name + (o.material.name ?? ''));
+    for (let f = 14; f > 0; f--) scenes.update((from - f) / FPS);
+    for (let frame = from; frame < to; frame++) {
+      const t = frame / FPS;
+      scenes.update(t);
       root.updateMatrixWorld(true);
-      const { own, rest } = bodiesOf(cast), palms = [...own.R, ...own.L], mine = [...palms, ...rest], box = new THREE.Box3().setFromPoints(mine.flat()), round = new THREE.Box3().setFromPoints(palms.flat()), faceBox = new THREE.Box3(), points = [...new Set(palms.flat())].filter((_, i) => i % 5 === 0);
-      const others = shown((o) => { if (!o.isMesh || o.isInstancedMesh || inside(o, man) || /shadow|glow|blood/i.test(o.name + (o.material.name ?? ''))) return false; let q = o; while (q && q.name !== 'kohen' && !/mizrak|chalaf|grip/.test(q.name)) q = q.parent; return Boolean(q); });
-      assert.ok(others.length > 0, `${cast.what}: nobody else is there`);
+      const kohanim = shown((o) => o.name === 'kohen'), things = shown((o) => { if (!real(o) || inside(o, man)) return false; let q = o; while (q && !/mizrak|chalaf|grip/.test(q.name)) q = q.parent; return Boolean(q) && !kohanim.some((k) => inside(o, k)); });
+      const owner = bodyOf(shownIn(man).filter(real)), others = kohanim.map((o) => bodyOf(shownIn(o).filter(real))).filter((body) => body.parts.length), loose = things.length ? [bodyOf(things)] : [];
+      out.people = Math.min(out.people, others.length);
+      let bad = 0;
+      for (const body of [...others, ...loose]) { const { cuts, first } = meetings(owner, body); out.cuts += cuts; bad += cuts; if (cuts) out.worst ??= `${cuts} in frame ${frame} (${t.toFixed(2)} s): owner, ${first}`; }
+      for (const [i, one] of others.entries()) for (const two of others.slice(i + 1)) { const { cuts, first } = meetings(one, two); out.among += cuts; bad += cuts; if (cuts) out.worst ??= `${cuts} in frame ${frame} (${t.toFixed(2)} s): Kohen by Kohen, ${first}`; }
+      if (bad) out.bad++;
+      if (frame === SLEEVE) out.sleeve++;
+      out.frames++;
+      if (frame % (FPS / 2)) continue;
+      // How near the palms come, and the measure itself: the owner moved to where the nearest of the others is
+      const { own } = bodiesOf(cast), palms = [...own.R, ...own.L], round = new THREE.Box3().setFromPoints(palms.flat()).expandByScalar(0.4), points = [...new Set(palms.flat())].filter((_, i) => i % 5 === 0);
       let close = null;
-      for (const mesh of others) {
-        const faces = facesOf(mesh);
-        out.others += faces.length;
-        const n = cutsBetween(faces.filter((f) => faceBox.setFromPoints(f).intersectsBox(box)), mine);
-        if (n) { out.cuts += n; out.worst ??= `${n} at ${t} s by ${mesh.material.name || mesh.name}`; }
-        for (const f of faces) { if (faceBox.setFromPoints(f).distanceToPoint(round.clampPoint(f[0], closest)) > out.near || !faceBox.expandByScalar(Math.min(out.near, 0.5)).intersectsBox(round)) continue; face.set(...f); for (const p of points) { const far = face.closestPointToPoint(p, closest).distanceTo(p); if (far < out.near) { out.near = far; close = [f, p]; } } }
-      }
-      // The Kohanim among themselves: each with each, with what he holds
-      const kohanim = shown((o) => o.name === 'kohen').map((o) => shownIn(o).filter((m) => !/shadow|glow|blood/i.test(m.name + (m.material.name ?? ''))).flatMap((m) => facesOf(m))).filter((faces) => faces.length).map((faces) => ({ faces, box: new THREE.Box3().setFromPoints(faces.flat()) }));
-      for (const [i, a] of kohanim.entries()) for (const b of kohanim.slice(i + 1)) {
-        out.pairs++;
-        if (!a.box.intersectsBox(b.box)) continue;
-        const [from, to] = [[a, b.box], [b, a.box]].map(([one, reach]) => one.faces.filter((f) => faceBox.setFromPoints(f).intersectsBox(reach))), n = cutsBetween(from, to);
-        if (n) { out.among += n; out.worst ??= `${n} at ${t} s, Kohen by Kohen`; }
-      }
+      for (const g of [...others, ...loose].flatMap((body) => facesIn(body, round.min.toArray(), round.max.toArray()))) { face.a.fromArray(g.at, g.a); face.b.fromArray(g.at, g.b); face.c.fromArray(g.at, g.c); out.others++; for (const p of points) { const far = face.closestPointToPoint(p, closest).distanceTo(p); if (far < out.near) { out.near = far; close = [closest.clone(), p.clone()]; } } }
       out.looks++;
-      // The measure itself: the palms moved to where the nearest of the others is
-      if (close && !out.control) { const by = close[0][0].clone().sub(close[1]); out.control = cutsBetween(others.flatMap((o) => facesOf(o)).filter((f) => f[0].distanceTo(close[0][0]) < 0.2), palms.map((f) => f.map((p) => p.clone().add(by)))); }
+      if (close && !out.control) { const by = close[0].sub(close[1]); by.setLength(by.length() + 0.004); const moved = { ...owner, parts: owner.parts.map((part) => ({ ...part, points: part.points.map((x, i) => x + by.getComponent(i % 3)), low: part.low.map((x, k) => x + by.getComponent(k)), high: part.high.map((x, k) => x + by.getComponent(k)) })), low: owner.low.map((x, k) => x + by.getComponent(k)), high: owner.high.map((x, k) => x + by.getComponent(k)) }; out.control = [...others, ...loose].reduce((n, body) => n + meetings(moved, body).cuts, 0); }
     }
     return out;
   } finally { await app.close(); }
@@ -751,7 +844,7 @@ const queued = (job) => new Promise((resolve, reject) => {
   next();
 });
 if (!isMainThread) {
-  parentPort.postMessage(await { movement, grazing, below, hands, jumps, meets, search }[workerData.task](workerData));
+  parentPort.postMessage(await { movement, grazing, below, helpers, hands, jumps, meets, search }[workerData.task](workerData));
   process.exit(0);
 }
 
@@ -1246,15 +1339,22 @@ await check('view: looking up by 30 degrees from 36 sides, at rest and in every 
   // In the masters coat and horn share their corners exactly, so there no point at all may be open. The compiler rounds each of the two on its own, which leaves slits.
   for (const kind of KINDS) jobs.push({ kind, tier: 'master', move: -1 });
   const results = await Promise.all(jobs.map(async (job) => ({ ...job, ...(await queued({ task: 'below', ...job })) })));
-  const slit = Math.max(...results.map((one) => one.slit)), fold = results.reduce((most, one) => (one.fold > most.fold ? one : most));
+  const slit = Math.max(...results.map((one) => one.slit));
   for (const { kind, tier, raw } of results) if (tier === 'master') assert.equal(raw, 0, `${kind} master: ${raw} points from below show the inside`);
   for (const { kind, tier, open, worst } of results) assert.equal(open, 0, `${kind} ${tier}: ${(open * STEP * STEP * 1e6).toFixed(0)} mm² in all, ${worst}`);
   const raw = results.reduce((n, one) => n + one.raw, 0);
   assert.ok(slit <= TOUCH, `a slit of ${mm(slit)} mm: ${results.find((one) => one.slit === slit).slitAt}`);
-  assert.ok(fold.fold <= 2 * TOUCH, `a fold shows its back in a strip of ${mm(fold.fold)} mm: ${fold.foldAt}`);
   const views = results.reduce((n, r) => n + r.views, 0), seen = results.reduce((n, r) => n + r.seen, 0);
+  assert.equal(results.reduce((n, one) => n + one.once, 0), 2 * KINDS.length * TIERS.length, `frame ${CHIN} with the head turned by 1.3 is not among them`);
   assert.ok(views >= 36 * jobs.length && seen > 1e7, `${views} views of ${seen} points`);
-  return `0 mm² in ${views} views of ${(seen / 1e6).toFixed(0)} million points of ${STEP * 1000} mm, where a slit of up to 0.05 mm counts as closed. The compiled files do have such slits, because the compiler rounds the coat and the horn each on its own: from below ${raw} points fall into one, and the widest of these is ${mm(slit)} mm wide. The masters have none. ${fold.fold ? `Besides, the coat makes small folds: the widest strip that shows the back of one is ${mm(fold.fold)} mm wide (${fold.foldAt})` : 'No fold of the coat shows its back'}`;
+  return `0 mm² in ${views} views of ${(seen / 1e6).toFixed(0)} million points of ${STEP * 1000} mm, where a slit of up to 0.05 mm counts as closed. The compiled files do have such slits, because the compiler rounds the coat and the horn each on its own: from below ${raw} points fall into one, and the widest of these is ${mm(slit)} mm wide. The masters have none.`;
+});
+
+await check('view: the small helper faces stand out of the coat by less than 0.5 mm in every movement, with 5 turns of the head', async () => {
+  const rows = await Promise.all(KINDS.flatMap((kind) => TIERS.flatMap((tier) => TURNS.map((turn) => queued({ task: 'helpers', kind, tier, turn }))))), notes = [];
+  for (const { kind, tier, most, at } of rows) assert.ok(most < 0.0005, `${kind} ${tier}: ${mm(most)} mm, ${at}`);
+  for (const kind of KINDS) { const own = rows.filter((one) => one.kind === kind), top = own.reduce((a, b) => (b.most > a.most ? b : a)); notes.push(`${kind} ${top.most ? `${mm(top.most)} mm at most (${top.tier}, ${top.at})` : 'none'} in ${own.reduce((n, one) => n + one.frames, 0)} frames`); }
+  return notes.join('; ');
 });
 
 // ---------------------------------------------------------------------------
@@ -1380,14 +1480,15 @@ await check('app: Semichah: when the clock goes on by 250 ms or jumps by 2 s, th
   return notes.join('; ');
 }, true);
 
-await check('app: Semichah: the owner touches none of the Kohanim round him, nor what they hold, and no Kohen touches another, on medium, high and ultra, at 18 moments of the nine seconds', async () => {
-  const jobs = KINDS.flatMap((kind) => ['medium', 'high', 'ultra'].flatMap((quality) => [0, 1].map((half) => ({ task: 'meets', kind, quality, moments: MOMENTS.filter((_, i) => i % 2 === half) })))), rows = await Promise.all(jobs.map(queued)), notes = [];
-  for (const kind of KINDS) for (const quality of ['medium', 'high', 'ultra']) {
-    const own = rows.filter((one) => one.kind === kind && one.quality === quality), sum = (key) => own.reduce((n, one) => n + one[key], 0), what = `${kind} ${quality}`;
-    assert.equal(sum('cuts'), 0, `${what}: ${sum('cuts')} faces of the owner cut another one, first ${own.find((one) => one.worst)?.worst}`);
-    assert.equal(sum('among'), 0, `${what}: ${sum('among')} faces of one Kohen cut another, first ${own.find((one) => one.worst)?.worst}`);
-    assert.ok(sum('looks') === MOMENTS.length && sum('pairs') >= MOMENTS.length && own.every((one) => one.others > 1000 && one.control > 0), `${what}: ${sum('looks')} looks, and palms that lie on the nearest of the others are not found (${own.map((one) => one.control)})`);
-    notes.push(`${what} 0 cuts, palms at least ${mm(Math.min(...own.map((one) => one.near)))} mm away`);
+await check('app: Semichah: the owner touches none of the Kohanim round him, nor what they hold, and no Kohen touches another, on medium, high and ultra, in each of the 540 frames of the nine seconds', async () => {
+  const QUALITIES = ['medium', 'high', 'ultra'], THIRD = ROUND / 3, rows = await Promise.all(KINDS.flatMap((kind) => QUALITIES.flatMap((quality) => [0, 1, 2].map((k) => queued({ task: 'meets', kind, quality, from: k * THIRD, to: (k + 1) * THIRD }))))), notes = [];
+  for (const kind of KINDS) for (const quality of QUALITIES) {
+    const own = rows.filter((one) => one.kind === kind && one.quality === quality), sum = (key) => own.reduce((n, one) => n + one[key], 0), what = `${kind} ${quality}`, first = own.find((one) => one.worst)?.worst;
+    assert.ok(sum('cuts') === 0 && sum('among') === 0, `${what}: in ${sum('bad')} of ${sum('frames')} frames somebody touches another one (${sum('cuts')} faces of the owner, ${sum('among')} between Kohanim), first ${first}`);
+    assert.ok(sum('frames') === ROUND && sum('sleeve') === 1 && sum('looks') === ROUND / (FPS / 2), `${what}: ${sum('frames')} frames, ${sum('sleeve')} of them at 0.85 s, ${sum('looks')} looks at the palms`);
+    // All three of them are there, and an owner who stands where the nearest of the others is would be found
+    assert.ok(own.every((one) => one.people >= 2 && one.others > 1000 && one.control > 0), `${what}: ${own.map((one) => `${one.people} Kohanim, ${one.control} cuts of an owner who is moved to them`).join('; ')}`);
+    notes.push(`${what} 0 of ${sum('frames')} frames, palms at least ${mm(Math.min(...own.map((one) => one.near)))} mm away`);
   }
   return notes.join('; ');
 }, true);
@@ -1526,7 +1627,7 @@ await check('measures: a hoof that hangs 0.1 mm lower, a hole of one face, an ea
       const ear = (b) => earOf(b, side).faces, loose = await broken(kind, 'master', (b) => { const faces = ear(b); assert.ok(faces.length > 20); cutOff(b, faces, [2e-4 * unit * way, 0, 0]); });
       await tells(`${kind}: a loose ear, ${side}`, shut, whole, loose, new RegExp(`open edges, at (?:ear_${side}|head)`));
     }
-    // A slit counts as a slit, not as a fold of the coat
+    // A slit between two parts of the skin, which is not at a helper face
     const slit = await broken(kind, 'master', (b) => cutOff(b, earOf(b, 'L').faces, [8e-5 * unit, 0, 0]));
     whole.at.set(whole.still);
     await tells(`${kind}: a slit of 0.08 mm`, (beast) => { const most = Math.max(...SIDES.map((turn) => holes(beast, turn, BELOW).slit)); assert.ok(most <= TOUCH, `a slit of ${mm(most)} mm`); }, whole, slit, /a slit of 0\.0[5-8]/);
@@ -1535,6 +1636,8 @@ await check('measures: a hoof that hangs 0.1 mm lower, a hole of one face, an ea
     const out = await load(kind, 'master');
     for (const i of deep) for (let k = 0; k < 3; k++) out.still[i * 3 + k] = 2 * whole.still[held * 3 + k] - whole.still[i * 3 + k];
     await tells(`${kind}: a helper face outside`, (beast) => hidden(beast, kind), whole, out, /lies outside/);
+    out.at.set(out.still);
+    await tells(`${kind}: a helper face that stands out`, (beast) => { for (const { free, near } of helpersOf(whole)) for (const i of free) assert.ok(outOf(beast, i, near) < 0, 'stands out'); }, whole, out, /stands out/);
     const lone = await load(kind, 'master'), other = whole.index[0];
     lone.outer = new Set([...whole.outer, ...deep.map((i) => whole.same[i]), other]);
     await tells(`${kind}: a helper face in the skin`, (beast) => hidden(beast, kind), whole, lone, /part of the skin/);
