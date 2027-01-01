@@ -1480,7 +1480,7 @@ function avEtzCornice(kit: Kit, door: number): void {
  * Malbim (Yechezkel 40:22, 26, 31, 49): two pillars of one amah by one amah with palms on them, before the steps, "one on each side".
  * `STEP_EILIM` in specs/shittos.ts has their places. The steps stay as they are. Their height is reconstructed.
  */
-function stepEilim(kit: Kit, pillars: readonly Bounds[], source: (pillar: Bounds) => string): void {
+export function stepEilim(kit: Kit, pillars: readonly Bounds[], source: (pillar: Bounds) => string): void {
   for (const pillar of pillars) kit.about(source(pillar), () => {
     const { x, y: [y0, y1], z } = pillar;
     const foot = [...x, ...z] as const;
@@ -1489,9 +1489,10 @@ function stepEilim(kit: Kit, pillars: readonly Bounds[], source: (pillar: Bounds
     kit.ring('shish', foot, y1 - 1.1, [[0, 0], [0.06, 0.1], [0.06, 0.25], [0.2, 0.6], [0, 0.6]]);
     kit.chamferBox('shish', x[0] - 0.22, x[1] + 0.22, y1 - 0.5, y1, z[0] - 0.22, z[1] + 0.22, 0.05);
     const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
-    for (const s of signs) {
-      kit.put('palm', [cx, y0 + 0.75, (s < 0 ? z[0] : z[1]) - s * 0.01], { ry: s < 0 ? Math.PI : 0, s: [0.21, 0.66, 0.4] });
-      kit.put('palm', [(s < 0 ? x[0] : x[1]) - s * 0.01, y0 + 0.75, cz], { ry: (s * Math.PI) / 2, s: [0.21, 0.66, 0.4] });
+    // Three palms in their own proportions above each other. A single one as high as the shaft would be three times too thin.
+    for (const s of signs) for (const up of [0.75, 2.97, 5.19]) {
+      kit.put('palm', [cx, y0 + up, (s < 0 ? z[0] : z[1]) - s * 0.01], { ry: s < 0 ? Math.PI : 0, s: [0.18, 0.22, 0.4] });
+      kit.put('palm', [(s < 0 ? x[0] : x[1]) - s * 0.01, y0 + up, cz], { ry: (s * Math.PI) / 2, s: [0.18, 0.22, 0.4] });
     }
   });
 }

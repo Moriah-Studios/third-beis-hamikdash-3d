@@ -40,6 +40,7 @@ const GUARDS = [
   ['scripts/test-cycle21b-forge-v2-goat-dove-rooster.mjs'],
   ['scripts/test-cycle22-mantaflow-blood-fluid.mjs', '--skip-browser'],
   ['scripts/test-mobile-crowd-avodah-guards.mjs'],
+  ['scripts/test-foreground-lod-guard.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],
   ['scripts/test-forge-phase3-botanicals-props.mjs'],
