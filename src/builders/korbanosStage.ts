@@ -1558,7 +1558,14 @@ interface PersonOpts {
   /** Height of the ground at a place of the stage, for one who stands on a slope. */
   slope?: (x: number, z: number) => number
 }
-interface Person { group: THREE.Group; pose: HeroHumanPose; body: Set<THREE.Object3D>; look: THREE.Vector3 }
+interface Person {
+  group: THREE.Group
+  pose: HeroHumanPose
+  body: Set<THREE.Object3D>
+  look: THREE.Vector3
+  /** Lays the palms of one who presses on a beast on the head that is shown now. For the end of each tick, when the beast stands as it is drawn. */
+  press?: () => void
+}
 
 /** The ground of `slope` about the feet of `group`, for a sculpt in it. `pose.lift` is how far the simple man is off the ground, as in the bob of his walk. */
 const groundAbout = (group: THREE.Group, slope: (x: number, z: number) => number, pose: HeroHumanPose): HumanGround => (x, z) => {
@@ -1600,14 +1607,14 @@ const bowToReach = (pose: HeroHumanPose): number => {
 const _pole = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 /** The elbow of an arm of two bones (`l1` above the elbow, `l2` below) from the shoulder to the hand, bent down and outward. */
-function elbowOf(shoulder: THREE.Vector3, hand: THREE.Vector3, side: number, l1 = 0.3, l2 = 0.27): THREE.Vector3 {
+function elbowOf(shoulder: THREE.Vector3, hand: THREE.Vector3, side: number, l1 = 0.3, l2 = 0.27, [out, up, back]: P3 = [0.55, -1, -0.45]): THREE.Vector3 {
   const d = hand.clone().sub(shoulder)
   const dist = Math.max(d.length(), 1e-3)
   _dir.copy(d).divideScalar(dist)
   if (dist >= l1 + l2 - 0.01) return shoulder.clone().addScaledVector(_dir, l1 * (dist / (l1 + l2)))
   const along = (dist * dist + l1 * l1 - l2 * l2) / (2 * dist)
   const h = Math.sqrt(Math.max(0, l1 * l1 - along * along))
-  _pole.set(side * 0.55, -1, -0.45)
+  _pole.set(side * out, up, back)
   _pole.addScaledVector(_dir, -_pole.dot(_dir)).normalize()
   return shoulder.clone().addScaledVector(_dir, along).addScaledVector(_pole, h)
 }
@@ -1635,6 +1642,365 @@ function handAt(b: Bake, M: Mats, G: Geos, wrist: THREE.Vector3, tip: THREE.Vect
   b.put(M.skin, G.sphere, along(finger, tipEnd, 0.034, 0.016, 0.04))
   const side = new THREE.Vector3(sx, 0, 0)
   b.put(M.skin, G.sphere, along(wrist.clone().addScaledVector(side, 0.035).addScaledVector(dir, 0.02), wrist.clone().addScaledVector(side, 0.048).addScaledVector(dir, 0.1), 0.017, 0.017, 0.045))
+}
+
+/** An open hand: the palm on y = 0 with its heel at the origin, and the fingers to +Z. */
+function openHand(b: Bake, M: Mats, G: Geos, sx: number): void {
+  const part = (p: P3, s: P3, rot: P3 = [0, 0, 0]): void => { b.put(M.skin, G.sphere, xf(new THREE.Vector3(...p), s, rot)) }
+  part([0, 0.013, 0.045], [0.038, 0.013, 0.05])
+  part([0, 0.017, 0.006], [0.029, 0.017, 0.03])
+  for (const [i, long] of [0.036, 0.042, 0.045, 0.039].entries()) part([-sx * (i - 1.5) * -0.0172, 0.0095, 0.082 + long * 0.9], [0.0092, 0.0095, long])
+  part([-sx * 0.0335, 0.0105, 0.05], [0.0105, 0.0105, 0.04], [0, sx * 0.05, 0])
+  // The wrist, which goes up into the sleeve.
+  part([0, 0.034, -0.026], [0.026, 0.02, 0.04], [0.5, 0, 0])
+}
+
+/** A mesh as it is shown now: its corners, three numbers for each, and its faces. */
+interface Skin { readonly points: Float64Array; readonly index: THREE.BufferAttribute | null }
+
+/** The corners of a mesh, bones and all, in the frame `to` (which starts from the world). Its matrices are up to date. */
+function pointsOf(mesh: THREE.Mesh, to: THREE.Matrix4): Float64Array {
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute | undefined>
+  const count = position!.count
+  const out = new Float64Array(count * 3)
+  const { skeleton, bindMatrix, bindMatrixInverse } = mesh as THREE.SkinnedMesh
+  const whole = new THREE.Matrix4().multiplyMatrices(to, mesh.matrixWorld)
+  const rigged = skeleton && skinIndex && skinWeight
+  const ways = rigged
+    ? skeleton.bones.map((bone, i) => new THREE.Matrix4().multiplyMatrices(whole, bindMatrixInverse).multiply(bone.matrixWorld).multiply(skeleton.boneInverses[i]!).multiply(bindMatrix).elements)
+    : [whole.elements]
+  for (let i = 0; i < count; i++) {
+    const x = position!.getX(i)
+    const y = position!.getY(i)
+    const z = position!.getZ(i)
+    for (let k = 0; k < (rigged ? 4 : 1); k++) {
+      const share = rigged ? skinWeight.getComponent(i, k) : 1
+      if (!share) continue
+      const m = ways[rigged ? skinIndex.getComponent(i, k) : 0]!
+      out[i * 3] += share * (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!)
+      out[i * 3 + 1] += share * (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!)
+      out[i * 3 + 2] += share * (m[2]! * x + m[6]! * y + m[10]! * z + m[14]!)
+    }
+  }
+  return out
+}
+
+/** The faces of the skins that can lie under the palms, nine numbers for each. */
+function facesUnder(skins: readonly Skin[]): number[] {
+  const [side, front, high] = [0.11, 0.16, 0.3]
+  // A hand on the crown does not bend down as far as this.
+  const low = -0.15
+  const found: number[] = []
+  for (const { points, index } of skins) {
+    const count = index ? index.count : points.length / 3
+    for (let i = 0; i < count; i += 3) {
+      const a = (index ? index.getX(i) : i) * 3
+      const ax = points[a]!
+      const az = points[a + 2]!
+      // No face is as wide as 10 cm, so most of them are out at once.
+      if (Math.abs(ax) > side + 0.1 || Math.abs(az) > front + 0.1) continue
+      const b = (index ? index.getX(i + 1) : i + 1) * 3
+      const c = (index ? index.getX(i + 2) : i + 2) * 3
+      const bx = points[b]!
+      const bz = points[b + 2]!
+      const cx = points[c]!
+      const cz = points[c + 2]!
+      if ((ax > side && bx > side && cx > side) || (ax < -side && bx < -side && cx < -side)) continue
+      if ((az > front && bz > front && cz > front) || (az < -front && bz < -front && cz < -front)) continue
+      const ay = points[a + 1]!
+      const by = points[b + 1]!
+      const cy = points[c + 1]!
+      if ((ay > high && by > high && cy > high) || (ay < low && by < low && cy < low)) continue
+      found.push(ax, ay, az, bx, by, bz, cx, cy, cz)
+    }
+  }
+  return found
+}
+
+/** The place under a hand is read in cells of 2 mm, from beside the palm and behind the wrist to past the fingertips. */
+const CELL = 0.002
+const [BED_X, BED_Z, BED_W, BED_L] = [-0.047, -0.03, 48, 106]
+/** A hand bends no more than in a curve of 11 cm. So much it falls away from a high place within one cell, and with the square of the way after it. */
+const FALL = CELL ** 2 / 0.22
+/** The high places that count in one row of the grid, and from where on each of them does. */
+const [_peaks, _from] = [new Int32Array(BED_L), new Float64Array(BED_L + 1)]
+/** From every place of a row the hand falls away to both sides. Gives the highest of all these curves in each cell (the lower envelope of Felzenszwalb, upside down). */
+function spread(rows: Float64Array, first: number, step: number, count: number, out: Float64Array): void {
+  let last = 0
+  _peaks[0] = 0
+  _from[0] = -Infinity
+  for (let i = 1; i < count; i++) {
+    const h = rows[first + i * step]!
+    let from = 0
+    for (;; last--) {
+      const k = _peaks[last]!
+      from = (rows[first + k * step]! - h) / (2 * FALL * (i - k)) + (i + k) / 2
+      if (from > _from[last]!) break
+    }
+    _peaks[++last] = i
+    _from[last] = from
+  }
+  for (let i = 0, n = 0; i < count; i++) {
+    while (n < last && _from[n + 1]! < i) n++
+    const k = _peaks[n]!
+    out[first + i * step] = rows[first + k * step]! - FALL * (i - k) ** 2
+  }
+}
+
+/**
+ * The height on which a hand rests, which lies at `ox`, `oz` on the crown and is turned by the angle of `sin` and `cos`. Each face under it is drawn once
+ * into a grid of heights, never lower than it is: a cell gets the highest place of the face within it. The hand lies on the highest places under it and
+ * bends as far as a hand can. So it bridges the hollows between the locks.
+ */
+function bedOf(faces: readonly number[], ox: number, oz: number, sin: number, cos: number): (x: number, z: number) => number {
+  const tops = new Float64Array(BED_W * BED_L).fill(-1)
+  for (let i = 0; i < faces.length; i += 9) {
+    const ax = ((faces[i]! - ox) * cos - (faces[i + 2]! - oz) * sin - BED_X) / CELL
+    const az = ((faces[i]! - ox) * sin + (faces[i + 2]! - oz) * cos - BED_Z) / CELL
+    const bx = ((faces[i + 3]! - ox) * cos - (faces[i + 5]! - oz) * sin - BED_X) / CELL
+    const bz = ((faces[i + 3]! - ox) * sin + (faces[i + 5]! - oz) * cos - BED_Z) / CELL
+    const cx = ((faces[i + 6]! - ox) * cos - (faces[i + 8]! - oz) * sin - BED_X) / CELL
+    const cz = ((faces[i + 6]! - ox) * sin + (faces[i + 8]! - oz) * cos - BED_Z) / CELL
+    const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5))
+    const x1 = Math.min(BED_W - 1, Math.floor(Math.max(ax, bx, cx) + 0.5))
+    const z0 = Math.max(0, Math.ceil(Math.min(az, bz, cz) - 0.5))
+    const z1 = Math.min(BED_L - 1, Math.floor(Math.max(az, bz, cz) + 0.5))
+    if (x0 > x1 || z0 > z1) continue
+    const ay = faces[i + 1]!
+    const by = faces[i + 4]!
+    const cy = faces[i + 7]!
+    const high = Math.max(ay, by, cy)
+    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az)
+    // A face that stands upright has no slope to go by, so all its cells get its highest place.
+    const flat = Math.abs(area) > 1e-3
+    const slopeX = flat ? ((by - ay) * (cz - az) - (cy - ay) * (bz - az)) / area : 0
+    const slopeZ = flat ? ((cy - ay) * (bx - ax) - (by - ay) * (cx - ax)) / area : 0
+    const more = (Math.abs(slopeX) + Math.abs(slopeZ)) * 0.5
+    const side = area < 0 ? -1 : 1
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (flat && (outside(ax, az, bx, bz, x, z, side) || outside(bx, bz, cx, cz, x, z, side) || outside(cx, cz, ax, az, x, z, side))) continue
+      const top = flat ? Math.min(high, ay + slopeX * (x - ax) + slopeZ * (z - az) + more) : high
+      if (top > tops[z * BED_W + x]!) tops[z * BED_W + x] = top
+    }
+  }
+  // From every high place the hand falls away to all sides: first across the hand, then along it.
+  const across = new Float64Array(tops.length)
+  const bed = new Float64Array(tops.length)
+  for (let z = 0; z < BED_L; z++) spread(tops, z * BED_W, 1, BED_W, across)
+  for (let x = 0; x < BED_W; x++) spread(across, x, BED_W, BED_L, bed)
+  return (x, z) => {
+    const [i, k] = [clamp((x - BED_X) / CELL, 0, BED_W - 1.001), clamp((z - BED_Z) / CELL, 0, BED_L - 1.001)]
+    const [i0, k0] = [Math.floor(i), Math.floor(k)]
+    const n = k0 * BED_W + i0
+    return lerp(lerp(bed[n]!, bed[n + 1]!, i - i0), lerp(bed[n + BED_W]!, bed[n + BED_W + 1]!, i - i0), k - k0) + 0.0006
+  }
+}
+/** Whether a whole cell of the grid lies on the outer side of an edge. */
+const outside = (ax: number, az: number, bx: number, bz: number, x: number, z: number, side: number): boolean =>
+  side * ((bx - ax) * (z - az) - (bz - az) * (x - ax)) < -0.5 * (Math.abs(bx - ax) + Math.abs(bz - az))
+
+/** The corners of the skin that a man can touch with his chest or his arms, seen from between his shoulders. */
+function nearPoints(skins: readonly Skin[], to: THREE.Matrix4): Float64Array {
+  const m = to.elements
+  const found: number[] = []
+  for (const { points } of skins) for (let i = 0; i < points.length; i += 3) {
+    const px = points[i]!
+    const pz = points[i + 2]!
+    const y = points[i + 1]! + m[13]!
+    if (y < -0.8 || y > 0.35) continue
+    const x = m[0]! * px + m[8]! * pz + m[12]!
+    const z = m[2]! * px + m[10]! * pz + m[14]!
+    if (Math.abs(x) < 0.8 && z < 0.1 && z > -0.8) found.push(x, y, z)
+  }
+  return Float64Array.from(found)
+}
+
+/** The ways an elbow can point: it hangs, or it goes out to the side or up. */
+const WAYS: readonly P3[] = [[0.55, -1, -0.45], [1, -0.4, -0.3], [1, 0.3, -0.2], [0.6, 1, 0]]
+/** How far the points stay from the line between `a` and `b`, as a share of the 6.5 cm that an arm and its sleeve need. 1 is enough. */
+function clearOf(points: Float64Array, a: THREE.Vector3, b: THREE.Vector3, aside: number, far: number): number {
+  const need = 0.065
+  const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z]
+  const long = dx * dx + dy * dy + dz * dz || 1
+  const [x0, x1] = [Math.min(a.x, b.x) - need, Math.max(a.x, b.x) + need]
+  const [y0, y1] = [Math.min(a.y, b.y) - need, Math.max(a.y, b.y) + need]
+  let least = need * need
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i]! - aside
+    const y = points[i + 1]!
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue
+    const z = points[i + 2]! + far
+    const k = clamp(((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / long, 0, 1)
+    least = Math.min(least, (a.x + k * dx - x) ** 2 + (a.y + k * dy - y) ** 2 + (a.z + k * dz - z) ** 2)
+  }
+  return Math.sqrt(least) / need
+}
+
+/**
+ * Both palms of `group`, a man in the frame of the stage, press on the head of `beast` (Vayikra 1:4; Menachos 93a), between its horns (Yoma 36a). The
+ * stage cannot know that head: a sculpt has another crown than the simple beast, and comes later. So the hands are laid on the skin that is shown, and
+ * bend with it. Then they go with the head as it breathes, and the sleeves follow them. The man stands where his arms are almost straight, for
+ * one leans with all his strength (Menachos 93a). `at`: where the hands would lie on the simple beast, in the world.
+ */
+function pressOn(c: Ctx, group: THREE.Group, beast: THREE.Object3D, at: THREE.Vector3, sleeve: THREE.Material): () => void {
+  const REACH = 0.5
+  const hands = ([-1, 1] as const).map((sx) => {
+    const b = new Bake()
+    openHand(b, c.M, c.G, sx)
+    const own = new THREE.Group()
+    b.flush(own, c.f.owned, `${c.f.id}:person`)
+    const mesh = own.children[0] as THREE.Mesh
+    const arm = new THREE.Mesh(new THREE.BufferGeometry(), sleeve)
+    arm.name = mesh.name
+    for (const m of [mesh, arm]) { m.matrixAutoUpdate = false; m.visible = false; group.add(m) }
+    return { sx, mesh, flat: mesh.geometry, arm, shoulder: new THREE.Vector3(sx * 0.178, 1.365, 0), wrist: new THREE.Vector3(), on: new THREE.Matrix4(), to: new THREE.Vector3() }
+  })
+  const free = (): void => { for (const { mesh, flat, arm } of hands) { arm.geometry.dispose(); if (mesh.geometry !== flat) mesh.geometry.dispose() } }
+  c.f.extra.push(free)
+  /** What the hands go with: the head of a sculpt, or the simple beast. */
+  let hold: THREE.Object3D | null = null
+  let skin: THREE.Object3D | null = null
+  const shown = (): boolean => {
+    let o = skin
+    while (o && o !== beast && o.visible) o = o.parent
+    return o === beast
+  }
+  const find = (): void => {
+    skin = hold = null
+    group.updateWorldMatrix(true, false)
+    beast.updateWorldMatrix(true, false)
+    // This one also brings the skin of a sculpt to its bones.
+    beast.updateMatrixWorld(true)
+    const [p, q] = [new THREE.Vector3(), new THREE.Vector3()]
+    const ahead = new THREE.Vector3(0, 0, 1).transformDirection(group.matrixWorld).setY(0).normalize()
+    const middle = at.clone()
+    const [left, right] = [beast.getObjectByName('ear_L'), beast.getObjectByName('ear_R')]
+    if (left && right) {
+      // Between the ears, along the way that the face looks.
+      middle.addVectors(left.getWorldPosition(p), right.getWorldPosition(q)).multiplyScalar(0.5)
+      p.sub(q).setY(0).normalize()
+      q.set(p.z, 0, -p.x)
+      ahead.copy(q.dot(ahead) < 0 ? q.negate() : q)
+    }
+    const aside = new THREE.Vector3(ahead.z, 0, -ahead.x)
+    // The skin that is shown: the corners of all meshes, `aside` of the middle, above it and `ahead` of it.
+    const crown = new THREE.Matrix4().makeBasis(aside, _u, ahead).setPosition(middle).invert()
+    const skins: Skin[] = []
+    let horned = false
+    beast.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh
+      // A mesh that only casts a shadow is no skin.
+      if (!mesh.isMesh || (mesh.material as THREE.Material).colorWrite === false) return
+      if (/horn/.test(mesh.name)) { horned = true; return }
+      skins.push({ points: pointsOf(mesh, crown), index: mesh.geometry.index })
+      skin ??= mesh
+    })
+    if (!skin) return
+    hold = beast.getObjectByName('head') ?? beast
+    // The palms lie side by side. Where there are horns they lie a little behind them, and the fingers go through between them.
+    const behind = horned ? -0.12 : -0.062
+    const wrists = new THREE.Vector3()
+    const under = facesUnder(skins)
+    for (const hand of hands) {
+      const [sin, cos] = [Math.sin(-hand.sx * 0.05), Math.cos(-hand.sx * 0.05)]
+      const [ox, oz] = [hand.sx * 0.0505, behind]
+      const bed = bedOf(under, ox, oz, sin, cos)
+      const geometry = hand.flat.clone()
+      const position = geometry.getAttribute('position')
+      const normal = geometry.getAttribute('normal')
+      for (let i = 0; i < position.count; i++) {
+        const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
+        const h = bed(x, Math.max(z, 0))
+        const [dx, dz] = [(bed(x + 0.004, Math.max(z, 0)) - bed(x - 0.004, Math.max(z, 0))) / 0.008, z > 0 ? (bed(x, z + 0.004) - bed(x, Math.max(0, z - 0.004))) / 0.008 : 0]
+        p.set(normal.getX(i) - dx * normal.getY(i), normal.getY(i), normal.getZ(i) - dz * normal.getY(i)).normalize()
+        normal.setXYZ(i, p.x, p.y, p.z)
+        position.setY(i, y + h)
+      }
+      geometry.computeBoundingSphere()
+      if (hand.mesh.geometry !== hand.flat) hand.mesh.geometry.dispose()
+      hand.mesh.geometry = geometry
+      // From the hand to the world, and from there to the head.
+      const z = aside.clone().multiplyScalar(sin).addScaledVector(ahead, cos)
+      const x = new THREE.Vector3(z.z, 0, -z.x)
+      hand.on.makeBasis(x, _u, z).setPosition(middle.clone().addScaledVector(aside, ox).addScaledVector(ahead, oz))
+      hand.wrist.set(0, bed(0, 0) + 0.05, -0.052)
+      wrists.addScaledVector(q.copy(hand.wrist).applyMatrix4(hand.on), 0.5)
+      hand.on.premultiply(new THREE.Matrix4().copy(hold!.matrixWorld).invert())
+    }
+    // He stands behind his hands, as far as his arms reach. Where the neck of the beast is in his way he stands beside it: he takes the nearest place in
+    // which neither his chest nor his sleeves (6.5 cm round the arm) go through its skin. Every step to the side brings him nearer to the Kohen who slaughters.
+    const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(_u, group.rotation.y)
+    const beside = new THREE.Vector3(1, 0, 0).applyAxisAngle(_u, group.rotation.y)
+    const chest = new THREE.Vector3(0, 1.365, 0).applyEuler(group.rotation)
+    const foot = group.position.y + group.parent!.getWorldPosition(p).y
+    const drop = wrists.y - foot - chest.y
+    const lean = chest.dot(forward) / chest.y
+    // The skin near him, from the middle between his shoulders: to his left, up and forward, as from a place `far` behind the wrists.
+    const toMe = new THREE.Matrix4().makeBasis(beside, _u, forward).setPosition(wrists.x, foot + chest.y, wrists.z).invert().multiply(crown.invert())
+    const about = nearPoints(skins, toMe)
+    const placeAt = (step: number): { aside: number; far: number; room: number; poles: P3[] } => {
+      const aside = step * 0.1
+      const far = Math.sqrt(Math.max(0.04, REACH * REACH - drop * drop - (0.13 + Math.abs(aside)) ** 2))
+      // How much room there is: 1 is enough. The chest is an oval, and an arm in its sleeve a rod.
+      let room = 1
+      for (let i = 0; i < about.length; i += 3) {
+        const x = about[i]! - aside
+        const y = about[i + 1]!
+        const z = about[i + 2]! + far
+        if (y < 0.1 && Math.abs(x) < 0.262) room = Math.min(room, Math.hypot(x / 0.262, (z - y * lean) / 0.204))
+      }
+      const poles = hands.map(({ sx }) => {
+        const [from, to] = [new THREE.Vector3(sx * 0.178, 0, 0), new THREE.Vector3(sx * 0.045 - aside, drop, far)]
+        // The elbow hangs, or it goes out to the side or up, if the neck is under it.
+        let [best, most] = [WAYS[0]!, -1]
+        for (const pole of WAYS) {
+          const elbow = elbowOf(from, to, sx, 0.3, 0.27, pole)
+          const least = Math.min(clearOf(about, from, elbow, aside, far), clearOf(about, elbow, elbow.clone().lerp(to, 0.75), aside, far))
+          if (least > most) [best, most] = [pole, least]
+          if (most >= 1) break
+        }
+        room = Math.min(room, most)
+        return best
+      })
+      return { aside, far, room, poles }
+    }
+    let place = placeAt(0)
+    for (const step of [1, -1, 2, -2, 3, -3]) {
+      if (place.room >= 1) break
+      const other = placeAt(step)
+      if (other.room > place.room) place = other
+    }
+    const { aside: step, far, poles } = place
+    p.copy(wrists).addScaledVector(forward, -far - chest.dot(forward)).addScaledVector(beside, step)
+    group.parent!.worldToLocal(p)
+    group.position.set(p.x, group.position.y, p.z)
+    group.updateMatrixWorld(true)
+    for (const hand of hands) {
+      group.worldToLocal(hand.to.copy(hand.wrist).applyMatrix4(hand.on).applyMatrix4(hold.matrixWorld))
+      hand.arm.geometry.dispose()
+      hand.arm.geometry = sculptedSleeveGeo(hand.shoulder, elbowOf(hand.shoulder, hand.to, hand.sx, 0.3, 0.27, poles[hands.indexOf(hand)]), hand.to, hand.sx)
+      hand.mesh.visible = hand.arm.visible = true
+    }
+  }
+  const toMan = new THREE.Matrix4()
+  const [was, now, turn, size] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()]
+  return () => {
+    if (!shown()) find()
+    if (!hold) return
+    hold.updateWorldMatrix(true, false)
+    group.updateWorldMatrix(true, false)
+    toMan.copy(group.matrixWorld).invert().multiply(hold.matrixWorld)
+    for (const { mesh, arm, on, wrist, shoulder, to } of hands) {
+      mesh.matrix.multiplyMatrices(toMan, on)
+      // The sleeve turns about the shoulder, and reaches to the wrist.
+      was.subVectors(to, shoulder)
+      now.copy(wrist).applyMatrix4(mesh.matrix).sub(shoulder)
+      const k = now.length() / was.length()
+      turn.setFromUnitVectors(was.normalize(), now.normalize())
+      arm.matrix.compose(was.copy(shoulder).applyQuaternion(turn).multiplyScalar(-k).add(shoulder), turn, size.setScalar(k))
+      mesh.matrixWorldNeedsUpdate = arm.matrixWorldNeedsUpdate = true
+    }
+  }
 }
 
 /**
@@ -1727,7 +2093,9 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     l: o.handL ? o.handL.clone().applyMatrix4(inv) : rest.l,
   }
   const wristR = hands.r.clone()
-  for (const side of o.noArms ? [] : (['r', 'l'] as const)) {
+  // The sculpts lay their own palms on a beast (`handsOn`). He who wears the dress of our time has no sculpt.
+  const presses = modernOwner && Boolean(o.handsOn)
+  for (const side of o.noArms || presses ? [] : (['r', 'l'] as const)) {
     const sx = side === 'r' ? -1 : 1
     const shoulder = v(sx * 0.178, 1.365, 0)
     const hand = hands[side]
@@ -1759,7 +2127,8 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   if (o.palm === 'down') lookAtHands(look, hands.r, hands.l)
   // On Yom Tov of the third House the owners wear the dress of our time, which the sculpts do not have.
   if (!modernOwner) c.beasts?.human?.({ group, kohen: Boolean(o.kohen), body, pose, look, ownHandR: Boolean(o.ownHandR), ...(o.slope ? { ground: groundAbout(group, o.slope, pose) } : {}), ...(o.handsOn ? { handsOn: o.handsOn } : {}), ...(o.sculptAside ? { sculptAt: o.sculptAside.clone().applyAxisAngle(_u, -o.yaw).toArray() } : {}) })
-  return { group, pose, body, look }
+  const press = presses ? pressOn(c, group, o.handsOn!, hands.r.clone().add(hands.l).multiplyScalar(0.5).applyMatrix4(group.matrixWorld), sleeveMat) : undefined
+  return { group, pose, body, look, ...(press ? { press } : {}) }
 }
 
 /** A person who faces `to`. */
@@ -2076,14 +2445,16 @@ interface AnimatedKohen {
 }
 
 const WAIST = 0.95
+/** From here up, bent knees lower all of him alike. */
+const HIPS = 0.8
 /** Where a point of a man (in his own frame) comes to when he bends forward from the waist by `angle`: the legs stay upright. */
 function bentPoint(p: THREE.Vector3, angle: number): { at: THREE.Vector3; turn: number } {
   const turn = angle * smoothstep(p.y, WAIST - 0.17, WAIST + 0.17)
   const [y, z, sin, cos] = [p.y - WAIST, p.z, Math.sin(turn), Math.cos(turn)]
   return { at: new THREE.Vector3(p.x, WAIST + y * cos - z * sin, y * sin + z * cos), turn }
 }
-/** Bend the baked body of a man forward from the waist. The geometries are his own. */
-function bendAtWaist(man: THREE.Group, angle: number): void {
+/** Bend the baked body of a man forward from the waist, and his knees, so that he is lower by `knees` metres. The geometries are his own. */
+function bendAtWaist(man: THREE.Group, angle: number, knees = 0): void {
   const p = new THREE.Vector3()
   for (const o of man.children) {
     if (!(o instanceof THREE.Mesh)) continue
@@ -2091,7 +2462,7 @@ function bendAtWaist(man: THREE.Group, angle: number): void {
     const normal = o.geometry.getAttribute('normal') as THREE.BufferAttribute
     for (let i = 0; i < position.count; i++) {
       const { at, turn } = bentPoint(p.fromBufferAttribute(position, i), angle)
-      position.setXYZ(i, at.x, at.y, at.z)
+      position.setXYZ(i, at.x, at.y - knees * clamp(at.y / HIPS, 0, 1), at.z)
       const [ny, nz, sin, cos] = [normal.getY(i), normal.getZ(i), Math.sin(turn), Math.cos(turn)]
       normal.setXYZ(i, normal.getX(i), ny * cos - nz * sin, ny * sin + nz * cos)
     }
@@ -2101,9 +2472,11 @@ function bendAtWaist(man: THREE.Group, angle: number): void {
 /**
  * A standing Kohen with live two-bone IK arms, wrist bridges, hands, and grip sockets that follow
  * arbitrary targets in the space of `into` every frame (used for Bedikas HaSakin, Shechitah, Kabbalah, Hefsheit,
- * Nituach, Hadachah, Melichah, and tending the Ma'arachah). `bend` bends him forward from the waist, for work low before him.
+ * Nituach, Hadachah, Melichah, and tending the Ma'arachah). `bend` bends him forward from the waist, for work low before him. The simple body has no
+ * neck that holds the face up against that, as the sculpt has. Where its head would come too far forward, it takes `stoop` instead: a smaller bend, and
+ * bent knees, which make it lower by some metres.
  */
-function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' | 'carry'> & { baseLean?: number; yaw?: number; bend?: number }, into: THREE.Group): AnimatedKohen {
+function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' | 'carry'> & { baseLean?: number; yaw?: number; bend?: number; stoop?: { bend: number; knees: number } }, into: THREE.Group): AnimatedKohen {
   const { M, G } = c
   const baseLean = o.baseLean ?? o.lean ?? 0
   const baseYaw = o.yaw ?? 0
@@ -2111,7 +2484,8 @@ function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' 
   const bend = o.bend ?? 0
   pose.bend = bend
   pose.rightPalm = pose.leftPalm = o.palm ?? 'in'
-  if (bend) bendAtWaist(group, bend)
+  const stoop = o.stoop ?? { bend, knees: 0 }
+  if (stoop.bend) bendAtWaist(group, stoop.bend, stoop.knees)
   const rightGrip = new THREE.Group()
   rightGrip.name = `${c.f.id}:gripR`
   const leftGrip = new THREE.Group()
@@ -2121,7 +2495,7 @@ function animatedKohen(c: Ctx, o: Omit<PersonOpts, 'noArms' | 'handR' | 'handL' 
 
   const armParts = ([-1, 1] as const).map((sx) => ({
     sx,
-    shoulder: bentPoint(new THREE.Vector3(sx * 0.195, 1.365, 0), bend).at,
+    shoulder: bentPoint(new THREE.Vector3(sx * 0.195, 1.365, 0), stoop.bend).at.sub(new THREE.Vector3(0, stoop.knees, 0)),
     shoulderBall: makeDynamicMesh(c, M.robe, G.sphere, group, sx < 0 ? 'shoulderR' : 'shoulderL'),
     upper: makeDynamicMesh(c, M.robe, G.cyl, group, sx < 0 ? 'upperR' : 'upperL'),
     elbowBall: makeDynamicMesh(c, M.robe, G.sphere, group, sx < 0 ? 'elbowR' : 'elbowL'),
@@ -2516,12 +2890,13 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const owner = big ? m3([spot[0] + 0.82, spot[1], spot[2] + 2.05]) : local(0.36, 0, 0.47)
   const ownerYaw = -Math.PI / 2
   const ownerLean = big ? 0.16 : 0.18
-  person(c, {
+  const leaning = person(c, {
     at: owner, yaw: ownerYaw, lean: ownerLean,
     handR: clampReach(owner, ownerYaw, ownerLean, -1, poll.clone().add(new THREE.Vector3(0.0, 0.03, -0.05))),
     handL: clampReach(owner, ownerYaw, ownerLean, 1, poll.clone().add(new THREE.Vector3(0.0, 0.02, 0.06))),
     palm: 'down', handsOn: bull,
-  }, f.crew.g).group.name = plan.elders ? 'elder' : 'owner'
+  }, f.crew.g)
+  leaning.group.name = plan.elders ? 'elder' : 'owner'
   if (plan.elders) {
     // The two others wait their turn east of the one who leans: they lean one after another, not together.
     for (const [x, z] of [[1.2, 0.72], [1.26, 1.4]] as const) {
@@ -2563,19 +2938,21 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
 
   // Realistic: articulated shochet performing Bedikas HaSakin + smooth Holachah VeHava'ah with forged Chalaf,
   // and articulated blood-receiver performing Kabbalah with animated blood stream into rising Mizrak & anti-congeal swirl.
-  // The head looks west, so both stand south of it, on the side of the throat, and leave the head and the hands on it open to the west.
-  const shochet = big ? local(0.06, 0, 1.55) : local(0.05, 0, 1.07)
+  // The head looks west, so both stand south of it, on the side of the throat, and leave the head and the hands on it open to the west, where the eye is.
+  // At the bull the shochet stands far enough to the west for the sleeve of the owner to pass him.
+  // At the small lamb they come close, so the shochet stands a hand's breadth farther from him who receives, and not so far to the east that he touches the owner.
+  const shochet = big ? local(0.01, 0, 1.55) : local(0.15, 0, 1.14)
   const shochetYaw = facing(shochet, neck)
-  const shochetRig = animatedKohen(c, { at: shochet, yaw: shochetYaw, baseLean: 0.03, bend: big ? 0.42 : 0.8 }, f.realistic.g)
+  const shochetRig = animatedKohen(c, { at: shochet, yaw: shochetYaw, baseLean: 0.03, bend: big ? 0.42 : 0.66, ...(big ? {} : { stoop: { bend: 0.6, knees: 0.14 } }) }, f.realistic.g)
   const chalafGroup = makePropGroup(c, 'chalaf', (b) => buildChalaf(c, b))
   shochetRig.rightGrip.add(chalafGroup)
 
   // The bowl is held close under the cut, so that the blood runs straight into the vessel (Zevachim 25a), and clear of the jaw and of the breast.
-  // He who receives stands as near to it as his arms need.
+  // He who receives stands as near to it as his arms need, and his head stays clear of the head of the beast and of the hands on it.
   const under = big ? new THREE.Vector3(-0.12, -0.32, 0.03) : new THREE.Vector3(-0.12, -0.2, 0.06)
-  const receiver = neck.clone().add(under).add(new THREE.Vector3(-0.45, 0, 0.2)).setY(spot[1] * A)
+  const receiver = neck.clone().add(under).add(big ? new THREE.Vector3(-0.53, 0, 0.19) : new THREE.Vector3(-0.45, 0, 0.2)).setY(spot[1] * A)
   const receiverYaw = facing(receiver, neck.clone().add(under))
-  const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.03, bend: big ? 0.8 : 0.95, palm: 'cup' }, f.realistic.g)
+  const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.03, bend: big ? 0.8 : 0.95, palm: 'cup', stoop: { bend: 0.4, knees: big ? 0.18 : 0.22 } }, f.realistic.g)
   const mizrakMetal = c.s.stone || c.s.era === 'bayis_rishon' ? M.gold : M.bronze
   const heldMizrak = makePropGroup(c, 'kabbalah-mizrak', (b) => mizrak(c, b, new THREE.Vector3(), { metal: mizrakMetal }))
   f.realistic.g.add(heldMizrak)
@@ -2592,7 +2969,7 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const fillY = (): number => lerp(0.021, 0.076, fill)
   const surface = new THREE.Vector3()
   /** Where he holds it before and after: nearer to himself, and clear of the beast. */
-  const swirlPos = neck.clone().add(under).add(new THREE.Vector3(-0.17, 0.04, 0.12))
+  const swirlPos = neck.clone().add(under).add(big ? new THREE.Vector3(-0.19, 0.04, 0.07) : new THREE.Vector3(-0.17, 0.04, 0.12))
   const catchPos = new THREE.Vector3()
   const recSide = new THREE.Vector3(Math.cos(receiverYaw), 0, -Math.sin(receiverYaw))
   const shoSide = new THREE.Vector3(Math.cos(shochetYaw), 0, -Math.sin(shochetYaw))
@@ -2614,8 +2991,9 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
     const handR = new THREE.Vector3()
     const handL = new THREE.Vector3()
     if (u < 0.2) {
-      const check = Math.sin((u / 0.2) * Math.PI * 2) * 0.08
-      handR.copy(shochet).add(new THREE.Vector3(0, 1.12, 0)).addScaledVector(shoFwd, 0.34).addScaledVector(shoSide, -0.1)
+      // Before a small beast he holds the knife nearer to himself, clear of the hands on its head.
+      const check = Math.sin((u / 0.2) * Math.PI * 2) * (big ? 0.08 : 0.05)
+      handR.copy(shochet).add(new THREE.Vector3(0, 1.12, 0)).addScaledVector(shoFwd, big ? 0.34 : 0.3).addScaledVector(shoSide, -0.1)
       handL.copy(handR).addScaledVector(shoFwd, 0.14 + check).add(new THREE.Vector3(0, 0.02, 0))
     } else if (u < 0.48) {
       const stroke = Math.sin(((u - 0.2) / 0.28) * Math.PI * 2)
@@ -2650,6 +3028,7 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   }
   tick(0)
   f.ticks.push(tick)
+  if (leaning.press) f.ticks.push(leaning.press)
 
   // Kabbalah: the blood runs from the throat straight into the held Mizrak in one stream, and none of it falls on the floor (Zevachim 25a).
   // It comes in beats, which grow weaker, and the surface in the bowl ripples while it runs.
@@ -2926,14 +3305,15 @@ function buildAsham(c: Ctx): void {
   }
   // The owner stands east of the head and faces west, with both hands between the horns. Yoma 36a; Rambam, Ma'aseh HaKorbanos 3:13-14.
   const owner = poll.clone().setY(spot[1] * A).add(new THREE.Vector3(0.56, 0, 0))
-  person(c, {
+  const { press } = person(c, {
     at: owner, yaw: -Math.PI / 2, lean: 0.16,
     handR: poll.clone().add(new THREE.Vector3(0.02, 0.05, -0.035)),
     handL: poll.clone().add(new THREE.Vector3(0.02, 0.05, 0.035)),
     palm: 'down', handsOn: ram,
   }, f.crew.g)
-  // A Kohen waits south of the head with a clean bowl: the slaughter comes directly after the Semichah. Menachos 93a.
-  const receiver = at(0.3, 0, 1.1)
+  if (press) f.ticks.push(press)
+  // A Kohen waits south of the head with a clean bowl: the slaughter comes directly after the Semichah. Menachos 93a. The bowl stays clear of the horn.
+  const receiver = at(0.375, 0, 1.194)
   const receiverYaw = facing(receiver, at(-0.18, 0, 0.5))
   const bowlLocal = new THREE.Vector3(0, 0.9, 0.38)
   const gripAt = (x: number) => new THREE.Vector3(x, 0.96, 0.38).applyAxisAngle(_u, receiverYaw).add(receiver)

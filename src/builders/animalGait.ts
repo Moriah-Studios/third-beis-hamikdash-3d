@@ -43,6 +43,11 @@ export const WINGS_PER_SECOND = 5.2;
 const MAX_STRIDES_PER_SECOND = 3.4;
 /** From the fetlock forward to the tip of the hoof, as a share of the height of the fetlock. */
 const TOE = 0.6;
+/**
+ * With its muzzle at the ground an animal looks no further to the side than this, in radians from straight ahead: its lasting turn and its glances
+ * together. Beyond it the head would go through its own foreleg, or a horn through the chest.
+ */
+const GRAZE_LOOK = 1.15;
 /** A pecking bird bends at the neck and holds its face back a little, so that the beak comes down first, and not the comb. */
 const LIFT_CHIN = -0.38;
 const X = new THREE.Vector3(1, 0, 0);
@@ -403,14 +408,21 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
       const graze = mode === 'graze' ? 1 : 0;
       const still = free * (1 - blend * 0.6);
       const look = still * (0.13 * glance(t, 5.3, 1.4, seed) + 0.025 * wave(t * 0.13));
-      const nod = still * (0.03 * wave(t * 0.35 + 0.2) + 0.05 * pulse(t, 9.1, 1.6, seed + 3));
+      // The head of one that grazes is down already. Lower still, the beard of a goat would go into its chest.
+      const nod = graze ? 0 : still * (0.03 * wave(t * 0.35 + 0.2) + 0.05 * pulse(t, 9.1, 1.6, seed + 3));
       const swing = blend * free * lerp(0.05, 0.025, trotting) * wave(cycle * 2 + 0.55);
       const ahead = -sculptedYaw * blend * free;
-      turnJoint(neck, nod * 0.6 + swing + graze * (1.02 + 0.03 * wave(t * 0.21)), headTurn + (look + ahead) * 0.55);
+      // How far the head is turned for good, and how far it goes beyond that. One that is at the limit does not glance further to that side.
+      const most = graze ? GRAZE_LOOK : Infinity;
+      const turned = clamp(headTurn, -most - sculptedYaw, most - sculptedYaw);
+      const aside = clamp(look + ahead, -most - sculptedYaw - turned, most - sculptedYaw - turned);
+      turnJoint(neck, nod * 0.6 + swing + graze * (1.02 + 0.03 * wave(t * 0.21)), turned + aside * 0.55);
       neck.bone.scale.setScalar(1 / breath);
-      turnJoint(head, nod * 0.7 - swing * 0.9 + graze * (0.12 + 0.05 * wave(t * 1.1)), (look + ahead) * 0.45, look * 0.12);
-      const flickL = pulse(t, 4.7, 0.34, seed + 11) + 0.7 * pulse(t, 7.9, 0.26, seed + 12);
-      const flickR = pulse(t, 5.9, 0.34, seed + 13) + 0.7 * pulse(t, 7.9, 0.26, seed + 12);
+      turnJoint(head, nod * 0.7 - swing * 0.9 + graze * (0.12 + 0.05 * wave(t * 1.1)), aside * 0.45, (aside - ahead) * 0.12);
+      // Each ear flicks by itself, and now and then both flick. The two do not add up, or the ear would go into the head.
+      const both = 0.7 * pulse(t, 7.9, 0.26, seed + 12);
+      const flickL = Math.max(pulse(t, 4.7, 0.34, seed + 11), both);
+      const flickR = Math.max(pulse(t, 5.9, 0.34, seed + 13), both);
       turnJoint(earL, 0.1 * wave(t * 0.17), 0.32 * flickL, flap * flickL);
       turnJoint(earR, 0.1 * wave(t * 0.17 + 0.3), -0.32 * flickR, -flap * flickR);
       // A bull swings his tail at flies, a goat wags it in short bursts, and the fat tail of a sheep only follows its steps.

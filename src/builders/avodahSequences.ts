@@ -4144,7 +4144,6 @@ export function buildAvodahSequences(
     const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
     if (cloud?.group.visible) cloud.update(elapsed);
-    if (korban?.group.visible) korban.update(elapsed);
     // A calm breath, at most a few millimetres. A sculpt with bones breathes by itself.
     if (bull?.visible) bull.scale.x = animalMgr.isRigged(bull) ? 1 : 1 + 0.008 * Math.sin(elapsed * 1.5);
     if (goats?.visible) for (let i = 0; i < goats.children.length; i++) {
@@ -4152,6 +4151,8 @@ export function buildAvodahSequences(
       goat.scale.x = animalMgr.isRigged(goat) ? 1 : 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
     }
     animalMgr.update(elapsed);
+    // After the animals: hands that lie on the head of one go where that head is now, also when the clock jumps.
+    if (korban?.group.visible) korban.update(elapsed);
     for (let i = 0; i < leaning.length; i++) pressHands(leaning[i]!);
     humanMgr.update(elapsed);
   };
