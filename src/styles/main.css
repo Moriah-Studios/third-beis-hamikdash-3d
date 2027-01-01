@@ -9864,6 +9864,62 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   body:not(.has-playthrough-walk) .hud[dir='rtl'] .hud-pad { left: calc(var(--hud-rail-w) + max(12px, var(--safe-inline-end)) + 214px); }
 }
 
+/* Feedback: on the rail of a wide screen, in the dock of a phone, and first in Settings. Gold sets it apart from the views. */
+.hud .hud-feedback {
+  border: 1px solid rgba(224, 190, 90, 0.42);
+  background: rgba(224, 190, 90, 0.08);
+  color: var(--hud-ivory);
+}
+.hud .hud-feedback svg { flex: none; color: var(--hud-gold); }
+.hud .hud-feedback:hover {
+  border-color: var(--hud-gold);
+  background: rgba(224, 190, 90, 0.18);
+}
+.hud-rail .hud-feedback .hud-rail-label { white-space: normal; overflow-wrap: anywhere; }
+/* The Spanish word is one long one. */
+.hud:lang(es) .hud-rail .hud-feedback { padding-inline: 0; font-size: 0.6875rem; }
+.hud .hud-modes-float .hud-feedback {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  margin-inline-start: 3px;
+  white-space: nowrap;
+}
+.hud [data-panel='settings'] .hud-extras > .hud-feedback {
+  min-height: 44px;
+  border-color: rgba(224, 190, 90, 0.62);
+  background: rgba(224, 190, 90, 0.12);
+  font-weight: 600;
+}
+.hud [data-panel='settings'] .hud-extras > .hud-feedback:hover {
+  border-color: var(--hud-gold);
+  background: rgba(224, 190, 90, 0.2);
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .hud .hud-rail .hud-feedback { display: none; }
+  .hud .hud-modes-float .hud-feedback { display: inline-flex; }
+  /* Both halves of the dock in one line. Left to their baselines, the icons stand higher than the words. */
+  .hud-modes-float .hud-modes { vertical-align: top; }
+}
+/* The bar of a reviewer takes this place on a small phone held sideways. Feedback is first in Settings there as well. */
+@media (max-width: 840px) and (max-height: 500px) {
+  body:has(.ir-pill:not([hidden])) .hud .hud-modes-float .hud-feedback { display: none; }
+}
+/* No room for the word on the narrowest phones, nor for the long Spanish and Russian ones on any phone held upright. */
+@media (max-width: 379px) {
+  .hud .hud-modes-float .hud-feedback { width: 44px; padding: 0; }
+  .hud .hud-modes-float .hud-feedback-label { display: none; }
+}
+@media (max-width: 439px) {
+  .hud:is(:lang(es), :lang(ru)) .hud-modes-float .hud-feedback { width: 44px; padding: 0; }
+  .hud:is(:lang(es), :lang(ru)) .hud-modes-float .hud-feedback-label { display: none; }
+}
+@media (max-width: 339px) {
+  .hud .hud-modes-float .hud-modes button:not(.hud-listen, .hud-feedback) { padding-inline: 7px; }
+}
+
 /* Hide redundant settings labels inside Views/Settings where mobile portrait had old grid rules */
 @media (max-width: 820px) and (min-height: 501px) {
   .hud .hud-drawer [data-panel='settings'] .hud-menu {

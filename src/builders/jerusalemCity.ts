@@ -109,6 +109,8 @@ export interface JerusalemCityController {
   setPresentOnly(presentOnly: boolean): void;
   setShowPresentDayReligiousLandmarks(show: boolean): void;
   setQuality(quality: QualityPreset): void;
+  /** Show or hide the people in the streets, in every era. The choice outlasts a change of era. */
+  setPilgrimsVisible(visible: boolean): void;
   /** `viewer`: the eye in the world. A capture has none, and then the camera counts. */
   update(elapsed: number, viewer?: THREE.Vector3): void;
   dispose(): void;
@@ -5299,6 +5301,7 @@ export function buildJerusalemCity(
   };
 
   let ridgePilgrims: THREE.Group | undefined;
+  let pilgrimsVisible = true;
   // Circling Jerusalem Doves
   const doves = buildCirclingDoves();
   group.add(doves.mesh);
@@ -5503,6 +5506,7 @@ export function buildJerusalemCity(
     tunnel.setEra(era);
     landmarks.setVisibility(showAncientLandmarks, era, registerLazySubtree);
     const previousBatch = pilgrims.group.children[0];
+    pilgrims.setShown(pilgrimsVisible);
     pilgrims.setModernAerialVisible(aerialActive || !showAncientLandmarks);
     pilgrims.setEra(era);
     if (pilgrims.group.visible && pilgrims.group.children[0] !== previousBatch) {
@@ -5527,7 +5531,7 @@ export function buildJerusalemCity(
     if (tabernaeHighGroup) tabernaeHighGroup.visible = showHerodian && (quality === 'high' || quality === 'ultra');
     herodianCityGroup.visible = showHerodian && !isReplaced();
 
-    const showRidgePilgrims = show && isRishon;
+    const showRidgePilgrims = show && isRishon && pilgrimsVisible;
     if (showRidgePilgrims && !ridgePilgrims) {
       ridgePilgrims = buildPilgrims(
         'city-pilgrim-stream-ridge',
@@ -5582,6 +5586,11 @@ export function buildJerusalemCity(
     },
     setShowPresentDayReligiousLandmarks(show: boolean) {
       showPresentDayReligiousLandmarks = show;
+      syncVisibility();
+    },
+    setPilgrimsVisible(visible: boolean) {
+      if (pilgrimsVisible === visible || disposed) return;
+      pilgrimsVisible = visible;
       syncVisibility();
     },
     setQuality(next: QualityPreset) {

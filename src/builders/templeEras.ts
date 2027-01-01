@@ -109,9 +109,17 @@ export interface TempleErasController {
   readonly ready: Promise<void>;
   group: THREE.Group;
   setEra: (era: TempleEraId) => void;
+  /**
+   * What Settings shows: the men of the service (the copied stations and the Kohen Gadol of the era), and everyone else.
+   * The actors of a guided sequence, a festival or a story are not of these.
+   */
+  setPeopleShown: (kohanim: boolean, others: boolean) => void;
   /** Optional hint for callers that know the destination before a synchronous switch. */
   prefetchEra?: (era: TempleEraId) => Promise<void>;
-  /** Whether an era's 3D geometry is currently resident in memory (`bayis_shlishi` is managed by main.ts and returns true). */
+  /**
+   * Whether an era's 3D geometry is currently resident in memory (`bayis_shlishi` is managed by main.ts and returns true).
+   * False as well for an era that was built before the men of the Third model had loaded: the next `setEra` builds it with them.
+   */
   hasBuilt: (era: TempleEraId) => boolean;
   getEra: () => TempleEraId;
   update: (elapsed: number) => void;
@@ -141,8 +149,8 @@ export interface TempleErasOptions {
   persistentGeometryCache?: boolean;
   /** Faces and cloth of the Kohen Gadol. Without them the eras have no Kohen Gadol. */
   skinMaps?: PhotorealisticSkinMaps;
-  /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. */
-  kohanimGroup?: THREE.Group;
+  /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. Read anew for every era. */
+  readonly kohanimGroup?: THREE.Group;
   /**
    * Takes the excavation exhibits. They stand on surveyed ground in world metres, so this group must not take the scale
    * of the amah as the rest of the Temple does. Without it they stay inside their era.
@@ -1631,7 +1639,11 @@ class Kit {
 // ---------------------------------------------------------------------------
 
 /** Marks that the builders of the Third model leave for `engine/visibility.ts`, which does not cover the earlier eras. */
-interface Marks { detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string }
+interface Marks {
+  detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string;
+  /** The mesh gets new geometry while the era stands, so a coarser copy would go on showing the old one. */
+  rebuilt?: boolean;
+}
 const marksOf = (o: THREE.Object3D): Marks => o.userData as Marks;
 const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true;
 
@@ -2125,7 +2137,8 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
   root.updateWorldMatrix(true, true);
   const found: THREE.Mesh[] = [];
   const search = (o: THREE.Object3D): void => {
-    if ((o as THREE.LOD).isLOD || (o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh || marksOf(o).shadowOnly) return;
+    if ((o as THREE.LOD).isLOD || (o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh
+      || marksOf(o).shadowOnly || marksOf(o).rebuilt) return;
     if (isMesh(o)) found.push(o);
     o.children.forEach(search);
   };
@@ -2571,6 +2584,8 @@ class Crowd {
   finish(into: THREE.Object3D, joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[]): void {
     if (this.places.length) {
       this.caster = shadowOf(MAN_SHADOW, this.places);
+      // Draw this mesh itself. Of a batch with empty places the engine draws a copy, and that would keep the men of now.
+      this.caster.userData.essentialShadow = true;
       this.caster.userData.__eraSharedGeo = true;
       into.add(this.caster);
     }
@@ -2646,6 +2661,7 @@ class Crowd {
     }
     const batch = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat);
     batch.name = 'distant-era-figures-batch';
+    marksOf(batch).rebuilt = true;
     batch.castShadow = false;
     batch.receiveShadow = true;
     batch.visible = false;
@@ -2924,6 +2940,8 @@ const roundBranch: BranchPath = ({ start, end }) => new RoundBranch(start, end);
 // One era under construction
 // ---------------------------------------------------------------------------
 
+interface PeopleShown { kohanim: boolean; others: boolean }
+
 interface BuiltEra {
   group: THREE.Group;
   /** The part of `group` that takes the place of the hills of Yerushalayim, if the era was elsewhere. */
@@ -2941,8 +2959,8 @@ interface BuiltEra {
   borrowedStations: ReadonlySet<string>;
   /** While a guided sequence shows its own Kohen Gadol, the one of the era stands aside. */
   setHoldGadol: (hold: boolean) => void;
-  /** Hide the copies of the stations in `dormant`, and the Kohen Gadol when his Avodah is not at this hour. */
-  syncAvodah: (dormant: ReadonlySet<string>) => void;
+  /** Hide the copies of the stations in `dormant`, the Kohen Gadol when his Avodah is not at this hour, and whom Settings hides. */
+  syncAvodah: (dormant: ReadonlySet<string>, shown: PeopleShown) => void;
   /** World-space position of a station copy (or the era's Kohen Gadol). */
   getStationWorldPos: (stationId: string, out: THREE.Vector3) => boolean;
   /** Thoroughly dispose all era-owned geometries, InstancedMeshes, lights, and era-specific materials. */
@@ -3071,8 +3089,11 @@ export class Workshop {
   private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
   private readonly borrowedStations = new Set<string>();
   /** Every copy of a station, so that one at the wrong hour of the day can be taken away from all its places. */
-  private readonly doubles: { station: string; group: THREE.Group; body: Man | null; reading?: (options: ShittahOptions) => boolean }[] = [];
+  private readonly doubles: { station: string; group: THREE.Group; body: Man | null; reading?: (options: ShittahOptions) => boolean; visitor?: boolean }[] = [];
   private dormant: ReadonlySet<string> = new Set();
+  private shown: PeopleShown = { kohanim: true, others: true };
+  /** The shade under the feet of the singers on the steps, which is there only with them. */
+  singerShade: THREE.Material | null = null;
   private readonly ownedEffects: THREE.Object3D[] = [];
   readonly ownedTextures: THREE.Texture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -3126,7 +3147,7 @@ export class Workshop {
       rig.root.rotation.y = WEST;
       tagSource(rig.root, levi ? source : 'givon_bamah_gedolah');
       this.group.add(rig.root);
-      this.doubles.push({ station: levi ? 'music-1-1' : 'blessing-1', group: rig.root, body: null });
+      this.doubles.push({ station: levi ? 'music-1-1' : 'blessing-1', group: rig.root, body: null, visitor: !levi });
       return rig;
     };
     const singer = figure('givon-song', -47, -9, 42, true);
@@ -3629,22 +3650,27 @@ export class Workshop {
     return group;
   }
 
-  /** Show only the stations whose Avodah is at this hour. Stations in `dormant` are taken away, with their shadows. */
-  syncAvodah(dormant: ReadonlySet<string>): void {
+  /** Show only the stations whose Avodah is at this hour, and that Settings shows. The others are taken away, with their shadows. */
+  syncAvodah(dormant: ReadonlySet<string>, shown: PeopleShown): void {
     this.dormant = dormant;
+    this.shown = shown;
     let changed = false;
-    for (const { station, group, body, reading } of this.doubles) {
-      const avodahActive = !dormant.has(station) && (reading?.(this.lastShittah) ?? true);
+    let singing = false;
+    for (const { station, group, body, reading, visitor } of this.doubles) {
+      // A story or a sequence that ends brings back only whom it finds active, so nobody returns whom Settings has hidden.
+      const avodahActive = (visitor ? shown.others : shown.kohanim) && !dormant.has(station) && (reading?.(this.lastShittah) ?? true);
       group.userData.avodahActive = avodahActive;
       const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);
+      singing ||= !away && station.startsWith('music-');
       if (group.visible === !away && (!body || body.isParked === away)) continue;
       group.visible = !away;
       body?.park(away);
       changed = true;
     }
     if (changed) this.crowd.rebuildBatch();
+    if (this.singerShade) this.singerShade.visible = singing;
     if (this.kohenGadol) {
-      const gadolActive = !dormant.has('gadol');
+      const gadolActive = shown.kohanim && !dormant.has('gadol');
       this.kohenGadol.userData.avodahActive = gadolActive;
       this.kohenGadol.visible = !this.holdGadol && gadolActive && !this.kohenGadol.userData.storyHidden && !this.kohenGadol.userData.festivalHidden;
     }
@@ -3996,7 +4022,7 @@ export class Workshop {
     }
     for (const hook of this.shittahHooks) hook(options);
     // Some men stand in another place with another reading.
-    this.syncAvodah(this.dormant);
+    this.syncAvodah(this.dormant, this.shown);
   }
 
   finish(): BuiltEra {
@@ -4229,7 +4255,7 @@ export class Workshop {
       applyShittah: (options) => this.applyShittah(options),
       kohenGadol: this.kohenGadol,
       borrowedStations: this.borrowedStations,
-      syncAvodah: (dormant) => this.syncAvodah(dormant),
+      syncAvodah: (dormant, shown) => this.syncAvodah(dormant, shown),
       setHoldGadol: (hold) => { this.holdGadol = hold; this.syncCrimsonInspection(); },
       getStationWorldPos: (stationId, out) => {
         if (stationId === 'gadol') {
@@ -17398,7 +17424,7 @@ function buildSheni(store: Store): BuiltEra {
   const rgba = new THREE.BufferAttribute(new Float32Array(contact.attributes.position!.count * 4), 4);
   rgba.setW(0, 0.65);
   contact.setAttribute('color', rgba);
-  const shade = w.ownMaterial(new THREE.MeshBasicMaterial({
+  const shade = w.singerShade = w.ownMaterial(new THREE.MeshBasicMaterial({
     name: 'Nikanor contact shade', vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
@@ -18423,6 +18449,19 @@ export function buildTempleEras(
   let shittah: ShittahOptions = DEFAULT_SHITTAH;
   let rishonBroadWall = true;
   let sequenceActive = false;
+  const people: PeopleShown = { kohanim: true, others: true };
+  /** The eras that were built while the men of the Third model had not loaded, so that nobody could be copied. */
+  const unpeopled = new WeakSet<BuiltEra>();
+  const menLoaded = (): boolean => Boolean(options.kohanimGroup?.children.length);
+  /** The era as it was built, unless its men could be copied by now. */
+  const resident = (id: AlternateEra): BuiltEra | undefined => {
+    const have = built.get(id);
+    return have && unpeopled.has(have) && menLoaded() ? undefined : have;
+  };
+  const syncPeople = (): void => {
+    const dormant = dormantNow();
+    for (const b of built.values()) b.syncAvodah(dormant, people);
+  };
   const NONE: ReadonlySet<string> = new Set();
   const dormantNow = (): ReadonlySet<string> => (options.kohanimGroup?.userData.dormantStations as Set<string> | undefined) ?? NONE;
 
@@ -18551,7 +18590,7 @@ export function buildTempleEras(
   };
 
   const show = (id: AlternateEra): BuiltEra => {
-    const have = built.get(id);
+    const have = resident(id);
     if (have) {
       // Refresh LRU recency.
       built.delete(id);
@@ -18574,7 +18613,7 @@ export function buildTempleEras(
       next.applyShittah(shittah);
       next.setBroadWall?.(rishonBroadWall);
       next.setHoldGadol(sequenceActive);
-      next.syncAvodah(dormantNow());
+      next.syncAvodah(dormantNow(), people);
       group.add(next.group);
       next.group.updateMatrixWorld(true);
       if (next.survey) {
@@ -18587,7 +18626,12 @@ export function buildTempleEras(
       next.dispose();
       throw error;
     }
+    if (!menLoaded()) unpeopled.add(next);
+    // Another build of this era stands only if it had no people. Its place is taken now.
+    const empty = built.get(id);
+    built.delete(id);
     built.set(id, next);
+    empty?.dispose();
     evictLRU(id);
     if (batch) persist(batch);
     return next;
@@ -18597,14 +18641,14 @@ export function buildTempleEras(
     group,
     get ready() { return store?.m.ready ?? idle; },
     getEra: () => era,
-    hasBuilt: (id) => (id === 'bayis_shlishi' ? true : built.has(id)),
+    hasBuilt: (id) => (id === 'bayis_shlishi' ? true : Boolean(resident(id))),
     async prefetchEra(id) {
       if (!persistent || id === 'bayis_shlishi' || built.has(id)) return;
       const wanted = formatGeometryCacheKey(cacheKey(id));
       await prefetchEraGeometry(group.parent ?? group, key => formatGeometryCacheKey(key) === wanted);
     },
     setEra(next) {
-      if (next === era) return;
+      if (next === era && (next === 'bayis_shlishi' || resident(next))) return;
       // Keep the current scene intact until the new group has been built and upgraded.
       const third = next === 'bayis_shlishi';
       const activeEra = third ? null : show(next);
@@ -18652,12 +18696,14 @@ export function buildTempleEras(
       sequenceActive = active;
       for (const b of built.values()) {
         b.setHoldGadol(active);
-        b.syncAvodah(dormantNow());
       }
+      syncPeople();
     },
-    syncAvodahVisibility() {
-      const dormant = dormantNow();
-      for (const b of built.values()) b.syncAvodah(dormant);
+    syncAvodahVisibility: syncPeople,
+    setPeopleShown(kohanim, others) {
+      if (kohanim === people.kohanim && others === people.others) return;
+      Object.assign(people, { kohanim, others });
+      syncPeople();
     },
     setMishkanKerashim(mode) {
       shittah = { ...shittah, mishkanKerashim: mode } as ShittahOptions;

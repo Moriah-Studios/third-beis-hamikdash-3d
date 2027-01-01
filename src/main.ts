@@ -309,6 +309,16 @@ export interface TempleAppApi {
   /** Show a stage of a festival in the era in view, and hold it. The stage is an id, or counts from 0. */
   startEvent(id: FestivalEventId, stage?: string | number): Promise<void>;
   setQuality(quality: QualityPreset): void;
+  /** Whether Settings shows anyone at all: `showKohanim || showOtherPeople`. */
+  readonly showPeople: boolean;
+  /** The Kohanim and Levi'im at their posts, and the living Avodah of the hour. */
+  readonly showKohanim: boolean;
+  /** The crowd of Har HaBayis, and the pilgrims in the streets of Yerushalayim. */
+  readonly showOtherPeople: boolean;
+  /** Set both switches at once. */
+  setShowPeople(on: boolean): Promise<void>;
+  setShowKohanim(on: boolean): Promise<void>;
+  setShowOtherPeople(on: boolean): Promise<void>;
   /** Go on foot or fly, in explore mode. False where nobody can walk. */
   setWalking(on: boolean): boolean;
   /** Export a single high-detail Keilim Studio vessel as binary glTF (.glb) preserving named `kli-part-*` sub-parts. */
@@ -449,6 +459,13 @@ function storedValue(key: string): string | null {
 
 const storedLanguage = (): string | null => storedValue(LANGUAGE_KEY);
 const storedShittah = (): string | null => storedValue(SHITTAH_KEY);
+/** What the viewer chose for the people in Settings. Nothing is stored until they choose, so `null` follows the quality. */
+const KOHANIM_KEY = 'tb_show_kohanim';
+const OTHER_PEOPLE_KEY = 'tb_show_other_people';
+const storedChoice = (key: string): boolean | null => {
+  const value = storedValue(key);
+  return value ? value !== '0' : null;
+};
 
 /**
  * The page shows its language menu before this script runs. A language picked there is the reader's latest wish, so it
@@ -2697,7 +2714,11 @@ async function boot(): Promise<Temple> {
   };
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
-  let showPeople = engine.quality !== 'ultra_low';
+  // The Kohanim and Levi'im, and everyone else: each has its own switch in Settings, and the choice of the viewer comes before the quality.
+  let kohanimChoice = storedChoice(KOHANIM_KEY);
+  let otherPeopleChoice = storedChoice(OTHER_PEOPLE_KEY);
+  let showKohanim = kohanimChoice ?? engine.quality !== 'ultra_low';
+  let showOtherPeople = otherPeopleChoice ?? engine.quality !== 'ultra_low';
   const skipPhotosAtBoot = engine.quality === 'ultra_low';
   const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(engine.quality), {
     skipPhotoBacked: !skipPhotosAtBoot,
@@ -2710,7 +2731,7 @@ async function boot(): Promise<Temple> {
   const vesselsModTask = deferVessels ? null : loadVesselsLib();
   // It is awaited only after the house stands. Until then a failed load must not count as unhandled.
   vesselsModTask?.catch(() => {});
-  const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
+  const kohanimModTask = showKohanim && !fastBoot ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = baseLang(lang) === 'he'
     ? (isExtraLang(lang)
         ? Promise.all([ensureHebrewSources(), ensureLocaleSources(lang).catch(() => {}), ensureLocaleParsha(lang).catch(() => {})]).then(() => {})
@@ -2829,6 +2850,13 @@ async function boot(): Promise<Temple> {
   };
   emptyKohanim.group.name = 'Kohanim and Leviim';
   let kohanim: KohanimCast = emptyKohanim;
+  /**
+   * The eras show and hide `kohanim.group` as a part of the Third House, and know nothing of the switch in Settings. So this lays
+   * the choice of the viewer over the era that stands. It runs before every frame, and so no change of era brings the men back.
+   */
+  const syncKohanimShown = (): void => {
+    kohanim.group.visible = showKohanim && (!earlier || earlier.getEra() === 'bayis_shlishi');
+  };
   const installKohanim = (built: KohanimCast): void => {
     if (kohanim !== built) kohanim.dispose?.();
     kohanim = built;
@@ -2863,7 +2891,7 @@ async function boot(): Promise<Temple> {
       built.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
     }
     bases.kohanim = built.group;
-    built.group.visible = showPeople;
+    syncKohanimShown();
     kohanimSlot.clear();
     kohanimSlot.add(built.group);
     engine.addAnimated(built);
@@ -2881,7 +2909,11 @@ async function boot(): Promise<Temple> {
         const built = mod.buildKohanim(materials, maps);
         installKohanim(built);
         return built;
-      })();
+      })().catch((error: unknown) => {
+        // The next time that they are wanted tries again.
+        kohanimLoadTask = null;
+        throw error;
+      });
     }
     return kohanimLoadTask;
   };
@@ -3580,12 +3612,15 @@ async function boot(): Promise<Temple> {
     async () => {
       const [maps] = await Promise.all([ensureSkinMaps(), ensureVesselsBuilt()]);
       void maps.loadCharacterPhotos();
-      if (showPeople) await ensurePeople();
+      if (showKohanim) await ensurePeople();
       // Hydrate Sanctuary-interior stations (plus blessing pair) to HERO before copyFigure() snapshots them.
       kohanim.hydrateStations(['lights', 'bread', 'blessing--1', 'blessing-1'], 0);
       const controller = attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
-        skinMaps: maps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
+        skinMaps: maps, surveyRoot: surveyed,
+        // They may load after this, when the viewer asks for them.
+        get kohanimGroup() { return kohanim.group; },
       }), false);
+      controller.setPeopleShown(showKohanim, showOtherPeople);
       if (started && !deterministic && !vr?.isPresenting && inEarlierEra() && !controller.hasBuilt(era)) {
         setEraVeilStage('building');
         await Promise.all([
@@ -3669,7 +3704,7 @@ async function boot(): Promise<Temple> {
     const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow(), true, liveTimeZone);
     return Boolean(schedule.isHolyDay(hd));
   };
-  const lifeAllowed = (): boolean => showPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
+  const lifeAllowed = (): boolean => showOtherPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
     if (!life) return;
     const holyDay = liveHolyDay();
@@ -3935,6 +3970,7 @@ async function boot(): Promise<Temple> {
     },
     (city) => {
       city.setQuality(engine.quality);
+      city.setPilgrimsVisible(showOtherPeople);
       city.setRishonBroadWall(rishonBroadWall);
       engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
       engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
@@ -6358,9 +6394,11 @@ async function boot(): Promise<Temple> {
     const hour = film.solarHour ?? hourForTimeOfDay(engine.timeOfDay);
     return avodahWindowForHour(hour, liveSunsetHour()).id;
   };
+  /** Whether Settings shows the kind of people that this one belongs to. */
+  const personShown = (personKey: string): boolean => (personKey.startsWith('kohen:') ? showKohanim : showOtherPeople);
   const syncSelectedPersonHighlight = (elapsedSec = 0, precomputed?: PersonWorldState | null): void => {
     const pk = personCardCtrl?.openKey;
-    if (!pk || !showPeople || storyTheater?.active || playthroughCtrl?.active || keilimUi?.active) {
+    if (!pk || !personShown(pk) || storyTheater?.active || playthroughCtrl?.active || keilimUi?.active) {
       personHaloMesh.visible = false;
       return;
     }
@@ -6502,6 +6540,8 @@ async function boot(): Promise<Temple> {
       openSource(fallbackSourceId);
       return;
     }
+    // Settings may have hidden these people while the card loaded.
+    if (!personShown(personKey)) return;
     const state = personKey.startsWith('kohen:') ? null : life?.getPersonWorldState(personKey) ?? null;
     const persona = state
       ? (livingPersonasMod.getPersona(state.personaId) ?? livingPersonasMod.resolvePersonaForKey(personKey, state.stationId))
@@ -6521,39 +6561,67 @@ async function boot(): Promise<Temple> {
     if (!on) personCardCtrl?.updateCallouts([], lang);
     hud.sync();
   };
-  const setImmersiveUi = (on: boolean): void => {
-    immersiveUi = on;
+  const storeChoice = (key: string, on: boolean): boolean => {
     try {
-      window.localStorage.setItem(IMMERSIVE_UI_KEY, on ? '1' : '0');
+      window.localStorage.setItem(key, on ? '1' : '0');
     } catch {
       // Ignore storage restrictions.
     }
+    return on;
+  };
+  const setImmersiveUi = (on: boolean): void => {
+    immersiveUi = storeChoice(IMMERSIVE_UI_KEY, on);
     hud.sync();
   };
 
-  const setShowPeople = (on: boolean): void => {
-    showPeople = on;
-    if (on) {
-      void ensurePeople().then(() => {
-        if (!showPeople) return;
-        kohanim.group.visible = true;
-        ambientRoot.visible = true;
-        syncLife(lifeAllowed());
-        syncAvodahClock();
-        engine.visibility.invalidateShadows();
-        refresh();
-      });
-    } else {
-      followPersonKey = null;
-      personCardCtrl?.close();
-      personCardCtrl?.updateCallouts([], lang);
-      kohanim.group.visible = false;
-      ambientRoot.visible = false;
-      dropAmbientAvodah();
-      life?.setVisible(false);
-      engine.visibility.invalidateShadows();
-    }
+  /** Who is hidden cannot be followed, and has no card. */
+  const dismissHiddenPerson = (): void => {
+    if (followPersonKey && !personShown(followPersonKey)) followPersonKey = null;
+    if (personCardCtrl?.openKey && !personShown(personCardCtrl.openKey)) personCardCtrl.close();
   };
+  /** The men of the service: those of the Third House, their doubles in the earlier eras, and the living Avodah of the hour. */
+  const applyShowKohanim = (on: boolean): Promise<void> | undefined => {
+    showKohanim = on;
+    ambientRoot.visible = on;
+    earlier?.setPeopleShown(on, showOtherPeople);
+    if (!on) {
+      dismissHiddenPerson();
+      dropAmbientAvodah();
+    }
+    syncKohanimShown();
+    engine.redrawShadows();
+    if (!on) return undefined;
+    return ensurePeople().then(async () => {
+      if (!showKohanim) return;
+      // An era that was built while they were away has no place for them yet. This builds it again.
+      if (inEarlierEra() && earlier && !earlier.hasBuilt(era)) await syncEarlierEras(true);
+      syncAvodahClock();
+      engine.redrawShadows();
+      refresh();
+    }).catch((error: unknown) => {
+      console.error(error);
+      hud.notify('loadingFailed');
+    });
+  };
+  /** Everyone else: the crowd of Har HaBayis, and the pilgrims in the streets of Yerushalayim. */
+  const applyShowOtherPeople = (on: boolean): Promise<void> | undefined => {
+    showOtherPeople = on;
+    jerusalemCity?.setPilgrimsVisible(on);
+    earlier?.setPeopleShown(showKohanim, on);
+    if (!on) {
+      dismissHiddenPerson();
+      personCardCtrl?.updateCallouts([], lang);
+      life?.setVisible(false);
+    }
+    engine.redrawShadows();
+    return on ? syncLife(lifeAllowed())?.then(() => {
+      engine.redrawShadows();
+      refresh();
+    }) : undefined;
+  };
+  const setShowKohanim = (on: boolean): Promise<void> | undefined => applyShowKohanim(kohanimChoice = storeChoice(KOHANIM_KEY, on));
+  const setShowOtherPeople = (on: boolean): Promise<void> | undefined => applyShowOtherPeople(otherPeopleChoice = storeChoice(OTHER_PEOPLE_KEY, on));
+  const setShowPeople = (on: boolean): Promise<unknown> => Promise.all([setShowKohanim(on), setShowOtherPeople(on)]);
 
   const setQuality = (quality: QualityPreset): void => {
     const prevQuality = engine.quality;
@@ -6578,10 +6646,9 @@ async function boot(): Promise<Temple> {
     // A vessel that was parked at a higher quality has no place on a tier that counts as low on memory.
     if (keilimStage && !keilimUi?.active && lowMemory()) dropKeilimStage();
     if (quality !== 'ultra_low') {
-      if (!kohanimLoaded && !showPeople) {
-        // Leaving ultra_low automatically brings people & photo textures back online.
-        setShowPeople(true);
-      }
+      // Leaving ultra_low automatically brings people & photo textures back online, except those whom the viewer has hidden.
+      if (!showKohanim && kohanimChoice === null) void applyShowKohanim(true);
+      if (!showOtherPeople && otherPeopleChoice === null) void applyShowOtherPeople(true);
       void ensureSkinMaps().then(async (maps) => {
         const reloaded = await reloadPhotorealisticTextures(
           materials,
@@ -6854,7 +6921,7 @@ async function boot(): Promise<Temple> {
           cutawayOn && 'sanctuaryCutaway', kedushahOn && 'kedushahZones', scaleRefOn && 'scaleRefToggle', existingPlatformOn && 'existingPlatformToggle',
           matmoniyosOn && 'matmoniyos', rishonBroadWall && 'broadWallToggle', compareBar?.isOpen() && 'compareShittos',
         ].filter((key) => typeof key === 'string'),
-        off: [!showPeople && 'showPeopleToggle', !immersiveUi && 'immersiveUiToggle'].filter((key) => typeof key === 'string'),
+        off: [!showKohanim && 'showKohanimToggle', !showOtherPeople && 'showOtherPeopleToggle', !immersiveUi && 'immersiveUiToggle'].filter((key) => typeof key === 'string'),
         realism: realismMode === 'classroom' ? null : realismMode,
         lenses: actions.state.visualContext ?? {},
       },
@@ -6949,6 +7016,7 @@ async function boot(): Promise<Temple> {
    */
   const ambientRoot = new THREE.Group();
   ambientRoot.name = 'Ambient living Avodah';
+  ambientRoot.visible = showKohanim;
   temples.add(ambientRoot);
   // As for the people of the sequences, the engine keeps the shadows of the moving men up to date and releases them.
   engine.visibility.watchChildren(ambientRoot);
@@ -6964,7 +7032,7 @@ async function boot(): Promise<Temple> {
     holyDay: false,
   };
   const ambientWanted = (): { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean; holyDay: boolean } | null => {
-    if (!showPeople || avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
+    if (!showKohanim || avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
     const holyDay = liveHolyDay();
     const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
     const slot = dailyAvodahSlotForHour(film.solarHour, sunset, holyDay);
@@ -7045,6 +7113,7 @@ async function boot(): Promise<Temple> {
     const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
     const window = avodahWindowForHour(hour, sunset);
     const bypassGating = avodahBypass();
+    syncKohanimShown();
     syncLifeNight();
     syncAmbientAvodah();
     const isEarlier = Boolean(earlier);
@@ -7160,6 +7229,11 @@ async function boot(): Promise<Temple> {
     if (!vessels) await ensureVesselsBuilt().catch((error: unknown) => console.error(error));
     await waitForScene();
     settle();
+  };
+  /** The same switch for a script, which waits until the scene shows the change. */
+  const settled = (set: (on: boolean) => Promise<unknown> | undefined) => async (on: boolean): Promise<void> => {
+    await set(on);
+    return settleScene();
   };
   const redraw = (immediate: boolean) => {
     if (pending.size) return settleScene().then(() => draw(immediate));
@@ -8174,7 +8248,9 @@ async function boot(): Promise<Temple> {
         return seqStateScratch;
       },
       get quality() { return engine.quality; },
-      get showPeople() { return showPeople; },
+      get showPeople() { return showKohanim || showOtherPeople; },
+      get showKohanim() { return showKohanim; },
+      get showOtherPeople() { return showOtherPeople; },
       get overheardVoices() { return overheardVoices; },
       get immersiveUi() { return immersiveUi; },
       get bloodMode() { return blood?.mode ?? 'off'; },
@@ -8458,7 +8534,7 @@ async function boot(): Promise<Temple> {
       if (viewLost()) throw new Error('context_lost');
       return engine.renderer.domElement;
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setShowKohanim, setShowOtherPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
     setRenderer(mode) {
       switchRendererChoice(mode);
     },
@@ -8687,7 +8763,7 @@ async function boot(): Promise<Temple> {
     },
     open: (id, personKey) => {
       if (shiurStudio?.active && shiurStudio.handleSourcePick(id)) return;
-      if (personKey && showPeople && (!playthroughCtrl?.active)) {
+      if (personKey && personShown(personKey) && (!playthroughCtrl?.active)) {
         void openPersonCard(personKey, id);
         return;
       }
@@ -9112,7 +9188,7 @@ async function boot(): Promise<Temple> {
           engine.hydrateSculptedFlora(),
           architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve(),
         );
-        if (showPeople) {
+        if (showKohanim) {
           stage2Tasks.push(ensurePeople().then(() => {
             if (started) draw(false);
           }));
@@ -9428,7 +9504,7 @@ async function boot(): Promise<Temple> {
       draw();
       // Overheard Voices callouts project after draw() using frame N's final crowd poses and camera matrixWorldInverse.
       if (
-        overheardVoices && !deterministic && showPeople && life && hud.mode === 'full'
+        overheardVoices && !deterministic && showOtherPeople && life && hud.mode === 'full'
         && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active && !vr?.isPresenting
         && life.group.visible
       ) {
@@ -9636,6 +9712,12 @@ async function boot(): Promise<Temple> {
       setQuality(quality);
       settle();
     },
+    get showPeople() { return showKohanim || showOtherPeople; },
+    get showKohanim() { return showKohanim; },
+    get showOtherPeople() { return showOtherPeople; },
+    setShowPeople: settled(setShowPeople),
+    setShowKohanim: settled(setShowKohanim),
+    setShowOtherPeople: settled(setShowOtherPeople),
     setWalking(on) {
       const done = film.setWalking(on);
       settle();
@@ -9808,6 +9890,12 @@ window.__TEMPLE_APP__ = {
   exitSequence: () => built().exitSequence(),
   startEvent: (id, stage) => built().startEvent(id, stage),
   setQuality: (quality) => built().setQuality(quality),
+  get showPeople() { return built().showPeople; },
+  get showKohanim() { return built().showKohanim; },
+  get showOtherPeople() { return built().showOtherPeople; },
+  setShowPeople: (on) => built().setShowPeople(on),
+  setShowKohanim: (on) => built().setShowKohanim(on),
+  setShowOtherPeople: (on) => built().setShowOtherPeople(on),
   setWalking: (on) => built().setWalking(on),
   exportKeilimGLB: (id, opts) => built().exportKeilimGLB(id, opts),
   getGpuReport: () => built().getGpuReport(),

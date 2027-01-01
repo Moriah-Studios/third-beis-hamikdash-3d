@@ -7154,6 +7154,12 @@ export class TempleEngine {
     this.nearShadowSize = 0;
   }
 
+  /** Draw both shadow maps again. `visibility.invalidateShadows` leaves the near one, which waits for the camera or for someone who moves. */
+  redrawShadows(): void {
+    this.visibility.invalidateShadows();
+    this.nearFocusPos.set(1e9, 1e9, 1e9);
+  }
+
   /** Render a texel-snapped near-focus shadow cascade (`24–36 m`) once per frame on WebGL2, WebGPU, and shared WebXR. */
   private updateNearShadow(cam: THREE.PerspectiveCamera, eye: THREE.Vector3): void {
     if (!this.usesDualScaleShadow() || this.interior >= 0.85 || this.sun.intensity <= 0.05) {

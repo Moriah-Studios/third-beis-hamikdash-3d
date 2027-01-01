@@ -161,6 +161,11 @@ const yiFastStoryText = (storyId: string, timing: 'today' | 'upcoming', lang: La
 
 type ShittosViewMode = 'presets' | 'granular';
 
+const PEOPLE_SWITCHES = ['showKohanim', 'showOtherPeople'] as const;
+/** Where the host has only the one switch of before, both show its state. */
+const peopleSwitchOn = (state: HudActions['state'], key: (typeof PEOPLE_SWITCHES)[number]): boolean =>
+  state[key] ?? state.showPeople ?? state.quality !== 'ultra_low';
+
 /** Quick stops of the time slider: the middle of each window of the Avodah, in hours. */
 const TIME_STOPS: readonly number[] = [6.5, 12, 15.5, 18, 21.5];
 const TIME_MAX = 23.75;
@@ -466,6 +471,7 @@ function drawerPanelsTemplate(lang: Lang): string {
     </header>
     <div class="hud-menu" data-ref="menu" id="hud-menu">
       <div class="hud-extras" data-ref="extras">
+        <button type="button" class="hud-button hud-text-button hud-feedback" data-ref="feedback" aria-haspopup="dialog" title="${w('feedbackHint')}">${DRAWER_ICONS.feedback}<span>${w('feedback')}</span></button>
         ${group('settingsGroupView', 'Display & Lighting', 'תצוגה ותאורה')}
         <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
           <output class="hud-time-clock" data-ref="timeClock" dir="ltr" aria-live="off">06:30</output>
@@ -499,7 +505,8 @@ function drawerPanelsTemplate(lang: Lang): string {
         </label>
         <p class="hud-renderer-summary" data-ref="rendererSummary" dir="ltr"></p>
         ${bloodSetting(lang)}
-        <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
+        <button type="button" class="hud-button" data-ref="showKohanim" aria-pressed="true">${w('showKohanimToggle')}</button>
+        <button type="button" class="hud-button" data-ref="showOtherPeople" aria-pressed="true">${w('showOtherPeopleToggle')}</button>
         <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
         ${iconButton('hud', 'hud', 'hudHint')}
         ${group('settingsGroupAudio', 'Sound & Voices', 'צליל וקולות')}
@@ -539,7 +546,6 @@ function drawerPanelsTemplate(lang: Lang): string {
         <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
         <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${DRAWER_ICONS.news}<span>${w('whatsNew')}</span></button>
         <button type="button" class="hud-button hud-text-button hud-shortcuts-btn" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${DRAWER_ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
-        ${iconButton('feedback', 'feedback', 'feedbackHint')}
         <div class="hud-legal-links">
           <a class="hud-license-link" href="/terms" target="_blank" rel="noopener">${w('termsOfService')}</a>
           <span class="hud-legal-sep" aria-hidden="true">·</span>
@@ -1288,9 +1294,9 @@ export class HudDrawers {
     }
 
     if (this.changed('quality', state.quality)) this.ref<HTMLSelectElement>('quality').value = state.quality;
-    const peopleOn = state.showPeople ?? state.quality !== 'ultra_low';
-    if (this.changed('showPeople', peopleOn)) {
-      this.ref('showPeople').setAttribute('aria-pressed', String(peopleOn));
+    for (const key of PEOPLE_SWITCHES) {
+      const on = peopleSwitchOn(state, key);
+      if (this.changed(key, on)) this.ref(key).setAttribute('aria-pressed', String(on));
     }
     const voicesOn = state.overheardVoices ?? false;
     if (this.changed('overheardVoices', voicesOn)) {
@@ -1974,7 +1980,7 @@ export class HudDrawers {
     click(this.ref('appsOpen'), () => this.openApps());
     click(this.ref('whatsNew'), () => void this.openWhatsNew());
     click(this.ref('shortcutsOpen'), () => this.openShortcuts());
-    click(this.ref('feedback'), () => this.openFeedback());
+    click(this.ref('feedback'), () => this.openFeedback({ from: 'feedback' }));
     click(this.ref('sound'), () => void this.host.toggleSound());
 
     for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
@@ -2036,9 +2042,10 @@ export class HudDrawers {
     });
 
     choose('quality', (value) => this.actions.setQuality(value as Quality));
-    click(this.ref('showPeople'), () => {
-      const next = !(this.actions.state.showPeople ?? this.actions.state.quality !== 'ultra_low');
-      this.actions.setShowPeople?.(next);
+    for (const key of PEOPLE_SWITCHES) click(this.ref(key), () => {
+      const next = !peopleSwitchOn(this.actions.state, key);
+      if (key === 'showKohanim') this.actions.setShowKohanim?.(next);
+      else this.actions.setShowOtherPeople?.(next);
       this.actions.refresh();
     });
     click(this.ref('overheardVoices'), () => {

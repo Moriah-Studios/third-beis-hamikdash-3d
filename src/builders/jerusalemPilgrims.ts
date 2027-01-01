@@ -992,6 +992,7 @@ export function buildJerusalemPilgrims(
   const footPlaces: { sole: THREE.Vector3[]; shoe: THREE.Vector3[] } = { sole: [], shoe: [] };
   let era: TempleEraId | undefined;
   let aerial = false;
+  let shown = true;
   let disposed = false;
 
   // The street props: where they stand, and what is drawn of them now. Only `high` and `ultra` load the model.
@@ -2071,7 +2072,7 @@ export function buildJerusalemPilgrims(
     // In the First House they come up from the Shiloach on the road to the Ophel gate, as far as the bridge over the moat.
     const road = era === 'bayis_rishon' ? ophelWay().south : era === 'bayis_sheni_ezra' ? roads.ezra :
       era === 'bayis_sheni' ? roads.herodian : era === 'bayis_shlishi' ? pilgrimageTreads().filter(({ mz }) => mz <= ROAD_FOOT_Z) : undefined;
-    group.visible = !disposed && !aerial && !!road?.length;
+    group.visible = shown && !disposed && !aerial && !!road?.length;
     if (group.visible && road && !batches.length && !walkerSlots.length) {
       // The Stepped Road is not drawn in Bayis Shlishi. The festival of the
       // water drawing draws its foot, so the daily walkers stop above that.
@@ -2089,6 +2090,11 @@ export function buildJerusalemPilgrims(
     },
     setModernAerialVisible(active: boolean) {
       aerial = active;
+      sync();
+    },
+    /** Whether the viewer wants people in the streets at all. The rest of `sync` still decides whether this era has any. */
+    setShown(on: boolean) {
+      shown = on;
       sync();
     },
     dispose() {
