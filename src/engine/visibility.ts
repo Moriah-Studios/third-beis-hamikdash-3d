@@ -274,6 +274,8 @@ interface Marks {
   shadowWidth?: number;
   /** Opt a small silhouette into the sun pass even below the normal size limit. */
   essentialShadow?: boolean;
+  /** On the finest of several versions: a coarser one tears or squares off near by, so it must keep its distance (`NEAR_STRAY`). */
+  holdsShape?: boolean;
 
   /** A plain stand-in that is drawn into the shadow map and nowhere else. */
   shadowOnly?: boolean;
@@ -684,6 +686,9 @@ interface Item {
   /** The paired porch lamp batches are outdoors even where their shared bounds cross the House. */
   porchLamp?: boolean;
   courtMasonry?: boolean;
+  /** See `Marks`. `coarsest` is then the last level that may be drawn from here, whatever the tier and the budget. */
+  readonly holdsShape: boolean;
+  coarsest: number;
   /** Priority tier for Dynamic Triangle-Budget LOD Allocation so the Sanctuary/Temple never vanishes behind outer city meshes. */
   readonly budgetRole: BudgetRole;
 }
@@ -703,6 +708,11 @@ const MIN_CASTER = 0.85;
  * copy, in to 90 % for a finer one. Within that band a step, a head bob or a small orbit changes nothing.
  */
 const LOD_HYSTERESIS = 0.1;
+/**
+ * A wall, pilaster or column strays by at most this share of its distance, on every tier and with a full budget. That is about 8 points on a
+ * phone that is held upright. Masonry with corners merged in cells of 32 cm (`MASONRY_CELLS`) stays more than 30 m away.
+ */
+const NEAR_STRAY = 1 / 94;
 /** After a cut, levels are chosen afresh: the eye moved this far in one frame, in metres, or a pixel changed by this factor. */
 const LOD_JUMP = 4;
 const LOD_ZOOM = 1.25;
@@ -1468,6 +1478,7 @@ export class VisibilitySet {
     const courtMasonry = levels[0]?.[0]?.userData.courtMasonry === true;
     const budgetRole = moving ? 'normal' : classifyBudgetRole(anchor, earlier);
     const item: Item = {
+      holdsShape: marksOf(levels[0]?.[0] ?? anchor).holdsShape === true, coarsest: NONE,
       ornaments: batches, casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
@@ -1984,11 +1995,17 @@ export class VisibilitySet {
         }
         item.inside = inside;
       } else if (item.moving) item.inside = !box.isEmpty() && this.frame.inside.containsPoint(box.getCenter(movingCenter));
+      const away = box.distanceToPoint(this.eye);
+      if (item.holdsShape) {
+        // On the way in the finer copy comes at its distance and not later. On the way out it stays a little longer.
+        const stray = (away * NEAR_STRAY) / this.amahScale;
+        item.coarsest = Math.min(this.levelFor(item, stray, NONE), this.levelFor(item, stray, afresh ? NONE : item.coarsest));
+      }
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
         && this.seesBox(box, item.inside, item.courtMasonry ? item.rooms & courtRooms : item.rooms) && this.seesCell(box, item)
-        ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel, afresh ? NONE : item.seen)) : NONE;
+        ? (item.errors.length === 1 ? 0 : Math.min(this.lastLevel(item), this.levelFor(item, away * pixel, afresh ? NONE : item.seen))) : NONE;
       if (item.ornaments && !this.exact && item.seen !== NONE) {
         const batch = item.ornaments[item.seen];
         batch?.select(this.seesOrnament);
@@ -2110,6 +2127,11 @@ export class VisibilitySet {
     return used;
   }
 
+  /** The coarsest level that may stand for this item from here. */
+  private lastLevel({ holdsShape, coarsest, levels }: Item): number {
+    return holdsShape ? coarsest : levels.length - 1;
+  }
+
   /** Whether the budget may leave this item out of the frame. */
   private maySpare({ budgetRole, box }: Item): boolean {
     // From the middle of the mount its western wall covers the street at the foot of that wall.
@@ -2166,11 +2188,11 @@ export class VisibilitySet {
     if (!this.enabled || total <= budget || visCount === 0) return total;
     // Sort descending by visual importance so least-important items are at the tail [visCount - 1 .. 0].
     sortDescByScore(this.itemOrder, this.itemScore, visCount);
-    // Pass 1: Demote multi-level items to coarser LODs first (preserving silhouettes with zero disappearances).
+    // Pass 1: Demote multi-level items to coarser LODs first (preserving silhouettes with zero disappearances), but none that would tear near by.
     for (let k = visCount - 1; k >= 0 && total > budget; k--) {
       const idx = this.itemOrder[k]!;
       const it = items[idx]!;
-      const maxLvl = it.levels.length - 1;
+      const maxLvl = this.lastLevel(it);
       if (it.seen >= maxLvl) continue;
       let curTris = this.itemTris[idx]!;
       while (it.seen < maxLvl && total > budget) {

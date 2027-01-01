@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, fillFromHtml, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
+import { checkForeground, checkWholes } from './lib/foreground.mjs';
 import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
 
@@ -4013,7 +4014,6 @@ async function checkPass31(vite) {
   // 1. Track 31A: templeArchitecture.ts — joinOuterLOD & distant throwsShadow trim culling
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(archSrc.includes('function joinOuterLOD(')
-    && archSrc.includes('const simplified = joinOuterLOD(entries, cell, mat);')
     && archSrc.includes('function throwsShadow(position: Float32Array, distant = false): boolean')
     && archSrc.includes('const minDim = distant ? 0.25 : THIN;')
     && archSrc.includes('const minRadius = distant ? 0.85 : TINY;')
@@ -5431,16 +5431,14 @@ async function checkPass43(vite) {
   console.log('  PASS  scene.ts Safari 3e8c280 guards verified');
 
   // 2. Perf Round 10/11: templeArchitecture.ts, shaders.ts, existingPlatform.ts, sacredVessels.ts, kohanim.ts
+  // Which copy of the masonry is drawn from where: scripts/test-foreground-lod-guard.mjs.
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(
-    archSrc.includes('if (distant && lod0Tris > 10000)')
-    && archSrc.includes('for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const)')
-    && archSrc.includes('const simplified = joinOuterLOD(entries, cell, mat);')
-    && archSrc.includes("const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;")
+    archSrc.includes("const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;")
     && archSrc.includes("buildOutlet('spring-outlet-herodian'")
     && archSrc.includes("buildOutlet('spring-outlet-square'")
     && archSrc.includes('outlet.add(detailLevels([child, blank], [0, 0.35]));'),
-    'templeArchitecture.ts must use unsplit joinOuterLOD (lod0Tris > 10000), skipLod0 outer columns, & wrap spring-outlet-* in detailLevels'
+    'templeArchitecture.ts must skipLod0 outer columns & wrap spring-outlet-* in detailLevels'
   );
   const shadersSrc = read('src/materials/shaders.ts');
   assert.ok(
@@ -26155,6 +26153,13 @@ async function checkHalachicAccuracyWave2(vite) {
     await checkSheniAliyahModel(load, world, eras, lib, variants.applyToEra);
     const checkChalifosReleased = await checkPass145Chalifos(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     const checkReleased = await checkMitbachayimGrids(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
+    // What a phone shows right in front of a visitor. scripts/test-foreground-lod-guard.mjs looks from more places, in all seven eras.
+    withPeople(() => variants.apply({ ...DEFAULT_SHITTAH }));
+    console.log(`  PASS  ${await checkForeground(load, { architecture: architecture.group, third, variants: variants.group, show: (options) => withPeople(() => variants.apply({ ...DEFAULT_SHITTAH, ...options })) })}`);
+    for (const era of ['bayis_shlishi', 'bayis_sheni']) {
+      eras.setEra(era);
+      console.log(`  PASS  ${await checkWholes(load, { world, era, root: era === 'bayis_shlishi' ? third : eras.group.children.find(({ visible }) => visible), eras })}`);
+    }
     eras.dispose();
     eras = null;
     checkReleased();

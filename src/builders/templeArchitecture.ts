@@ -482,6 +482,8 @@ interface Section { source: string; roof: boolean; variant: readonly string[]; p
 const SECTOR = 60000;
 /** Larger sector threshold for static single-material instanced ornaments (reduces splits on pooled columns & palms). */
 const INSTANCED_SECTOR = 360000;
+/** The plain columns of the courts stand in rows of 200 m. About twenty of them go together, so that only the near ones are in full detail. */
+const COLUMN_SECTOR = 27000;
 /** Parts with a smaller radius than this, in metres, throw no shadow: studs, sills and small mouldings. */
 const TINY = 0.35;
 /** Nor do parts thinner than this, in metres. Their shadow would be finer than the shadow map. */
@@ -577,7 +579,8 @@ function mergeMatchingInstancedOrnaments(root: THREE.Group, includeNestedNonRoof
         if (!child.children.length || child.children.length !== errors.length) continue;
         if (!child.children.every((c) => c instanceof THREE.InstancedMesh && !(c instanceof SourcedInstancedMesh))) continue;
         const versions = child.children as THREE.InstancedMesh[];
-        if (versions[0]!.count === 0) continue;
+        // Columns stay in sectors, each with a distance of its own.
+        if (versions[0]!.count === 0 || versions[0]!.userData.holdsShape) continue;
         candidates.push({ owner: child, versions, errors, source: (versions[0]!.userData?.sourceId as string | undefined) ?? '' });
       }
     }
@@ -1597,26 +1600,11 @@ export class Kit {
           const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
           parent.add(detailLevels(versions, errors));
         } else {
-          const lod0 = joinWithSpans(entries, 0, mat);
-          const hasAO = bakeArchitecturalVertexAO(lod0.geometry, mat);
-          const versions: THREE.Mesh[] = [makeCoalescedMesh(lod0.geometry, lod0.spans, hasAO)];
-          const errors: number[] = [0];
-          let prevTris = triangles(lod0.geometry);
-          if (prevTris > 2500 && this.group.name !== 'Beis HaChalifos') {
-            for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16], [1.4, 0.36]] as const) {
-              if (prevTris < 120) break;
-              const simplified = joinOuterLOD(entries, cell, mat);
-              if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-                if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
-                versions.push(makeCoalescedMesh(simplified.geometry, simplified.spans, hasAO));
-                errors.push(err);
-                prevTris = simplified.triCount;
-              } else {
-                simplified.geometry.dispose();
-              }
-            }
-          }
-          parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+          const { geometry, spans } = joinWithSpans(entries, 0, mat);
+          const hasAO = bakeArchitecturalVertexAO(geometry, mat);
+          const full = makeCoalescedMesh(geometry, spans, hasAO);
+          parent.add(triangles(geometry) > 2500 && this.group.name !== 'Beis HaChalifos'
+            ? withCoarserMasonry(full, entries, mat, hasAO, (coarse, of) => makeCoalescedMesh(coarse, of, hasAO)) : full);
         }
       }
     }
@@ -2375,6 +2363,15 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Half the width of a palm and its height at scale 1, in amos. The sculpted one of the high tiers is the larger, so this is its size. */
+const PALM = { half: 2.45, height: 10.1 } as const;
+
+/** Scale for a palm in a field of this half width and height. In a narrow field the palm is lower. Its width stays between 0.82 and 1.2 of what its height asks. */
+export function palmFit(half: number, high: number): P2 {
+  const sy = Math.min(high / PALM.height, half / PALM.half / 0.82);
+  return [Math.min(half / PALM.half, sy * 1.2), sy];
+}
+
 type Facet = readonly [P3, P3, P3];
 
 /** The hammered texture of the gold at its own size, in amos. */
@@ -3085,9 +3082,8 @@ function carvedLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: numbe
     // The ornaments stand on the field, in front of the board.
     const on = core + 0.01;
     if (i % 2 === 0) {
-      const sy = (fh * 0.96) / 10;
-      const sx = Math.min(sy * 1.7, (fw * (fw > 1.6 ? 0.3 : 0.47)) / 2.31);
-      kit.put(carved.palm, at(middle, v0 + fh * 0.02, on), { ry, s: [sx, sy, 0.32] });
+      const [sx, sy] = palmFit(fw * (fw > 1.6 ? 0.3 : 0.47), fh * 0.96);
+      kit.put(carved.palm, at(middle, (v0 + v1 - sy * PALM.height) / 2, on), { ry, s: [sx, sy, 0.32] });
       if (fw > 1.6) {
         const r = Math.min(fw * 0.1, fh * 0.16);
         for (const sgn of signs) kit.put(carved.flower, at(middle + sgn * (fw / 2 - r * 1.25), v0 + fh * 0.42, on), { ry, s: r });
@@ -3369,6 +3365,9 @@ function flatLintel(kit: Kit, metal: Mat, x: number, out: number, y: number): vo
     [-0.05, 0], [0.74, 0], [0.74, 0.16], [0.77, 0.24], [0.79, 0.26], [0.84, 0.42], [0.84, 0.6], [0.8, 0.72], [-0.05, 0.72]]);
 }
 
+/** The palms in the niches beside the Ulam of each gate. A reading with sixty-amah pillars has those on this front instead. */
+export const ULAM_NICHE_PALMS = 'gate_ulam_niche_palms';
+
 /**
  * Local frame: x = 0 is the outer face and the passage runs to x = -50, with
  * z across it and y = 0 on the gate floor. The aisle |z| < 5 stays clear.
@@ -3470,7 +3469,8 @@ function buildGate(kit: Kit, gate: Gate): void {
           kit.mould('limestone', 'x', [x - 1.9, x + 1.9], inner, -s, 0, plinth(1.28, 0.49, 0.04));
           kit.mould('limestone', 'x', [x - 1.94, x + 1.94], inner, -s, 13.56, cornice(0.74, 0.46, 0.04));
         });
-        kit.put('palm', [x, 1.3, s * (face - 0.12)], { ry: look('x', -s), s: [0.62, 1.12, 1] });
+        // In the north the rail of the hooks crosses these pilasters, and the palms end below it.
+        kit.put('palm', [x, 1.3, s * (face - 0.12)], { ry: look('x', -s), s: [...palmFit(1.44, gate.inner && gate.side === 'north' ? 5.3 : 12), 1] });
       }
       // One more lamp between the two palms of the long Ulam pier (outer end on inner gates, inner end on outer gates).
       kit.put('oilLamp', [ulamLampX, 7.9, inner], { ry: look('x', -s) });
@@ -3527,7 +3527,11 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.archivolt('shish', 'z', s * 9.15, 8.6, 0.8, 0.28, t);
         kit.plate('kachal', 'z', arc(s * 9.15, 8.6, 0.8, 0, Math.PI), out > 0 ? [x, x + 0.08] : [x - 0.08, x]);
         kit.fix('gold', rosetteGeometry(), [x + out * 0.02, 12.4, s * 9.15], { ry: look('z', out), s: 0.95 });
-        kit.put('palm', [x + out * 0.08, 2.6, s * 9.15], { ry: look('z', out), s: [0.34, 0.62, 0.8] });
+        const [sx, sy] = palmFit(0.78, 6.2);
+        const nichePalm = (): void => kit.put('palm', [x + out * 0.08, 5.5 - (sy * PALM.height) / 2, s * 9.15], { ry: look('z', out), s: [sx, sy, 0.8] });
+        // The pillars of `GATE_EILIM` stand across the niches at the end of the Ulam.
+        if (gate.inner === out > 0) kit.variant(ULAM_NICHE_PALMS, nichePalm);
+        else nichePalm();
       }
     }
 
@@ -3898,9 +3902,12 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
         kit.archivolt('shish', axis, c, spring, 2, 0.42, band);
         kit.slab('kachal', axis, [c - 2, c + 2], [y0 + 1.5, spring], [face, face + out * 0.06]);
         kit.plate('kachal', axis, arc(c, spring, 2, 0, Math.PI), out > 0 ? [face, face + 0.06] : [face - 0.06, face]);
+        // No room for a whole palm where an inner face meets the corner. A chamber of the Kohanim stands against the wall and covers what is behind it.
+        const covered = axis === 'x' && KOHANIM_CHAMBERS.some(({ x, z }) => z.includes(face) && c > x[0] - 2 && c < x[1] + 2);
+        if (!exterior && (Math.abs(c) > 48 || covered)) continue;
         // One batch for each wall. A single batch would span the whole court, with the visitor always inside its box.
         kit.wing(`wall ${index}`, () => kit.put('palm', axis === 'x' ? [c, y0 + 1.6, face + out * 0.05] : [face + out * 0.05, y0 + 1.6, c],
-          { ry: look(axis, out), s: [0.78, exterior ? 0.98 : 0.72, 1] }));
+          { ry: look(axis, out), s: [...palmFit(1.96, exterior ? 9.5 : 6.6), 1] }));
       }
     }
   }
@@ -4222,10 +4229,12 @@ export function buildGateEilim(kit: Kit): void {
       // Four palms on each face that is clear of the gatehouse.
       for (const [axis, out] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]] as const) {
         const front = (gate.side === 'east') === (axis === 'z') && out === (gate.inner ? 1 : -1) * (gate.side === 'north' ? -1 : 1);
-        for (const base of [2, 16.2, 32.0, 46.2]) {
+        // The shaft is thickest at its foot, so each palm stands on the face of its own part and within its edges. The third is above the collar.
+        for (const [base, proud, half] of [[2.3, 0.32, 1.18], [16.2, 0.16, 1.04], [Math.max(32, roofTop + 4.2), 0.16, 1.04], [46.2, 0, 0.88]] as const) {
           if (!front && base < roofTop + 4.0) continue;
-          const at: P3 = axis === 'x' ? [cx, base, (out < 0 ? z[0] : z[1]) - out * 0.02] : [(out < 0 ? x[0] : x[1]) - out * 0.02, base, cz];
-          kit.put('palm', at, { ry: look(axis, out), s: [0.36, base > 45 ? 0.86 : 1.0, 0.8] });
+          const face = proud - 0.02;
+          const at: P3 = axis === 'x' ? [cx, base, out < 0 ? z[0] - face : z[1] + face] : [out < 0 ? x[0] - face : x[1] + face, base, cz];
+          kit.put('palm', at, { ry: look(axis, out), s: [...palmFit(half, 8.6), 0.8] });
         }
       }
     });
@@ -4491,7 +4500,7 @@ function buildFront(kit: Kit): void {
     for (const z of [25, 40]) {
       for (const [y0, spring, r] of [[FLOOR + 5, FLOOR + 15, 3.2], [FLOOR + 26, FLOOR + 36, 3.2]] as const) {
         archedPanel(kit, 'z', s * z, y0, spring, r, FACE, 1);
-        kit.put('palmGold', [FACE + 0.12, y0 + 1, s * z], { ry: Math.PI / 2, s: [1.35, 1.12, 1.4] });
+        kit.put('palmGold', [FACE + 0.12, y0 + 1, s * z], { ry: Math.PI / 2, s: [1.28, 1.12, 1.4] });
       }
       frontWindow(kit, s * z, FLOOR + 63, FLOOR + 79, 2.5);
     }
@@ -5110,8 +5119,9 @@ function buildVine(kit: Kit): void {
 
 /**
  * The carved register of a room: in each bay two gold plaques of one Cheruv, one above the other, with a band of open
- * flowers (p'turei tzitzim, I Melachim 6:29) between them, and a palm on each post that has the width for one. "A palm
- * between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width that its palm may take, or 0.
+ * flowers (p'turei tzitzim, I Melachim 6:29) between them, and beside each plaque a palm on each post that has the width for
+ * one. "A palm between cheruv and cheruv" (Yechezkel 41:18). A post is its middle and half the width that its palm may take, or 0.
+ * The palm stands on the face of the post, `shaft` out from the wall. Its fronds reach past the post and in front of the frames, so a post is deeper than these.
  * Every plaque of a register has one size: the largest that fits its narrowest bay twice over, with the band between.
  */
 function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2, face: number, out: number, shaft: number, frame: Mat): void {
@@ -5136,7 +5146,11 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
   const plaques = [inner[0] + air + tall / 2, inner[1] - air - tall / 2];
   const band: P2 = [inner[0] + 2 * air + tall, inner[1] - 2 * air - tall];
   posts.forEach(([at, palm], i) => {
-    if (palm) kit.about('pure_gold_relief', () => kit.put('palmIn', spot(at, y0, shaft * 0.7), { ry, s: [palm / 2.31, (y1 - y0) / 11.2, 1] }));
+    if (palm) {
+      kit.about('pure_gold_relief', () => {
+        for (const y of [y0, (y0 + y1) / 2]) kit.put('palmIn', spot(at, y, shaft), { ry, s: [...palmFit(palm, (y1 - y0) * 0.45), 1] });
+      });
+    }
     const next = posts[i + 1];
     if (!next) return;
     const bay: P2 = [at + 0.5, next[0] - 0.5];
@@ -5187,7 +5201,7 @@ function buildHeichal(kit: Kit): void {
     const posts = [x0 + 0.7, ...range(4).map((i) => -104.5 + i * 8), x1 - 1.2];
     kit.about('pure_gold_relief', () => {
       kit.slab('inSatin', 'x', [x0, x1], CARVED, side(s, 10, 10.3), { from: [x0, CARVED[0], 0] });
-      carvedRegister(kit, 'x', posts.map((x, i): P2 => [x, i === 0 ? 0 : i === 5 ? 1.1 : 1.38]), [CARVED[0] + 0.3, CARVED[1] - 0.3], face, -s, 0.28, 'inGold');
+      carvedRegister(kit, 'x', posts.map((x, i): P2 => [x, i === 0 ? 0 : i === 5 ? 0.85 : 1.38]), [CARVED[0] + 0.3, CARVED[1] - 0.3], face, -s, 0.28, 'inGold');
     });
     kit.about('clerestory_windows', () => {
       for (const { x, y } of windows) {
@@ -5214,7 +5228,7 @@ function buildHeichal(kit: Kit): void {
 }
 
 function buildDevir(kit: Kit): void {
-  const { interior, evenHashtiyah } = KODESH_HAKODASHIM;
+  const { interior, evenHashtiyah, trim } = KODESH_HAKODASHIM;
   const [x0, x1] = interior.x;
   const rect: Rect = [x0, x1, -10, 10];
   const ceiling = interior.y[1];
@@ -5251,10 +5265,10 @@ function buildDevir(kit: Kit): void {
     const room: P2 = [middle - 10, middle + 10];
     kit.slab('inRelief', axis, along, [FLOOR - 0.6, CARVED[0]], through, { from: axis === 'x' ? [x1, FLOOR, 0] : [0, FLOOR, 0] });
     kit.slab('inSatin', axis, along, [CARVED[0], ceiling], through);
-    kit.mould('inGold', axis, room, face, out, FLOOR, plinth(1.2, 0.28));
+    kit.mould('inGold', axis, room, face, out, FLOOR, plinth(1.2, trim.plinth));
     kit.mould('inGold', axis, room, face, out, CARVED[0] - 0.3, fillet(0.6, 0.2));
-    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, 0.26);
-    carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, FLOOR + 17.5], face, out, 0.18, 'inGold');
+    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, trim.post);
+    carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, FLOOR + 17.5], face, out, 0.265, 'inGold');
   }
   kit.ring('inGold', rect, FLOOR + 17.6 - 0.26, inwards(fillet(0.26, 0.32)));
   kit.ring('inGold', rect, FLOOR + 17.6, inwards(cornice(1.6, 0.8)));
@@ -5742,6 +5756,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedroc
       blank.castShadow = false;
       blank.userData.shadowWidth = NO_SHADOW;
       outlet.remove(child);
+      // A full budget may not take the outlet away from someone who stands before it.
+      child.userData.holdsShape = true;
       outlet.add(detailLevels([child, blank], [0, 0.35]));
     }
     outlet.visible = initialVisible;
@@ -6176,9 +6192,16 @@ type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void, dis
 /** Kits for later additions, by the group that they belong to. They share its palette and ornaments. */
 const areaBuilders = new WeakMap<THREE.Group, AreaBuilder>();
 
+/** A material with fewer triangles than this stays in one draw. */
+const SPLIT_FROM = 5000;
+/** A part of the court with fewer triangles than this of a material joins the rest of it. */
+const LEAST_WING = 1000;
+
 /**
  * Keep cheap materials in one draw. For the large pools, partition whole parts before
  * indexing so every detail level retains the same source boundaries and picking spans.
+ * The engine measures the distance to the box of a batch. So each gate stands by itself: with its walls or with the other gates it
+ * would be near from everywhere in the court, and the budget could only keep all of it in full detail, or none.
  * A single ring around the mount (the plinth) must not pin any wing to full detail.
  * In the inner court, only the House itself reaches the padded room boxes used by
  * the portal test. Keep its masonry separate from the gates and courtyard.
@@ -6189,43 +6212,60 @@ function* masonryBatches(pool: Map<Mat, SourceParts[]>, outer: boolean): Generat
     let corners = 0;
     for (const { parts } of entries) for (const part of parts) corners += part.shapes[0]!.position.length;
     const lod0Tris = corners / 9; // unindexed xyz triples
-    if (lod0Tris <= 10000) {
+    if (lod0Tris <= SPLIT_FROM) {
       yield [mat, entries, lod0Tris];
       continue;
     }
-    const wings = new Map<string, SourceParts[]>();
+    const wings = new Map<string, { list: SourceParts[]; tris: number }>();
     for (const { source, parts } of entries) {
       const byWing = new Map<string, Part[]>();
       for (const part of parts) {
         const { min, max } = box.setFromArray(part.shapes[0]!.position);
         let wing: string;
-        if (!outer) {
-          wing = min.x < ULAM.interior.x[1] * AMAH ? 'house' : 'court';
-        } else if (source === 'lishkos_hakodesh' || source === 'priestly_kitchens') {
+        if (!outer && min.x < ULAM.interior.x[1] * AMAH) wing = 'house';
+        else if (source === 'lishkos_hakodesh' || source === 'priestly_kitchens') {
           // These rows stand well inside the perimeter, on either side of the House.
           wing = min.z < 0 ? 'north row' : 'south row';
         } else {
           // The separating axis with the greatest clearance also handles long walls.
           const gap = Math.max(min.x, -max.x, min.z, -max.z);
-          wing = gap <= 0 ? 'base' : gap === min.x ? 'east' : gap === -max.x ? 'west' : gap === min.z ? 'south' : 'north';
+          wing = gap <= 0 ? 'rest' : gap === min.x ? 'east' : gap === -max.x ? 'west' : gap === min.z ? 'south' : 'north';
+          if (gap > 0 && source.includes('gate')) wing += ' gate';
         }
         let list = byWing.get(wing);
         if (!list) byWing.set(wing, list = []);
         list.push(part);
       }
       for (const [wing, parts] of byWing) {
-        let list = wings.get(wing);
-        if (!list) wings.set(wing, list = []);
-        list.push({ source, parts });
+        let found = wings.get(wing);
+        if (!found) wings.set(wing, found = { list: [], tris: 0 });
+        found.list.push({ source, parts });
+        for (const part of parts) found.tris += part.shapes[0]!.position.length / 9;
       }
     }
-    for (const wing of wings.values()) yield [mat, wing, lod0Tris];
+    const rest: SourceParts[] = [];
+    for (const [wing, { list, tris }] of wings) {
+      if (wing === 'house' || (wing !== 'rest' && tris >= LEAST_WING)) yield [mat, list, lod0Tris];
+      else rest.push(...list);
+    }
+    if (rest.length) yield [mat, rest, lod0Tris];
   }
 }
 
+/**
+ * Nominal errors, in metres, of the coarser copies of masonry: the widths of the grid cells in which all corners move to their mean. They are not a strict limit.
+ * A corner can move by up to the diagonal of its cell, √3 times the width. Six in 580,000 move further than the width, and the furthest 1.1 times (0.75 m in a cell of 0.68).
+ * A pilaster stands out from its wall by less than the narrowest cell: too near by, it turns into torn strips.
+ */
+const MASONRY_CELLS = [0.32, 0.68, 1.4] as const;
+
+/**
+ * One coarser copy of a batch. Each source of the batch has faces in every copy. A reading can take the other sources out of the batch,
+ * and the copy must still show what remains. So a source that the cell would swallow whole keeps its last finer copy.
+ */
 function joinOuterLOD(
   entries: readonly SourceParts[],
-  cell: number,
+  step: number,
   mat: Mat,
 ): { geometry: THREE.BufferGeometry; spans: Span[]; triCount: number } {
   const tinted = TINTED.has(mat);
@@ -6234,17 +6274,16 @@ function joinOuterLOD(
   let end = 0;
   for (const { source, parts } of entries) {
     const raw = tinted ? joinTinted(parts, 0, mat) : join(parts, 0);
-    const rawTris = (raw.index ? raw.index.count : raw.getAttribute('position').count) / 3;
-    const g = rawTris >= 120 ? simplifyGeometry(raw, cell) : raw;
-    if (g !== raw) raw.dispose();
-    const triCount = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-    if (triCount > 0) {
-      chunks.push(g);
-      end += triCount;
-      spans.push({ end, source });
-    } else {
-      g.dispose();
+    let g = raw;
+    for (let i = step; i >= 0 && g === raw && triangles(raw) >= 120; i--) {
+      const copy = simplifyGeometry(raw, MASONRY_CELLS[i]!);
+      if (triangles(copy)) g = copy;
+      else copy.dispose();
     }
+    if (g !== raw) raw.dispose();
+    chunks.push(g);
+    end += triangles(g);
+    spans.push({ end, source });
   }
   if (!chunks.length) return { geometry: new THREE.BufferGeometry(), spans: [], triCount: 0 };
   if (chunks.length === 1) return { geometry: chunks[0]!, spans, triCount: end };
@@ -6256,6 +6295,30 @@ function joinOuterLOD(
     chunks[i]!.dispose();
   }
   return { geometry: merged, spans, triCount: end };
+}
+
+/** Masonry with its coarser copies. `holdsShape` tells the engine that neither the tier nor a full triangle budget may bring a copy too near. */
+function withCoarserMasonry(
+  full: THREE.Mesh, entries: readonly SourceParts[], mat: Mat, hasAO: boolean, make: (geometry: THREE.BufferGeometry, spans: Span[]) => THREE.Mesh,
+): THREE.Object3D {
+  const versions = [full];
+  const errors = [0];
+  let least = triangles(full.geometry);
+  for (const [step, cell] of MASONRY_CELLS.entries()) {
+    if (least < 120) break;
+    const { geometry, spans, triCount } = joinOuterLOD(entries, step, mat);
+    if (!triCount || triCount >= least * 0.92) {
+      geometry.dispose();
+      continue;
+    }
+    if (hasAO) bakeArchitecturalVertexAO(geometry, mat);
+    versions.push(make(geometry, spans));
+    errors.push(cell);
+    least = triCount;
+  }
+  if (versions.length === 1) return full;
+  full.userData.holdsShape = true;
+  return detailLevels(versions, errors);
 }
 
 /** Build one more area in the stone and metal of `architecture`. The caller adds the result to the scene. */
@@ -6705,55 +6768,15 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
       const lod0 = joinWithSpans(entries, 0, mat);
       const hasAO = bakeArchitecturalVertexAO(lod0.geometry, mat);
       const poolMat = hasAO ? palette.getVertexAO(mat, matDistant) : material;
-      const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, poolMat, lod0.spans, mat)];
-      const errors: number[] = [0];
-      // Decide the budget before splitting, so even the smaller gate wings and heavy inner-court batches retain distance LODs.
-      if (distant && lod0Tris > 10000) {
-        let prevTris = triangles(lod0.geometry);
-        for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const) {
-          if (prevTris < 120) break;
-          const simplified = joinOuterLOD(entries, cell, mat);
-          if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-            if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
-            versions.push(makePoolMesh(simplified.geometry, poolMat, simplified.spans, mat));
-            errors.push(err);
-            prevTris = simplified.triCount;
-          } else {
-            simplified.geometry.dispose();
-          }
-        }
-        if (prevTris >= 120) {
-          const farLod = joinOuterLOD(entries, 1.4, mat);
-          if (farLod.triCount > 0 && farLod.triCount < prevTris * 0.92) {
-            if (hasAO) bakeArchitecturalVertexAO(farLod.geometry, mat);
-            versions.push(makePoolMesh(farLod.geometry, poolMat, farLod.spans, mat));
-            errors.push(0.36);
-          } else {
-            farLod.geometry.dispose();
-          }
-        }
-      } else if (lod0Tris > 2500) {
-        let prevTris = triangles(lod0.geometry);
-        for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16], [1.4, 0.36]] as const) {
-          if (prevTris < 120) break;
-          const simplified = joinOuterLOD(entries, cell, mat);
-          if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-            if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
-            versions.push(makePoolMesh(simplified.geometry, poolMat, simplified.spans, mat));
-            errors.push(err);
-            prevTris = simplified.triCount;
-          } else {
-            simplified.geometry.dispose();
-          }
-        }
-      }
-      batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      const full = makePoolMesh(lod0.geometry, poolMat, lod0.spans, mat);
+      // Ask about the whole material, so even the smaller gate wings of a heavy one keep their copies for a distance.
+      batch.add(lod0Tris > 2500 ? withCoarserMasonry(full, entries, mat, hasAO, (geometry, spans) => makePoolMesh(geometry, poolMat, spans, mat)) : full);
     }
     for (const { ornamentName, groups } of remainingPlaced) {
       const tagged = groups.flatMap((g) => g.matrices.map((matrix) => ({ matrix, source: g.source })));
       const ornament = ornaments(ornamentName);
       const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
-      for (const crowd of sectors(tagged, () => weight, (item) => new THREE.Vector3().setFromMatrixPosition(item.matrix), INSTANCED_SECTOR)) {
+      for (const crowd of sectors(tagged, () => weight, (item) => new THREE.Vector3().setFromMatrixPosition(item.matrix), ornamentName === 'column' ? COLUMN_SECTOR : INSTANCED_SECTOR)) {
         const sources = new Set(crowd.map((item) => item.source));
         // Preserve per-group sourceId when multiple sources share an ornament sector (single-source sectors stay one batch).
         const subGroups = sources.size > 1
@@ -6793,6 +6816,7 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
               ? coarse.map((c) => version(c.geometry))
               : [version(geometry), ...coarse.map((c) => version(c.geometry))];
             if (sculptAsset && versions[0]) versions[0].userData.sculptAsset = sculptAsset;
+            if (ornamentName === 'column') versions[0]!.userData.holdsShape = true;
             const errors = skipLod0
               ? [0, ...coarse.slice(1).map((c) => c.error * size * AMAH)]
               : [0, ...coarse.map((c) => c.error * size * AMAH)];

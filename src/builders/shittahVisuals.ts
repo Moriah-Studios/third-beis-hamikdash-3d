@@ -36,7 +36,7 @@ import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronPoles, setAronZerCrown, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setLechemShape, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, MAAKEH_HEIGHT, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, buildUlamPortal, goldenRoom } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, MAAKEH_HEIGHT, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, buildUlamPortal, goldenRoom, palmFit, ULAM_NICHE_PALMS } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -594,7 +594,7 @@ function upperDevir(kit: Kit): void {
     kit.slab('inRelief', axis, [...span], [lowCeiling, top], through, { from: axis === 'x' ? [x1, floor, 0] : [0, floor, 0] });
     const middle = axis === 'x' ? (x0 + x1) / 2 : 0;
     // The piers of the lower walls go on up to the new cornice.
-    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [floor + 20.4, floor + 37.2], face, out, 0.26);
+    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [floor + 20.4, floor + 37.2], face, out, KODESH_HAKODASHIM.trim.post);
   }
   const band = [[-0.05, 0], [0.24, 0.1], [0.36, 0.5], [0.36, 1.5], [0.2, 1.8], [-0.05, 1.9]] as const;
   kit.ring('inGold', room, floor + 18.2, inward(band));
@@ -1489,9 +1489,11 @@ function stepEilim(kit: Kit, pillars: readonly Bounds[], source: (pillar: Bounds
     kit.ring('shish', foot, y1 - 1.1, [[0, 0], [0.06, 0.1], [0.06, 0.25], [0.2, 0.6], [0, 0.6]]);
     kit.chamferBox('shish', x[0] - 0.22, x[1] + 0.22, y1 - 0.5, y1, z[0] - 0.22, z[1] + 0.22, 0.05);
     const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
-    for (const s of signs) {
-      kit.put('palm', [cx, y0 + 0.75, (s < 0 ? z[0] : z[1]) - s * 0.01], { ry: s < 0 ? Math.PI : 0, s: [0.21, 0.66, 0.4] });
-      kit.put('palm', [(s < 0 ? x[0] : x[1]) - s * 0.01, y0 + 0.75, cz], { ry: (s * Math.PI) / 2, s: [0.21, 0.66, 0.4] });
+    // Three palms above each other. A single one as high as the shaft would be three times too thin.
+    const scale = [...palmFit(0.45, 2.22), 0.4] as const;
+    for (const s of signs) for (const up of [0.75, 2.97, 5.19]) {
+      kit.put('palm', [cx, y0 + up, (s < 0 ? z[0] : z[1]) - s * 0.01], { ry: s < 0 ? Math.PI : 0, s: scale });
+      kit.put('palm', [(s < 0 ? x[0] : x[1]) - s * 0.01, y0 + up, cz], { ry: (s * Math.PI) / 2, s: scale });
     }
   });
 }
@@ -2511,10 +2513,12 @@ export function buildShittahVisuals(
         const count = original.index?.count ?? pos.count;
         const sources = spans ?? [{ end: count / 3, source: mesh.userData.sourceId }];
         if (sources.every(span => keep(span.source) === true)) return;
-        if (!sources.some(span => keep(span.source))) {
-          // The visibility manager chooses a child of a detail group each frame.
-          const level = mesh.parent;
-          hide(level?.userData.detailErrors ? level : mesh);
+        // The visibility manager shows and hides the copies in a detail group each frame, so the whole group goes. Only its full detail, which
+        // comes first, may decide that: a coarser copy without the stone that stays is thinned like the others.
+        const batch = mesh.parent?.userData.detailErrors ? mesh.parent : mesh;
+        if (setAside.has(batch)) return;
+        if ((batch === mesh || batch.children[0] === mesh) && !sources.some(span => keep(span.source))) {
+          hide(batch);
           return;
         }
         const indices = new Uint32Array(count);
@@ -3158,7 +3162,12 @@ export function buildShittahVisuals(
       showOpenYard(!ramchal && options.westernBuilding === 'open_yard');
     }
     if (changed || options.ritzpah !== prev.ritzpah) showRitzpahColumns(!ramchal && options.ritzpah === 'on_columns');
-    if (changed || options.gateEilim !== prev.gateEilim) showGateEilim(!ramchal && options.gateEilim === 'sixty_amos');
+    if (changed || options.gateEilim !== prev.gateEilim) {
+      const sixty = options.gateEilim === 'sixty_amos';
+      showGateEilim(!ramchal && sixty);
+      // The plan of Ramchal has pillars of its own before the same niches.
+      show(defaults, ULAM_NICHE_PALMS, !ramchal && !sixty);
+    }
     if (changed) controller.onMoved?.();
     const soregOn = !ramchal && options.outerCourt === 'soreg_chel';
     const soregWood = options.soregMaterial === 'wooden_slats';

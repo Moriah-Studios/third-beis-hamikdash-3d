@@ -372,9 +372,18 @@ const shtiyahTop = F + 3 / 24
  * 20-amah Devir [-134, -114]. Reconstructed offset; never moves ERA_LAYOUT.sacredPoint or SCALE_PIVOT_AMOS.
  */
 export const EVEN_HASHTIYAH_WEST_DX = -5 as const
+/** How far the gold posts and the plinth before three walls of the Kodesh HaKodashim stand out from them. Reconstructed. */
+const devirTrim = { post: 0.38, plinth: 0.34 } as const
+/** A walker stops a centimetre before the posts. */
+const devirStop = 10 - devirTrim.post - 0.02
 export const KODESH_HAKODASHIM = {
   center: pt(-124, F, 0),
   interior: box(-134, -114, F, F + 20, -10, 10),
+  trim: devirTrim,
+  trimColliders: [
+    box(-134, -124 - devirStop, F, F + 20, -10, 10),
+    ...signs.map((s) => box(-134, -114, F, F + 20, ...reflected(s, devirStop, 10))),
+  ],
   evenHashtiyah: box(-125.25, -122.75, F, shtiyahTop, -2, 2),
   source: 'Yechezkel 41:4 • I Melachim 6:20 • Yoma 5:2, 53b',
 } as const
