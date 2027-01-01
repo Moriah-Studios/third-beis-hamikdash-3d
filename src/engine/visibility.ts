@@ -2117,7 +2117,8 @@ export class VisibilitySet {
     return (budgetRole === 'clutter' || !this.enclosed) && box.distanceToPoint(this.eye) > (SPARE_FROM[budgetRole] ?? Infinity);
   }
 
-  private trimItemsToBudget(budget: number, skylineShare: number): number {
+  /** `most` is the cap itself. `budget` is a little less when trees are in view. */
+  private trimItemsToBudget(budget: number, skylineShare: number, most: number): number {
     const items = this.items;
     const n = items.length;
     if (n > this.itemCap) {
@@ -2188,17 +2189,23 @@ export class VisibilitySet {
     // Pass 2: still over the cap, so leave out what nobody misses from afar. The rest stays even if the total passes the cap: on a
     // phone this pass once took the horns and the fire of the Mizbeach, the bodies of the watchmen, the korban and all of Yerushalayim.
     let skyline = 0;
-    for (let k = 0; k < visCount; k++) if (items[this.itemOrder[k]!]!.budgetRole === 'skyline') skyline += this.itemTris[this.itemOrder[k]!]!;
+    // What has to stay beside the city.
+    let firm = 0;
+    for (let k = 0; k < visCount; k++) {
+      const idx = this.itemOrder[k]!;
+      if (items[idx]!.budgetRole === 'skyline') skyline += this.itemTris[idx]!;
+      else if (!this.maySpare(items[idx]!)) firm += this.itemTris[idx]!;
+    }
     for (let k = 2 * visCount - 1; k >= 0 && total > budget; k--) {
       const idx = this.itemOrder[k % visCount]!;
       const it = items[idx]!;
       const curTris = this.itemTris[idx]!;
       if (it.seen === NONE || curTris <= 0) continue;
-      // The first round is for a single part of the city that takes more than twice the share of all of it. Nothing else can make room for that.
+      // The first round is for a single part of the city that takes more than twice the share of all of it and passes the cap, whatever else goes.
       const huge = k >= visCount;
       if (it.budgetRole === 'skyline') {
         // The city keeps its share of the cap. Of what it has beyond that the farthest goes first, but never a part that the share needs.
-        if (huge ? curTris <= 2 * skylineShare || skyline <= skylineShare : skyline - curTris < skylineShare) continue;
+        if (huge ? curTris <= 2 * skylineShare || firm + curTris <= most : skyline - curTris < skylineShare) continue;
         skyline -= curTris;
       } else if (huge || !this.maySpare(it)) continue;
       it.seen = NONE;
@@ -2288,7 +2295,7 @@ export class VisibilitySet {
     // Trees far off cost 2 to 8 triangles each. Keep a little for them, or the hills go bare as soon as the Temple alone fills the cap.
     const treeReserve = candCount > 0 ? Math.round(totalCap * 0.04) : 0;
     const itemBudget = Math.max(0, totalCap - protectedTris - treeReserve);
-    const baseUsed0 = protectedTris + this.trimItemsToBudget(itemBudget, skylineReserve);
+    const baseUsed0 = protectedTris + this.trimItemsToBudget(itemBudget, skylineReserve, totalCap - protectedTris);
     const cap0 = Math.max(0, totalCap - baseUsed0);
     const used0 = baseUsed0 + this.runBudgetBucket(0, cap0, candCount, afresh);
     const surplus0 = Math.max(0, sanctuaryReserve - used0);

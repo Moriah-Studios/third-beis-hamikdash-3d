@@ -187,13 +187,23 @@ function kneeOpening({ index, attributes: { position } }, thigh, shin, tube, siz
   return { open: most, bend };
 }
 
+/** Whether a camera draws this mesh. A parent that is switched off hides it too. The layers count on the mesh itself alone. */
+const isSeen = (mesh, camera) => stands(mesh) && mesh.layers.test(camera.layers);
+
 /**
- * Measure each person with feet, at one moment. All lengths are in amos of a person of size 1. Two negative controls change what is drawn first:
- * `shift` moves the feet ahead, and `lap` ends both lengths of a trouser leg so far past the knee, whatever its bend.
+ * Measure each person with feet, at one moment. All lengths are in amos of a person of size 1. `unseen` names the meshes of feet, legs and bodies
+ * near by that are not drawn. Two negative controls change what is drawn first: `shift` moves the feet ahead, and `lap` ends both lengths of a
+ * trouser leg so far past the knee, whatever its bend.
  */
 function measureFeet(life, { shift = 0, lap = null } = {}) {
-  const layers = {};
-  const take = (o) => { const name = /^har-habayis(-far)?: (\w+)$/.exec(o.name); if (o.isInstancedMesh && name && o.count) (layers[name[2]] ??= []).push(o); };
+  const layers = {}, unseen = [], eye = new THREE.Camera();
+  const take = (o) => {
+    const [, far, name] = /^har-habayis(-far)?: (\w+)$/.exec(o.name) ?? [];
+    if (!o.isInstancedMesh || !name || !o.count) return;
+    (layers[name] ??= []).push(o);
+    // The far tier is drawn by other meshes: see `farDrawing`.
+    if (!far && ['foot', 'leg', ...BODIES].includes(name) && !isSeen(o, eye)) unseen.push(o.name);
+  };
   life.group.traverse(take);
   for (const mesh of farSources) if (!mesh.parent) take(mesh);
   const bodies = BODIES.flatMap((kind) => (layers[kind] ?? []).flatMap((mesh) => Array.from({ length: mesh.count }, (_, i) => {
@@ -291,7 +301,7 @@ function measureFeet(life, { shift = 0, lap = null } = {}) {
       people.push(person);
     }
   }
-  return { people, bodies };
+  return { people, bodies, unseen };
 }
 
 /** In amos of a person of size 1. A foot is 27 cm long. Of the toes of a man 9 cm may show in front of his hem, and of those of a woman 7 cm. */
@@ -319,17 +329,17 @@ const faultOf = (p) => {
 
 /**
  * People far off are not drawn by the meshes that say where their parts are, and those meshes are not in the scene. The app writes all of them
- * into two meshes. Count the feet and the bodies of the far tier, and the parts of which a corner is missing from what these two meshes draw.
+ * into two meshes. Count the feet and the bodies that these two meshes draw for `camera`, and the parts of which a corner is missing there.
  * Beyond 160 m a person is one small shape without feet, which has to reach the ground.
  */
-function farDrawing(life) {
+function farDrawing(life, camera) {
   const drawn = new Set(), v = new THREE.Vector3(), place = new THREE.Matrix4(), key = ({ x, y, z }) => [x, y, z].map(Math.fround).join();
   const parts = farSources.flatMap((mesh) => {
     const [, tier, name] = /^har-habayis-(far|tiny): (\w+)$/.exec(mesh.name);
     return mesh.count && (tier === 'tiny' || ['foot', 'leg', ...BODIES].includes(name)) ? [{ mesh, tier, name }] : [];
   });
   life.group.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || !o.name.startsWith('har-habayis-far: ') || !stands(o)) return;
+    if (!o.isMesh || o.isInstancedMesh || !o.name.startsWith('har-habayis-far: ') || !isSeen(o, camera)) return;
     const { index, attributes: { position }, drawRange: { start, count } } = o.geometry;
     for (let i = start; i < start + count; i++) drawn.add(key(v.fromBufferAttribute(position, index.getX(i))));
   });
@@ -341,10 +351,12 @@ function farDrawing(life) {
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, place);
       if (!place.elements[5] && !place.elements[4]) continue;
-      if (name === 'foot') found.feet++;
-      else if (name !== 'leg') found.bodies++;
       if (tier === 'tiny' && low > 0.2) found.floating++;
-      for (let k = 0; k < index.count; k++) if (!drawn.has(key(v.fromBufferAttribute(position, index.getX(k)).applyMatrix4(place)))) { found.lost++; break; }
+      let whole = true;
+      for (let k = 0; whole && k < index.count; k++) whole = drawn.has(key(v.fromBufferAttribute(position, index.getX(k)).applyMatrix4(place)));
+      if (!whole) found.lost++;
+      else if (name === 'foot') found.feet++;
+      else if (name !== 'leg') found.bodies++;
     }
   }
   return found;
@@ -387,7 +399,9 @@ async function guardFeet() {
         const seen = new Map(), faults = new Map();
         let onStairs = 0, far = 0, farFeet = 0, farBodies = 0, knees = 0, deepest = 0, girls = 0;
         const look = (when) => {
-          for (const p of measureFeet(life).people) {
+          const { people, unseen } = measureFeet(life);
+          assert.deepEqual(unseen, [], `${when}: these parts have people in them, and no camera draws them`);
+          for (const p of people) {
             const key = p.kind + (p.trousers ? ' in trousers' : '');
             seen.set(key, (seen.get(key) ?? 0) + 1);
             if (p.isFar) far++;
@@ -410,7 +424,7 @@ async function guardFeet() {
             life.updateForView(at, frustum, camera, 844, camera.position);
             const when = `${quality}, second ${at.toFixed(1)}, 130 m away`;
             look(when);
-            const { feet, bodies, lost, floating } = farDrawing(life);
+            const { feet, bodies, lost, floating } = farDrawing(life, camera);
             [farFeet, farBodies] = [farFeet + feet, farBodies + bodies];
             assert.equal(lost, 0, `${when}: ${lost} feet, legs or bodies are not in what is drawn`);
             assert.equal(floating, 0, `${when}: ${floating} small bodies end above the ground`);
@@ -428,6 +442,21 @@ async function guardFeet() {
         life.update(20);
         for (const p of measureFeet(life, { shift: 0.56 }).people) { walkers++; if (faultOf(p)) caught++; }
         assert.ok(caught > walkers * 0.9, `negative control: only ${caught} of ${walkers} people with detached feet were found`);
+        // A mesh that is switched on but is on no layer of the camera is not drawn.
+        const offLayer = (mesh, look) => { mesh.layers.disable(0); try { return look(); } finally { mesh.layers.enable(0); } };
+        const feetNearBy = life.group.getObjectByName('har-habayis: foot');
+        assert.deepEqual(offLayer(feetNearBy, () => measureFeet(life).unseen), ['har-habayis: foot'], 'negative control: feet near by that are on no layer were not found');
+        const { camera, frustum } = farViews[0], masked = [];
+        life.updateForView(20, frustum, camera, 844, camera.position);
+        const whole = farDrawing(life, camera);
+        assert.ok(whole.lost === 0 && whole.feet > 0 && whole.bodies > 0, `far off, ${whole.lost} parts are lost, with ${whole.feet} feet and ${whole.bodies} bodies`);
+        for (const [name, part] of [['cloth', 'bodies'], ['props', 'feet']]) {
+          const mesh = life.group.getObjectByName(`har-habayis-far: ${name}`), found = offLayer(mesh, () => farDrawing(life, camera));
+          assert.ok(found.lost >= whole[part] && found[part] < whole[part], `negative control: without the layer of the far ${name}, ${found[part]} of ${whole[part]} ${part} count as drawn, and ${found.lost} parts as lost`);
+          masked.push(`${found.lost} parts of the far ${name}`);
+        }
+        assert.deepEqual(farDrawing(life, camera), whole, 'the controls left something switched off');
+        life.update(20);
         let gaps = '';
         if (modern) {
           assert.ok(deepest > 0.8, `no knee bends by more than ${((deepest * 180) / Math.PI).toFixed(0)} degrees`);
@@ -440,7 +469,7 @@ async function guardFeet() {
           assert.ok(open > 20 && widest * 0.48 > 0.01, `negative control: only ${open} open knees were found, up to ${(widest * 480).toFixed(1)} mm`);
           gaps = `; ${knees} knees without a gap, bent by up to ${((deepest * 180) / Math.PI).toFixed(0)} degrees, and the control found ${open} open ones, up to ${(widest * 480).toFixed(1)} mm`;
         }
-        return `${[...seen].map(([key, n]) => `${n} ${key}`).join(', ')}; ${girls} girls, ${onStairs} on stairs, ${far} in the far tier with ${farFeet} feet in what is drawn; negative control found ${caught} of ${walkers}${gaps}`;
+        return `${[...seen].map(([key, n]) => `${n} ${key}`).join(', ')}; ${girls} girls, ${onStairs} on stairs, ${far} in the far tier with ${farFeet} feet in what is drawn; negative control found ${caught} of ${walkers}, and off their layer ${masked.join(' and ')}${gaps}`;
       });
     }
   } finally {
@@ -525,9 +554,11 @@ function crowdedSight(VisibilitySet, roots, templeTriangles = 400_000) {
   set.exact = true;
   const temple = new THREE.Group();
   temple.name = 'Heichal';
-  const side = Math.ceil(Math.sqrt(templeTriangles / 2));
+  // Exactly so many triangles: columns by rows, two in each.
+  let rows = Math.floor(Math.sqrt(templeTriangles / 2));
+  while ((templeTriangles / 2) % rows) rows--;
   // It is as big as a hill and it is behind everything, so every camera has it in view.
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, side, side), new THREE.MeshBasicMaterial());
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, templeTriangles / 2 / rows, rows), new THREE.MeshBasicMaterial());
   wall.name = 'Heichal';
   temple.add(wall);
   scene.add(temple);
@@ -768,7 +799,7 @@ async function guardCity() {
   console.warn = () => {};
   let city;
   try {
-    const { VisibilitySet, TRIANGLE_BUDGETS, SKYLINE_SHARE } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+    const { VisibilitySet, TRIANGLE_BUDGETS, SKYLINE_SHARE, registerPatches } = await vite.ssrLoadModule('/src/engine/visibility.ts');
     const { buildJerusalemCity } = await vite.ssrLoadModule('/src/builders/jerusalemCity.ts');
     const { sourceIdOf } = await vite.ssrLoadModule('/src/engine/sourceTags.ts');
     const { library } = plainStock();
@@ -826,23 +857,33 @@ async function guardCity() {
       return notes.join('\n        ');
     });
 
+    const sumOf = (list) => list.reduce((sum, n) => sum + n, 0);
+    const quad = [-1, -1, 0, 1, -1, 0, 1, 1, 0].flatMap((n) => n * 12), paint = new THREE.MeshBasicMaterial();
+    /** A city with parts of so many triangles, each at so many metres, behind a Temple that fills the budget alone, unless told otherwise. */
+    const cityOf = (tier, sizes, { temple = 330_000, crowd = false, trees = false } = {}) => {
+      const root = Object.assign(new THREE.Group(), { name: 'jerusalem-city' });
+      for (const [i, [triangles, away]] of sizes.entries()) {
+        const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(quad, 3)).setIndex(new THREE.BufferAttribute(new Uint32Array(triangles * 3).map((_, k) => k % 3), 1));
+        const part = Object.assign(new THREE.Mesh(geometry, paint), { name: `city-part-${i}` });
+        part.position.set((i % 5 - 2) * 9, 0, -away);
+        // People and stalls at the end of the list. The budget may leave them out.
+        if (crowd && i === sizes.length - 1) part.name = 'pilgrim-crowd';
+        root.add(part);
+      }
+      const { set, look } = crowdedSight(VisibilitySet, [{ root }], temple);
+      if (trees) {
+        const grove = new THREE.Object3D(), box = new THREE.Box3(new THREE.Vector3(-20, 0, -320), new THREE.Vector3(20, 8, -300)), ball = box.getBoundingSphere(new THREE.Sphere());
+        registerPatches(grove, [{ box, spheres: [ball, ball] }], [0, 1], () => {}, { bucket: 2, levelTris: [40, 4], patchCounts: [100], maxDistances: [60, Infinity] });
+        root.parent.add(grove);
+        set.add(grove);
+      }
+      set.setTriangleBudget(tier, false);
+      // The set found the wall of the Temple at the origin, so the camera has to look at that place.
+      look([0, 0, 20], [0, 0, -100], 60);
+      return Object.assign(root.children.filter((part) => isDrawn(part) && part.name !== 'pilgrim-crowd').map(trianglesOf), { stats: { ...set.getTriangleBudgetStats() } });
+    };
+
     await check('the city keeps its share of the budget, however its parts are cut, and takes no part that it could spare', () => {
-      const quad = [-1, -1, 0, 1, -1, 0, 1, 1, 0].flatMap((n) => n * 12), paint = new THREE.MeshBasicMaterial();
-      /** A city with parts of so many triangles, each at so many metres, behind a Temple that fills the budget alone. */
-      const cityOf = (tier, sizes) => {
-        const root = Object.assign(new THREE.Group(), { name: 'jerusalem-city' });
-        for (const [i, [triangles, away]] of sizes.entries()) {
-          const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(quad, 3)).setIndex(new THREE.BufferAttribute(new Uint32Array(triangles * 3).map((_, k) => k % 3), 1));
-          const part = Object.assign(new THREE.Mesh(geometry, paint), { name: `city-part-${i}` });
-          part.position.set((i % 5 - 2) * 9, 0, -away);
-          root.add(part);
-        }
-        const { set, look } = crowdedSight(VisibilitySet, [{ root }], 330_000);
-        set.setTriangleBudget(tier, false);
-        // The set found the wall of the Temple at the origin, so the camera has to look at that place.
-        look([0, 0, 20], [0, 0, -100], 60);
-        return root.children.filter(isDrawn).map(trianglesOf);
-      };
       let seed = 7;
       const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       let cases = 0, spared = 0;
@@ -862,6 +903,49 @@ async function guardCity() {
         }
       }
       return `${cases} cities; ${Math.round(spared / cases / 1000)}k triangles beyond the share were left out on average`;
+    });
+
+    await check('a part of the city with more than twice its share stays if it fits beside the Temple, and goes if it does not', () => {
+      const notes = [], faults = [], ask = (right, told) => { if (!right) faults.push(told); };
+      // The big part fits the cap as soon as the small one goes. Without the big one the city has less than its share.
+      for (const [tier, temple, big, small] of [['ultra_low', 70_200, 108_000, 4_500], ['low', 124_800, 192_000, 8_000]]) {
+        const cap = TRIANGLE_BUDGETS[tier], share = Math.round(cap * SKYLINE_SHARE);
+        assert.ok(big > 2 * share && small < share && temple + big <= cap && temple + big + small > cap, `${tier}: the numbers of this check do not fit the budget now`);
+        for (const [order, sizes] of [['big part nearer', [big, small]], ['big part farther', [small, big]]]) for (const [also, more] of [['', {}], [' and trees', { trees: true }], [' and a crowd', { crowd: true }]]) {
+          const parts = [...sizes, ...(more.crowd ? [6_000] : [])].map((triangles, i) => [triangles, 250 + 90 * i]);
+          const kept = cityOf(tier, parts, { temple, ...more }), sum = sumOf(kept), told = `${tier}, a Temple of ${temple}${also}, ${order}`;
+          ask(sum >= share, `${told}: the city keeps ${sum} triangles, and its share is ${share}`);
+          if (sum < share) continue;
+          ask(kept.length === 1 && sum === big, `${told}: parts of ${kept.join(', ')} triangles stay, and only that of ${big} has to`);
+          ask(kept.stats.usedTotal <= cap && kept.stats.usedTotal >= temple + big, `${told}: ${kept.stats.usedTotal} triangles are drawn, and the cap is ${cap}`);
+        }
+        notes.push(`${tier}: ${big} of ${big + small} stay beside a Temple of ${temple}, in both orders, with and without trees and a crowd`);
+        // The other side of the rule: 200 triangles more in the Temple, and the big part does not fit whatever else goes. It yields, and the small one stays.
+        const full = cap - big + 200;
+        for (const sizes of [[big, small], [small, big]]) {
+          const kept = cityOf(tier, sizes.map((triangles, i) => [triangles, 250 + 90 * i]), { temple: full });
+          ask(kept.length === 1 && sumOf(kept) === small, `${tier}: beside a Temple of ${full} a part of ${big} passes the cap of ${cap}, so it has to go, and the small one has room`);
+        }
+      }
+      // Any city beside any Temple. A part that is not too big, or that fits by itself, counts towards the share.
+      let seed = 11, cases = 0, fits = 0;
+      const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (const tier of ['ultra_low', 'low']) for (let i = 0; i < 120; i++) {
+        const cap = TRIANGLE_BUDGETS[tier], share = Math.round(cap * SKYLINE_SHARE), temple = Math.round((0.2 + chance() * 0.9) * cap / 200) * 200;
+        const sizes = Array.from({ length: 1 + Math.floor(chance() * 5) }, () => [Math.round((0.02 + chance() ** 2 * 3) * share), 220 + chance() * 700]);
+        const all = sizes.map(([triangles]) => triangles), room = (triangles) => triangles <= 2 * share || temple + triangles <= cap;
+        const kept = cityOf(tier, sizes, { temple }), sum = sumOf(kept), told = `${tier}, a Temple of ${temple}, a city of ${sizes.map(([triangles, away]) => `${triangles} at ${Math.round(away)} m`).join(', ')}: ${kept.join(', ') || 'nothing'} is drawn`;
+        ask(sum >= Math.min(share, sumOf(all.filter(room))), `${told}, less than its share of ${share}`);
+        if (temple + sumOf(all) <= cap) ask(kept.length === all.length, `${told}, and all of it fits`);
+        for (const triangles of kept) {
+          ask(room(triangles), `${told}, and ${triangles} do not fit`);
+          if (temple + sum > cap) ask(sum - triangles < share, `${told}, over the cap, and the share does not need ${triangles}`);
+        }
+        cases++;
+        if (temple + sum <= cap) fits++;
+      }
+      assert.equal(faults.length, 0, `${faults.slice(0, 13).join('\n')}\n${faults.length} faults`);
+      return `${notes.join('\n        ')}\n        ${cases} more cities beside Temples of 20 to 110% of the cap; ${fits} fit it`;
     });
 
     await check('near by, the city keeps its full shapes, and a tap finds the same source from any distance', async () => {
@@ -916,7 +1000,7 @@ async function guardCity() {
       await visit('bayis_sheni', 'ultra_low');
       const { trimItemsToBudget } = sight.set;
       assert.equal(typeof trimItemsToBudget, 'function', 'the step of the visibility set that keeps the budget has another name now');
-      sight.set.trimItemsToBudget = function (budget) { return trimItemsToBudget.call(this, budget, 0); };
+      sight.set.trimItemsToBudget = function (budget, _, ...rest) { return trimItemsToBudget.call(this, budget, 0, ...rest); };
       const { census } = cityCensus(city.group, look(FROM_THE_AIR[0]));
       delete sight.set.trimItemsToBudget;
       const { wanted, drawn } = Object.values(census).reduce((sum, { wanted, drawn }) => ({ wanted: sum.wanted + wanted, drawn: sum.drawn + drawn }), { wanted: 0, drawn: 0 });
