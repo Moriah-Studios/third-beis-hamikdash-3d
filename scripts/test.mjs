@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, fillFromHtml, MiniEvent } from './lib/miniDom.mjs';
-import { checkBakeCalls, checkLazyBake, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
+import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
 import { checkHeatAndDeviceClasses, checkHeatNeverEnlargesThePicture, checkNativeKtx2Default, checkPackagedMasonry, checkPackagedMasonryGate, checkTabletsAndKeyboards } from './test-android-tier1.mjs';
 import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from './test-native-app.mjs';
@@ -13097,11 +13097,17 @@ async function checkJudeanLandscapeWave1(vite) {
     read('src/main.ts').includes('terrain: { keepClear: inHillClearing },') && !read('src/main.ts').includes('function inHillClearing('),
     'main.ts must pass the shared scene.ts inHillClearing as keepClear',
   );
-  assert.ok(
-    sceneSrc.includes('this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));')
-      && read('src/main.ts').includes('terrain.setNearGroundCoverVisible(true);'),
-    'scene.ts must gate near ground cover by preset, and the terrain export must include it',
-  );
+  assert.ok(sceneSrc.includes('this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));'), 'scene.ts must gate near ground cover by preset');
+  {
+    // The export of the land asks for every layer at full detail, and gives the view back also when it fails.
+    const { exportLandscape } = await vite.ssrLoadModule('/src/engine/exportGlb.ts');
+    const calls = [], note = (name) => (value) => calls.push(`${name} ${value}`);
+    const visibility = { enabled: true, update: () => calls.push(`culling ${visibility.enabled}`), invalidateShadows() {} };
+    await assert.rejects(exportLandscape({
+      visibility, terrain: { setCoarse: note('coarse'), setNearGroundCoverVisible: note('ground cover') }, atmosphere: {}, renderer: { domElement: {} },
+    }, { ready: Promise.resolve() }, () => calls.push('restore'), { maxTextureSize: 0 }), /Invalid maxTextureSize/);
+    assert.deepEqual(calls, ['coarse false', 'ground cover true', 'culling false', 'restore', 'culling true'], 'the terrain export must include the near ground cover');
+  }
   const {
     buildJerusalemTerrain, nearGroundCoverFor, PLATFORM_HALF, CHAZON_ISH_MOUNT_BOUNDS, inHillClearing, inMountExclusion, polarGridMinHeightAt,
   } = await vite.ssrLoadModule('/src/engine/scene.ts');
@@ -13198,7 +13204,7 @@ async function checkJudeanLandscapeWave1(vite) {
     'presentDayMount.ts must clear the opaque hillside material in today\'s courts on WebGL2 too');
   assert.ok(!tslSrc.includes('if (!near) return select(cleared, vec3(0), positionLocal);'),
     'tslShaders.ts opaque foliage must clear today\'s courts too');
-  assert.ok(read('src/main.ts').includes("terrain.setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');"),
+  assert.ok(read('src/main.ts').includes("setCoarse(engine.quality === 'low' || engine.quality === 'ultra_low');"),
     'main.ts must restore the coarse grid for ultra_low after a terrain export');
   assert.ok(sceneSrc.includes('reseat.push(() => {\n      for (let k = 0; k < ledgeOffsets.length; k++) {'),
     'scene.ts must re-seat the moriah-bedrock ledges on a road grade change');
@@ -14659,8 +14665,14 @@ async function checkBootPacing(vite) {
   console.log('\nAfter the first frame: builds in turns, input first, no bake outdoors');
   const note = await checkPacer(await vite.ssrLoadModule('/src/engine/pacer.ts'), await vite.ssrLoadModule('/src/engine/steps.ts'));
   console.log(`  PASS  The builds share the frames and stand back for input: ${note}`);
-  await checkWarmUp(await vite.ssrLoadModule('/src/engine/shaderWarmup.ts'));
+  const warmup = await vite.ssrLoadModule('/src/engine/shaderWarmup.ts');
+  await checkWarmUp(warmup);
   console.log('  PASS  New parts come with their shaders linked, and the page does not wait for the GPU');
+  checkFences(warmup, await vite.ssrLoadModule('/src/engine/staticShadowCache.ts'));
+  console.log('  PASS  The fences of the frames and of the shadow cache are few, and they are freed');
+  await checkInteriorPhotos(...await Promise.all(['photoTextures', 'textures', 'shaders'].map((name) => vite.ssrLoadModule(`/src/materials/${name}.ts`))));
+  console.log('  PASS  A change of quality while the photos of the Sanctuary load does not lose them');
+  console.log(`  PASS  A city that the visitor leaves while it is built frees what it had made: ${await checkLeftCities((file) => vite.ssrLoadModule(`/src/${file}.ts`))}`);
   checkLazyBake((await vite.ssrLoadModule('/src/engine/scene.ts')).TempleEngine);
   checkBakeCalls(fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
   console.log('  PASS  Outdoors the start and a change of quality bake nothing, and inside the House the Sanctuary is baked');
@@ -19182,8 +19194,8 @@ async function checkKeilimStudioEnvironment(vite) {
   assert.ok(disposeFn && disposeFn[0].includes('this.disposeStudioEnvironment();'), 'TempleEngine.dispose must call disposeStudioEnvironment()');
   assert.ok(sceneSrc.includes('!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity'),
     'render() must guard updateInteriorRadiosity with !this.studioEnvironmentActive');
-  assert.ok(sceneSrc.includes('!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05'),
-    'update() must guard bakeInteriorReflection with !this.studioEnvironmentActive');
+  assert.equal(sceneSrc.match(/!this\.studioEnvironmentActive && this\.sanctuaryInView/g)?.length, 2,
+    'update() and render() must guard bakeInteriorReflection with !this.studioEnvironmentActive');
 
   const webgpuSrc = read('src/engine/webgpuRuntime.ts');
   assert.ok(webgpuSrc.includes('bakeStudioEnvironment(') && webgpuSrc.includes('bakeStudioEnvironment: (size) =>'),

@@ -25,6 +25,8 @@ import {
 import { LEARNING_ENTRY } from '../data/learningEntry';
 import { scrollIntoContainer } from './scrollGuard';
 
+export { runSearchAction } from './searchActions';
+
 export interface CommandPaletteHost {
   getLang(): Lang;
   onSelect(action: SearchAction): void;

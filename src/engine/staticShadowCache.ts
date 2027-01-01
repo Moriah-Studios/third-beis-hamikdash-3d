@@ -358,9 +358,14 @@ export class StaticShadowCache {
     this.freeTarget();
   }
 
+  private freeQueueEnd(): void {
+    if (this.queueEnd) (this.renderer!.getContext() as WebGL2RenderingContext).deleteSync(this.queueEnd);
+    this.queueEnd = null;
+  }
+
   private freeTarget(): void {
     this.verified = false;
-    this.queueEnd = null;
+    this.freeQueueEnd();
     if (!this.target) return;
     this.target.depthTexture?.dispose();
     this.target.dispose();
@@ -587,6 +592,7 @@ export class StaticShadowCache {
         return false;
       }
       this.verified = true;
+      this.freeQueueEnd();
     }
     return true;
   }

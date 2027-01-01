@@ -210,6 +210,7 @@ function trackPhotoImage(texture: THREE.Texture | null | undefined): void {
 
 export function disposeSharedDetailMaps(): void {
   ++activePhotoToken; // A loader still decoding must dispose its results instead of installing them.
+  ++photoLife;
   releaseStage1Prefetch();
   for (const bitmap of ownedPhotoImages) bitmap.close();
   ownedPhotoImages.clear();
@@ -865,6 +866,8 @@ function plainLinearTexture(r: number, g: number, b: number): THREE.DataTexture 
 }
 
 let activePhotoToken = 0;
+/** Changes when the shared maps are freed. A library from before that loads nothing more. */
+let photoLife = 0;
 let loadedPhotoSignature: string | null = null;
 let characterPhotosLoaded = false;
 let interiorPhotosLoaded = false;
@@ -1600,6 +1603,7 @@ export async function loadPhotorealisticTextures(
     }
   };
   const token = ++activePhotoToken;
+  const life = photoLife;
   let tashbetzLinen: THREE.Texture | undefined;
   let tashbetzNormal: THREE.Texture | undefined;
   const demand = (name: 'whitewash' | 'tashbetz', material: 'altarWhitewash' | 'tashbetzLinen') => {
@@ -1877,11 +1881,10 @@ export async function loadPhotorealisticTextures(
   };
 
   let interiorTask: Promise<void> | null = null;
-  const loadInteriorPhotos = (): Promise<void> => {
-    if (!deferInterior || interiorPhotosLoaded) return Promise.resolve();
-    if (interiorTask) return interiorTask;
-    const myToken = token;
-    interiorTask = (async () => {
+  const loadInteriorPhotos = (): Promise<void> => interiorTask ??= (async () => {
+    // A change of quality meanwhile leaves these photos out, so they are loaded again for the new one.
+    while (deferInterior && !interiorPhotosLoaded && life === photoLife) {
+      const myToken = activePhotoToken;
       const q = textureQuality();
       const color = roleAnisotropy('surface', q, maxAnisotropy);
       const orm = roleAnisotropy('orm', q, maxAnisotropy);
@@ -1904,7 +1907,7 @@ export async function loadPhotorealisticTextures(
         }
         disposeTextureAndBitmap(beatenGold);
         disposeTextureAndBitmap(beatenGoldFallback);
-        return;
+        continue;
       }
       if (beatenGold || beatenGoldFallback) {
         const prevGold = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
@@ -1918,9 +1921,8 @@ export async function loadPhotorealisticTextures(
       materials.syncLinked();
       interiorPhotosLoaded = true;
       releaseScratchCanvas();
-    })();
-    return interiorTask;
-  };
+    }
+  })().finally(() => { interiorTask = null; });
 
   const loadWorkshopPhotos = async (): Promise<void> => {
     await Promise.all([loadWhitewash?.(), loadLinen?.()]);
@@ -2058,7 +2060,6 @@ export async function reloadPhotorealisticTextures(
   // 2. Bind new detail & base textures (using shared=true so old textures stay alive until linked clones rebind).
   applyDetailMaps(details, detailSize, bakedNormals);
   applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true, bakedPairs);
-  interiorPhotosLoaded = includeInterior;
   // Notify listeners synchronously before awaiting character photos so alternate Paroches weaves never flash eagle for a frame.
   onBaseUpgradesApplied?.();
 

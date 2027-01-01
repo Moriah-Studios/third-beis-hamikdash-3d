@@ -5590,9 +5590,12 @@ export function* buildJerusalemCitySteps(
           if (!isWanted()) return;
           steps = buildJerusalemEraSteps(id, mats, { clear: isAncientCityClear, trees: standingTrees(), scale, mountHalf: half });
         }
-        // The build ends when the visitor leaves this view. Nothing of it is on the GPU by then.
+        // The build ends when the visitor leaves this view, and frees what it had made.
         const city = await run(whileWanted(steps, isWanted));
-        if (!city) return;
+        if (!city) {
+          steps.return(null!);
+          return;
+        }
         await opts.warm?.([city.group]);
         if (!isWanted()) {
           city.dispose();

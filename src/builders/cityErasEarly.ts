@@ -14,8 +14,8 @@ import { AMAH } from '../data/dimensions';
 import type { Steps } from '../engine/steps';
 import { seededRandom } from '../materials/shaders';
 import {
-  CellSolids, CityExpansion, FOUR_ROOM, LotIndex, Solids, TINT, drapedWay, fourRoomHouse, lotOn, seatOn, wallAlong,
-  type CityMaterials, type Ground, type Lot, type Rgb, type Vec,
+  CellSolids, FOUR_ROOM, LotIndex, Solids, TINT, cityOf, drapedWay, fourRoomHouse, lotOn, seatOn, wallAlong,
+  type CityExpansion, type CityMaterials, type Ground, type Lot, type Rgb, type Vec,
 } from './cityErasKit';
 import { TRIBAL_DEGALIM_SPECS, type TribalDegelSpec } from './mishkanDegalimAtlas';
 import { SHILOH_LAND, SHILOH_TERRACE_STEP, WILDERNESS_LAND, drawnGround, shilohElevationAt } from './templeEras';
@@ -160,8 +160,9 @@ function sectorOf({ campBounds, facing: yaw }: TribalDegelSpec): Sector | null {
 }
 
 /** Machaneh Leviyah and Machaneh Yisrael. */
-export function* buildMachanehYisraelSteps({ cloth, plain }: CityMaterials): Steps<CityExpansion> {
-  const city = new CityExpansion('city-mishkan-camps');
+export const buildMachanehYisraelSteps = (mats: CityMaterials): Steps<CityExpansion> =>
+  cityOf('city-mishkan-camps', (city) => machanehYisrael(city, mats));
+function* machanehYisrael(city: CityExpansion, { cloth, plain }: CityMaterials): Steps<CityExpansion> {
   const drawn = drawnGround(WILDERNESS_LAND);
   const ground: Ground = { top: drawn, low: drawn };
   const rand = seededRandom(613248);
@@ -315,8 +316,8 @@ function shilohGround(): Ground {
 }
 
 /** The town of Shiloh in the days of Eli and Shmuel. */
-export function* buildShilohTownSteps({ stone, cloth, plain }: CityMaterials): Steps<CityExpansion> {
-  const city = new CityExpansion('city-shiloh-town');
+export const buildShilohTownSteps = (mats: CityMaterials): Steps<CityExpansion> => cityOf('city-shiloh-town', (city) => shilohTown(city, mats));
+function* shilohTown(city: CityExpansion, { stone, cloth, plain }: CityMaterials): Steps<CityExpansion> {
   const ground = shilohGround();
   const rand = seededRandom(369118);
   const taken = new LotIndex();

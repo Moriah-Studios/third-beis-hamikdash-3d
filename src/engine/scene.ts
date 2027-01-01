@@ -5707,6 +5707,7 @@ export class TempleEngine {
       domElement.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
         this.particlePass?.invalidate();
+        this.frames?.dispose();
         this.contextLost = true;
         this.contextLostHandler?.(true);
       }, { signal });
@@ -6531,9 +6532,14 @@ export class TempleEngine {
     this.godrays?.setSun(u.uSunDirection.value, this.sun.color, grStrength);
   }
 
+  /** Whether the camera sees the gold of the Sanctuary, from inside or through the open cutaway. */
+  private get sanctuaryInView(): boolean {
+    return this.interior > 0.05 || this.visibility.cutawayOpen;
+  }
+
   /**
-   * Mark the Sanctuary reflection probes as out of date without baking now. The next `update()` with the camera in
-   * the House (interior > 0.05) bakes them, so a caller can change the hour or the era outdoors and leave the bake
+   * Mark the Sanctuary reflection probes as out of date without baking now. The next `update()` that has the Sanctuary
+   * in view bakes them, so a caller can change the hour or the era outdoors and leave the bake
    * until it is needed. With `soon` the next frame indoors bakes them even when a bake has only just ended or time stands still.
    */
   public invalidateInteriorReflection(soon = false): void {
@@ -6550,7 +6556,7 @@ export class TempleEngine {
     if (this.disposed || this.contextLost || (!this.webgpu && !this.pmrem) || isFastPreset(this.qualityPreset)) return false;
     // Defer the synchronous 12-face Sanctuary CubeCamera bake while the camera is completely outdoors
     // (avoiding ~35 interior-only shader compiles at cold boot); it bakes immediately upon entering.
-    if (!position && this.interior <= 0.05) {
+    if (!position && !this.sanctuaryInView) {
       this.interiorProbeDirty = true;
       return false;
     }
@@ -7398,10 +7404,8 @@ export class TempleEngine {
       this.skyDirty = true;
     }
     // Lazily bake Sanctuary interior probes on first entry (`!this.interiorBakedOnce`) and refresh after solar scrubbing.
-    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
-      this.bakeInteriorReflection();
-    } else if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
-      && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
+    if (!this.studioEnvironmentActive && this.sanctuaryInView && (!this.interiorBakedOnce
+      || (this.interiorProbeDirty && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)))) {
       this.bakeInteriorReflection();
     }
     // Pose sources are also used by earlier eras, even when the original
@@ -7481,9 +7485,7 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
-    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
-      this.bakeInteriorReflection();
-    }
+    if (!this.studioEnvironmentActive && this.sanctuaryInView && !this.interiorBakedOnce) this.bakeInteriorReflection();
     if (!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
@@ -7861,6 +7863,7 @@ export class TempleEngine {
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.staticShadowCache?.dispose();
+    this.frames?.dispose();
     (this.sun.shadow as THREE.DirectionalLightShadow & { shadowNode?: { dispose?: () => void } }).shadowNode?.dispose?.();
     this.sun.shadow.dispose();
     this.contactShade?.dispose();

@@ -28,8 +28,8 @@ import {
 import type { Steps } from '../engine/steps';
 import { seededRandom } from '../materials/shaders';
 import {
-  CellSolids, CityExpansion, FOUR_ROOM, Solids, TINT, distanceToLine, drapedWay, inside, lineFinder, lotOn, seatOn, wallAlong,
-  type CityMaterials, type Ground, type Lot, type Rgb,
+  CellSolids, FOUR_ROOM, Solids, TINT, cityOf, distanceToLine, drapedWay, inside, lineFinder, lotOn, seatOn, wallAlong,
+  type CityExpansion, type CityMaterials, type Ground, type Lot, type Rgb,
 } from './cityErasKit';
 import { BROAD_WALL, EZRA_CROSS_WALL, EZRA_NORTH_WALL, EZRA_WALL, FIRST_WALL, RISHON_WALLS, SECOND_WALL, THIRD_WALL } from './jerusalemWalls';
 import { buildTenGezeirosCityFeatures, type CityLife } from './tenGezeiros';
@@ -722,8 +722,7 @@ const MISHNEH_BLOCKS = [
   [-451, 272, 0.15], [-370, 266, -0.08], [-289, 263, -0.18], [-462, 354, -0.13], [-377, 355, 0.19], [-291, 349, -0.08],
 ] as const;
 
-function* buildRishon({ stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
-  const city = new CityExpansion('city-rishon');
+function* buildRishon(city: CityExpansion, { stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const rand = seededRandom(480170);
   const rects: readonly Rect[] = [
     [52, 130, 266, 350], [-7, 37, 454, 502], [28, 68, 538, 578], [-34, 9, 603, 649], [-50, -9, 250, 312], [8, 54, 271, 313],
@@ -902,8 +901,7 @@ export const NECHEMYAH_GATES = [
 /** The stretch of the Broad Wall that Nachman Avigad dug up, 65 m long: from the fourth to the fifth point of its line. */
 const BROAD_WALL_DUG = BROAD_WALL.slice(3, 5);
 
-function* buildEzra({ stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
-  const city = new CityExpansion('city-ezra');
+function* buildEzra(city: CityExpansion, { stone, plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const rand = seededRandom(52000);
   const rects: readonly Rect[] = [
     [52, 130, 266, 350], [28, 68, 538, 578], [-34, 9, 603, 649], [-161, -111, 345, 395], [-8, 34, 432, 476], [-712, -660, 208, 262],
@@ -991,8 +989,7 @@ function* buildEzra({ stone, plain }: CityMaterials, site: CitySite): Steps<City
 // ---------------------------------------------------------------------------------------------------
 
 /** Every part begins at medium quality. Below that the older, simpler houses of `jerusalemCity.ts` stay in their places. */
-function* buildSheni({ stone, plain }: CityMaterials, site: CitySite): Steps<LivingCity> {
-  const city = new CityExpansion('city-sheni');
+function* buildSheni(city: CityExpansion, { stone, plain }: CityMaterials, site: CitySite): Steps<LivingCity> {
   const rand = seededRandom(394480);
   const onLine = lineFinder([
     [FIRST_WALL.west, 6], [FIRST_WALL.south, 6], [FIRST_WALL.east, 6], [[FIRST_WALL.north[0][0], FIRST_WALL.north[1][1]], 5], [THIRD_WALL, 6],
@@ -1060,7 +1057,7 @@ function* buildSheni({ stone, plain }: CityMaterials, site: CitySite): Steps<Liv
   yield;
 
   // --- Houses of every quarter ----------------------------------------------------------------------------------------
-  const sheniFgGeo = foregroundTownhousePair();
+  const sheniFgGeo = city.own(foregroundTownhousePair());
   const isSheniForeground = (lot: Lot): boolean =>
     // Tyropoeon Lower Market, East-West Market Street & Western Valley directly north of Wilson's Arch
     lot.x >= -340 && lot.x <= -180 && lot.z >= -115 && lot.z <= 92;
@@ -1074,6 +1071,7 @@ function* buildSheni({ stone, plain }: CityMaterials, site: CitySite): Steps<Liv
   ): Steps<void> {
     const lots: Lot[] = [];
     const fgLots: Lot[] = [];
+    city.own(pair);
     for (const q of quarters) {
       const lanes = yield* houseRows(plot, rand, q, (lot) => {
         if (rand() > (q.share ?? 1)) return false;
@@ -1249,8 +1247,7 @@ function fruitTree(fruit: Rgb): THREE.BufferGeometry {
 }
 
 /** The trees on both banks of the river (Yechezkel 47:7, 12), outside Har HaBayis at the size that the visitor chose. */
-function* buildShlishi({ plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
-  const city = new CityExpansion('city-shlishi-river-trees');
+function* buildShlishi(city: CityExpansion, { plain }: CityMaterials, site: CitySite): Steps<CityExpansion> {
   const rand = seededRandom(47012);
   // The road of today passes at the foot of the hill. Its verge stays open, and so does the stair to the East Gate.
   const road = modernPerimeter(false);
@@ -1286,8 +1283,8 @@ export type LivingCity = CityExpansion & { readonly life?: CityLife | null };
 
 /** The expansion of one era of Yerushalayim. */
 export function buildJerusalemEraSteps(era: TempleEraId, mats: CityMaterials, site: CitySite): Steps<LivingCity> {
-  if (era === 'bayis_rishon') return buildRishon(mats, site);
-  if (era === 'bayis_sheni_ezra') return buildEzra(mats, site);
-  if (era === 'bayis_sheni') return buildSheni(mats, site);
-  return buildShlishi(mats, site);
+  const [name, build] = era === 'bayis_rishon' ? ['city-rishon', buildRishon] as const
+    : era === 'bayis_sheni_ezra' ? ['city-ezra', buildEzra] as const
+      : era === 'bayis_sheni' ? ['city-sheni', buildSheni] as const : ['city-shlishi-river-trees', buildShlishi] as const;
+  return cityOf<LivingCity>(name, (city) => build(city, mats, site));
 }

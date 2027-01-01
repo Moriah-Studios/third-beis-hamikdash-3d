@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { tagSource } from '../engine/sourceTags';
+import type { Steps } from '../engine/steps';
 
 /** Greatest side of one sector in metres, measured between the middles of its parts. */
 export const CITY_CELL = 140;
@@ -301,7 +302,7 @@ export class CityExpansion {
   private readonly tiers: readonly THREE.Group[];
   private readonly gates = new Map<string, THREE.Group[]>();
   private readonly closed = new Set<string>();
-  private readonly owned: { dispose(): void }[] = [];
+  private readonly owned = new Set<{ dispose(): void }>();
 
   constructor(name: string) {
     this.group.name = name;
@@ -315,7 +316,7 @@ export class CityExpansion {
   }
 
   own<T extends { dispose(): void }>(resource: T): T {
-    this.owned.push(resource);
+    this.owned.add(resource);
     return resource;
   }
 
@@ -386,8 +387,21 @@ export class CityExpansion {
 
   dispose(): void {
     for (const resource of this.owned) resource.dispose();
-    this.owned.length = 0;
+    this.owned.clear();
     this.group.removeFromParent();
+  }
+}
+
+/** Build a city in steps. If the build ends early, by `return()` or by an error, all that the city owns by then is freed. */
+export function* cityOf<T>(name: string, build: (city: CityExpansion) => Steps<T>): Steps<T> {
+  const city = new CityExpansion(name);
+  let whole = false;
+  try {
+    const built = yield* build(city);
+    whole = true;
+    return built;
+  } finally {
+    if (!whole) city.dispose();
   }
 }
 

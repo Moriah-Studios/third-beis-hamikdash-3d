@@ -17,6 +17,7 @@
  * Run:
  *   node scripts/test-cycle23-boot-zero-freeze.mjs                   all parts
  *   node scripts/test-cycle23-boot-zero-freeze.mjs --only=live       some parts
+ *   node scripts/test-cycle23-boot-zero-freeze.mjs --case='cutaway|awaits'   the checks whose name has one of these words
  *   node scripts/test-cycle23-boot-zero-freeze.mjs --only=live --dist=dist --report   measure a build, and do not judge it
  */
 import assert from 'node:assert/strict';
@@ -26,22 +27,24 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, createServer } from 'vite';
-import { checkBakeCalls, checkLazyBake, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
+import { checkBakeCalls, checkFences, checkInteriorPhotos, checkLazyBake, checkLeftCities, checkPacer, checkWarmUp } from './lib/bootPacing.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const only = option('only')?.split(',');
+const words = option('case') && new RegExp(option('case'));
 const report = process.argv.includes('--report');
 
 const failures = [];
 const check = async (name, run) => {
+  if (words && !words.test(name)) return;
   const from = performance.now();
   try {
     const note = await run();
     console.log(`  PASS  ${name} (${((performance.now() - from) / 1000).toFixed(1)} s)${note ? `\n        ${note}` : ''}`);
   } catch (error) {
     failures.push(name);
-    console.log(`  FAIL  ${name}\n        ${String(error?.stack ?? error).split('\n').slice(0, 12).join('\n        ')}`);
+    console.log(`  FAIL  ${name}\n        ${String(error?.stack ?? error).split('\n').slice(0, 24).join('\n        ')}`);
   }
 };
 
@@ -89,10 +92,12 @@ async function guardWithoutBrowser() {
     const { drain } = await load('engine/steps');
     await check('one short turn in each frame, and input holds the builds back', async () => checkPacer(await load('engine/pacer'), { drain }));
     await check('new parts come with their shaders linked, and the page does not wait for the GPU', async () => checkWarmUp(await load('engine/shaderWarmup')));
+    await check('the fences of the frames and of the shadow cache are few, and they are freed', async () => checkFences(await load('engine/shaderWarmup'), await load('engine/staticShadowCache')));
     await check('outdoors no bake of the Sanctuary, inside the House one', async () => {
       checkLazyBake((await load('engine/scene')).TempleEngine);
       checkBakeCalls(readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8'));
     });
+    await check('a change of quality while the photos of the Sanctuary load does not lose them, whichever comes first', async () => checkInteriorPhotos(await load('materials/photoTextures'), await load('materials/textures'), await load('materials/shaders')));
     const THREE = await import('three');
     const { createMaterialLibrary } = await load('materials/textures');
     const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
@@ -121,8 +126,14 @@ async function guardWithoutBrowser() {
       assert.ok(longest < 50 || longest < total * 0.35, `one step takes ${longest.toFixed(0)} of ${total.toFixed(0)} ms`);
       return `${expected.split(', ').slice(0, 2).join(', ')}; ${times.length} steps, the longest ${longest.toFixed(0)} of ${total.toFixed(0)} ms`;
     });
+    await check('a city that the visitor leaves while it is built frees all that it had made', () => checkLeftCities(load));
     await check('the city of Bayis Sheni is built in steps, also when the visitor leaves and comes back', async () => {
       const { buildJerusalemCity } = await load('builders/jerusalemCity');
+      const { CityExpansion } = await load('builders/cityErasKit');
+      /** How many resources each city holds that is not taken down. */
+      const held = new Map(), { own, dispose } = CityExpansion.prototype;
+      CityExpansion.prototype.own = function (resource) { held.set(this, (held.get(this) ?? 0) + 1); return own.call(this, resource); };
+      CityExpansion.prototype.dispose = function () { held.delete(this); dispose.call(this); };
       const parts = ['herodian-city-landmarks', 'herodian-outer-city', 'city-sheni'];
       let [longest, total, count] = [0, 0, 0];
       const shown = async (run, leave) => {
@@ -130,13 +141,15 @@ async function guardWithoutBrowser() {
         const has = (name) => city.group.getObjectByName(name);
         city.setEra('bayis_sheni');
         for (const [away, back] of leave ? [
-          [() => city.setEra('mishkan'), () => city.setEra('bayis_sheni')],
+          [() => city.setEra('givon'), () => city.setEra('bayis_sheni')],
           [() => city.setPresentOnly(true), () => city.setPresentOnly(false)],
         ] : []) {
-          for (const goal = count + 2000; count < goal; await sleep(1)) ;
+          // Far enough for the city to have its first meshes.
+          for (held.clear(); !held.size; await sleep(1)) ;
           away();
           for (let last = 0; last < count; await sleep(20)) last = count;
           assert.ok(!has('city-sheni') && !has(parts[0]).visible, 'a city is not built for a view that has no place for it');
+          assert.deepEqual([...held.values()], [], 'the city that was left keeps nothing of what it had made');
           back();
         }
         for (const end = performance.now() + 60_000; !has('city-sheni') || !has(parts[0]).visible; await sleep(20)) assert.ok(performance.now() < end, 'the city does not come');
@@ -172,10 +185,11 @@ const TYPES = {
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary',
 };
 
-/** Serve the built files, and what the build would only copy from `public`. Nobody is signed in. */
+/** Serve the built files, and what the build would only copy from `public`. Nobody is signed in. `server.hold` can keep a file back. */
 async function serve(dist) {
-  const server = createHttpServer((request, response) => {
+  const server = createHttpServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
+    await server.hold?.(pathname);
     if (/^\/(auth|api)\//.test(pathname)) {
       response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
@@ -216,9 +230,31 @@ function installProbe({ gpu, draws }) {
   new MutationObserver(() => {
     for (const name of ['is-loaded', 'is-ready', 'is-failed']) if (document.body?.classList.contains(name)) probe.at[name] ??= performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  /** Whether the drawer takes input, and whether it is on the screen. It slides for 150 ms, so the second follows the first. */
+  const drawer = probe.drawer = () => {
+    const panel = document.querySelector('.hud-drawer'), box = panel?.getBoundingClientRect();
+    const open = !!panel && !panel.inert && panel.closest('.hud').classList.contains('has-drawer');
+    const seen = !!box && getComputedStyle(panel).visibility === 'visible' && box.width > 100 && box.height > 100
+      && box.left < innerWidth - 50 && box.right > 50 && box.top < innerHeight - 50 && box.bottom > 50;
+    return { open, seen };
+  };
   // The time stamp of a click is from the moment that the browser got it, so a page that stands still makes it late.
   window.addEventListener('click', ({ timeStamp, isTrusted }) => {
-    if (isTrusted) requestAnimationFrame(() => setTimeout(() => probe.clicks.push([timeStamp, performance.now() - timeStamp, !!document.querySelector('.hud-drawer:not([hidden])')])));
+    if (!isTrusted) return;
+    const click = { at: timeStamp, before: drawer().open };
+    probe.clicks.push(click);
+    /** Until the drawer has come to rest, or until the next click. */
+    const follow = () => {
+      if (probe.clicks.at(-1) !== click) return;
+      click.rest = drawer();
+      click.restMs = performance.now() - timeStamp;
+      if (click.rest.open !== click.after || click.rest.seen !== click.after) setTimeout(follow, 30);
+    };
+    requestAnimationFrame(() => setTimeout(() => {
+      click.ms = performance.now() - timeStamp;
+      click.after = drawer().open;
+      follow();
+    }));
   }, { capture: true });
   const gl = WebGL2RenderingContext.prototype, { getParameter } = gl;
   gl.getParameter = function (name) { return name === 37446 ? gpu : name === 37445 ? 'Vendor' : getParameter.call(this, name); };
@@ -249,8 +285,20 @@ const DEVICES = {
 };
 const WINDOW = 15_000;
 
-/** Open the site, and keep opening and closing the settings until all has loaded. */
-export async function measure(browser, origin, { query, size, gpu }, { draws = false, clicks = true, limit = 1000 * (option('limit') ?? 240), after } = {}) {
+/** Each click on the settings has to open the drawer or to close it, and in the end the whole drawer is on the screen or off it. */
+function checkDrawer(clicks) {
+  const done = clicks.filter(({ rest }) => rest);
+  for (const [i, { before, after, rest }] of done.entries()) {
+    assert.equal(after, !before, `click ${i + 1} leaves the drawer ${before ? 'open' : 'closed'}`);
+    assert.deepEqual(rest, { open: after, seen: after }, `after click ${i + 1} the drawer comes to rest ${after ? 'on' : 'off'} the screen`);
+  }
+  const opened = done.filter(({ after }) => after).length;
+  assert.ok(opened >= 3 && done.length - opened >= 3, `of ${clicks.length} clicks, ${opened} opened the drawer and ${done.length - opened} closed it`);
+  return opened;
+}
+
+/** Open the site on `device`, and give the page when it is ready for the visitor. */
+async function withPage(browser, origin, { query, size, gpu }, { draws = false, limit = 1000 * (option('limit') ?? 240), before }, run) {
   const mobile = size.width < 800;
   const context = await browser.newContext({
     viewport: size, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block',
@@ -262,10 +310,20 @@ export async function measure(browser, origin, { query, size, gpu }, { draws = f
     const page = await context.newPage(), errors = [];
     page.setDefaultTimeout(limit);
     page.on('pageerror', (error) => errors.push(error.message));
+    await before?.(page);
     await page.goto(`${origin}/?${query}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => ['is-loaded', 'is-ready', 'is-failed'].some((name) => document.body.classList.contains(name)), null, { polling: 50 });
     await page.evaluate(() => (document.querySelector('#loader-enter') ?? document.querySelector('[data-loader-opt="explore"]'))?.click());
     await page.waitForFunction(() => document.body.classList.contains('is-ready'), null, { polling: 50 });
+    return await run(page, errors);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Open the site, and keep opening and closing the settings until all has loaded. */
+export async function measure(browser, origin, device, { clicks = true, limit = 1000 * (option('limit') ?? 240), after, ...options } = {}) {
+  return withPage(browser, origin, device, { limit, ...options }, async (page, errors) => {
     const from = Date.now(), box = await page.locator('[data-rail="settings"]').first().boundingBox();
     assert.ok(box, 'the button of the settings is on the screen');
     // The clicks keep their own time. One that waited for the page to answer would never fall into a freeze.
@@ -281,20 +339,19 @@ export async function measure(browser, origin, { query, size, gpu }, { draws = f
       if (complete(parts)) { if (++idle === 2) doneAt ??= Date.now() - from; } else idle = 0;
     }
     clearInterval(clicking);
+    await page.waitForTimeout(600);
     const { long, at, clicks: answers, speed } = await page.evaluate(() => window.__BOOT__);
     const extra = await after?.(page);
     const start = at['is-loaded'] ?? at['is-ready'];
     const later = long.filter(([when]) => when >= start && when < start + WINDOW), ever = long.filter(([when]) => when >= start);
     const worst = ever.reduce((most, one) => (one[1] > most[1] ? one : most), [start, 0]);
-    const waits = answers.filter(([when]) => when >= start).map(([, ms]) => ms).sort((a, b) => a - b);
+    const given = answers.filter((click) => click.at >= start), waits = given.map(({ ms }) => ms).sort((a, b) => a - b);
     return {
       bootMs: Math.round(start), tbtMs: Math.round(later.reduce((sum, [, ms]) => sum + Math.max(0, ms - 50), 0)), maxLongTaskMs: Math.round(Math.max(0, ...later.map(([, ms]) => ms))),
-      maxEverMs: Math.round(worst[1]), maxEverAtMs: Math.round(worst[0] - start), clicks: waits.length, opened: answers.filter(([, , open]) => open).length, clickMedianMs: Math.round(waits[waits.length >> 1] ?? 0), clickMaxMs: Math.round(waits.at(-1) ?? 0),
-      completeMs: doneAt, speedMs: Math.round(speed), parts, errors, ...extra,
+      maxEverMs: Math.round(worst[1]), maxEverAtMs: Math.round(worst[0] - start), clicks: waits.length, opened: given.filter((click) => click.after).length, clickMedianMs: Math.round(waits[waits.length >> 1] ?? 0), clickMaxMs: Math.round(waits.at(-1) ?? 0), restMaxMs: Math.round(Math.max(0, ...given.map(({ restMs }) => restMs ?? 0))),
+      completeMs: doneAt, speedMs: Math.round(speed), parts, errors, answers: given, ...extra,
     };
-  } finally {
-    await context.close();
-  }
+  });
 }
 
 /**
@@ -303,6 +360,139 @@ export async function measure(browser, origin, { query, size, gpu }, { draws = f
  */
 const SPEED = 110;
 const LIMITS = { maxLongTaskMs: 600, tbtMs: 2000, clickMaxMs: 1500, maxEverMs: 1200 };
+
+/** Every reading that a switch in the vessels shows, in the vessels that are in the scene and in no others. */
+const readingsShown = (page) => page.evaluate(() => {
+  const shown = {};
+  window.__TEMPLE_APP__.debugProfileScene().scene.getObjectByName('Sacred vessels')?.traverse(({ userData, visible }) => {
+    for (const key of ['lechemShape', 'menorahBase', 'aronPoles']) if (userData[key] && visible) (shown[key] ??= []).push(userData[key]);
+  });
+  return Object.fromEntries(Object.entries(shown).map(([key, all]) => [key, [...new Set(all)].join()]));
+});
+
+/** The vessels are built once, also when the first frame needs them, and a reading changes the ones that the visitor sees. */
+async function checkVessels(page) {
+  // The vessels are the first of the parts that follow the first frame, so by then they have come, once or twice.
+  await page.waitForFunction(() => {
+    const { scene } = window.__TEMPLE_APP__.debugProfileScene();
+    return ['Kohanim and Leviim', 'jerusalem-city'].every((name) => scene.getObjectByName(name)?.visible)
+      && performance.getEntriesByType('resource').some(({ name }) => /beaten-gold-detail-normal/.test(name));
+  }, null, { polling: 300 });
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await readingsShown(page), { lechemShape: 'rambam_box', menorahBase: 'rambam_tripod', aronPoles: 'rashi_long' });
+  const other = { lechemShape: 'rashi_boat', menorahBase: 'rashi_box', aronPoles: 'ramban_short' };
+  await page.evaluate((options) => window.__TEMPLE_APP__.setShittah(options), other);
+  assert.deepEqual(await readingsShown(page), other, 'the vessels in the scene take the reading');
+  assert.equal(await page.evaluate(() => performance.getEntriesByName('sacred-vessels-build').length), 1, 'the vessels are built once');
+}
+
+/** The parts of Yerushalayim in the days of Bayis Sheni, each with its number of meshes and whether it is in view. */
+const cityOfSheni = (page) => page.evaluate(() => Object.fromEntries(['city-sheni', 'herodian-city-landmarks', 'herodian-outer-city'].map((name) => {
+  const root = window.__TEMPLE_APP__.debugProfileScene().scene.getObjectByName(name);
+  let meshes = 0, shown = !!root;
+  for (let up = root; up; up = up.parent) shown &&= up.visible;
+  root?.traverse((node) => { if (node.isMesh) meshes++; });
+  return [name, { meshes, shown }];
+})));
+
+/** Before the app starts: look at the scene in every frame that it draws, and count the frames that show what belongs to our days. */
+const watchFrames = (page) => page.addInitScript(() => {
+  const seen = window.__FRAMES__ = { drawn: 0, withCity: 0, ofToday: 0 };
+  const TODAY = ['modern-day-jerusalem', 'modern-perimeter', 'present-day-religious-landmarks'];
+  const visible = (node) => { for (let up = node; up; up = up.parent) if (!up.visible) return false; return !!node; };
+  const hook = () => {
+    let scene;
+    try { ({ scene } = window.__TEMPLE_APP__.debugProfileScene()); } catch { setTimeout(hook, 5); return; }
+    const before = scene.onBeforeRender;
+    scene.onBeforeRender = function (...args) {
+      seen.drawn++;
+      if (visible(scene.getObjectByName('jerusalem-city'))) seen.withCity++;
+      if (TODAY.some((name) => visible(scene.getObjectByName(name)))) seen.ofToday++;
+      return before.apply(this, args);
+    };
+  };
+  setTimeout(hook, 0);
+});
+
+/** Look at all sides of a page, also after one of them had a fault. */
+async function lookAt(...sides) {
+  const faults = [];
+  for (const side of sides) await Promise.resolve().then(side).catch(({ message }) => faults.push(message));
+  assert.ok(!faults.length, faults.join('\n        '));
+}
+
+/** Starts and changes that a visitor makes while the rest of the scene is still on its way. */
+async function guardStarts(browser, origin, server) {
+  const desktop = (query) => ({ ...DEVICES.desktop, query });
+  await check('a start in Bayis Sheni: the vessels are built once, and no frame shows the Yerushalayim of today', async () => withPage(browser, origin, desktop('quality=medium&era=bayis_sheni'), { before: watchFrames }, async (page, errors) => {
+    let frames;
+    await lookAt(() => checkVessels(page), async () => {
+      const { drawn, withCity, ofToday } = frames = await page.evaluate(() => window.__FRAMES__);
+      assert.ok(drawn > 20 && withCity > 5, `${drawn} frames, ${withCity} with the city`);
+      assert.equal(ofToday, 0, `${ofToday} of ${drawn} frames show the Yerushalayim of today`);
+    });
+    // The same look at the scene finds today's city where it belongs.
+    await page.evaluate(() => window.__TEMPLE_APP__.setEra('bayis_shlishi'));
+    await page.waitForFunction(() => window.__FRAMES__.ofToday > 0);
+    assert.deepEqual(errors, []);
+    return `${frames.drawn} frames, ${frames.withCity} of them with the city`;
+  }));
+  await check('a start with the cutaway: the vessels are built once, and the gold mirrors the Sanctuary', async () => withPage(browser, origin, desktop('quality=medium&cutaway=1'), {}, async (page, errors) => {
+    await lookAt(async () => {
+      // The view starts high over the House. On the way in there is a bake in any case.
+      const { bakes, ready } = await page.evaluate(() => ({
+        bakes: performance.getEntriesByName('interior-reflection-bake').map(({ startTime }) => startTime), ready: Math.min(...Object.values(window.__BOOT__.at)),
+      }));
+      assert.ok(bakes[0] < ready, `the page is ready after ${Math.round(ready)} ms, and the open Sanctuary is baked after ${bakes.map(Math.round).join() || 'no time'}`);
+    }, () => checkVessels(page));
+    assert.deepEqual(errors, []);
+  }));
+  await check('who awaits a change of era gets its whole city', async () => withPage(browser, origin, desktop('quality=medium'), {}, async (page, errors) => {
+    await page.evaluate(() => window.__TEMPLE_APP__.setEra('bayis_sheni'));
+    const city = await cityOfSheni(page);
+    // At this quality the houses of `city-sheni` stand in the place of the plain ones in `herodian-outer-city`.
+    for (const [name, { meshes, shown }] of Object.entries(city)) assert.ok(meshes > 0 && shown === (name !== 'herodian-outer-city'), `${name}: ${JSON.stringify(city)}`);
+    assert.deepEqual(errors, []);
+    return JSON.stringify(city);
+  }));
+  await check('the gold of the page after a change of quality while its photos load', async () => {
+    let release, held = 0;
+    const open = new Promise((resolve) => { release = resolve; });
+    // The photos for the quality of the start are kept back until the next quality has come.
+    server.hold = (pathname) => (/beaten-gold-detail-normal/.test(pathname) && held++ === 0 ? open : undefined);
+    try {
+      return await withPage(browser, origin, desktop('quality=low'), {}, async (page, errors) => {
+        for (const end = Date.now() + 120_000; !held; await sleep(100)) assert.ok(Date.now() < end, 'the photos of the Sanctuary were not asked for');
+        const asked = () => page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /stone-micro-detail-normal/.test(name)).length);
+        const before = await asked();
+        await page.evaluate(() => window.__TEMPLE_APP__.setQuality('medium'));
+        for (const end = Date.now() + 30_000; await asked() === before && Date.now() < end;) await sleep(100);
+        release();
+        // The modules of the page are shared, so this is the map that its shaders read.
+        const gold = () => page.evaluate(async () => {
+          for (const { src, href } of document.querySelectorAll('script[type=module][src], link[rel=modulepreload]')) {
+            if (!/photoTextures|canvas-textures|visibility/.test(src ?? href)) continue;
+            for (const one of Object.values(await import(src ?? href))) if (one?.beatenGoldNormal) return one.beatenGoldNormal.value.image.width;
+          }
+          return null;
+        });
+        let width = await gold();
+        assert.notEqual(width, null, 'the page has no map of the beaten gold');
+        for (const end = Date.now() + 30_000; width < 512 && Date.now() < end; width = await gold()) await sleep(250);
+        // Both loads have ended some time later. Neither may take the map of the other away.
+        await page.waitForTimeout(4000);
+        width = await gold();
+        assert.ok(width >= 512, `the relief of the gold is ${width} px wide`);
+        assert.equal(held, 2, 'the photos are asked for once for each quality');
+        assert.deepEqual(errors, []);
+        return `${width} px, after ${held} requests`;
+      });
+    } finally {
+      release();
+      server.hold = undefined;
+    }
+  });
+}
 
 async function guardLive() {
   console.log('\n=== 2. The built site in a browser ===');
@@ -316,7 +506,7 @@ async function guardLive() {
   const overrides = { ...(option('query') ? { query: option('query') } : {}) };
   try {
     for (const name of devices) await check(`${name}: no freeze after the start, a click is answered at once, and everything arrives`, async () => {
-      const result = await measure(browser, origin, { ...DEVICES[name], ...overrides }, {
+      const { answers, ...result } = await measure(browser, origin, { ...DEVICES[name], ...overrides }, {
         draws: process.argv.includes('--draws'),
         // Only the desktop has a quality with mirrors. A change of quality outdoors must not bake them, and the way into the Heichal must.
         after: name !== 'desktop' || report ? undefined : async (page) => {
@@ -329,7 +519,21 @@ async function guardLive() {
           const changed = await bakes();
           await page.evaluate(() => window.__TEMPLE_APP__.setCamera([-38, 6.6, 0], [-50, 6.6, 0], 60));
           await page.waitForFunction(() => performance.getEntriesByName('interior-reflection-bake').length > 0, null, { timeout: 30_000 }).catch(() => {});
-          return { bakesAtStart: start, bakesAfterQuality: changed, bakesInside: await bakes() };
+          const bakesInside = await bakes();
+          // A page whose button does nothing has to fail the same check.
+          const box = await page.locator('[data-rail="settings"]').first().boundingBox();
+          await page.evaluate(() => {
+            window.__BOOT__.clicks = [];
+            window.addEventListener('click', (event) => event.stopImmediatePropagation(), { capture: true });
+          });
+          for (let i = 0; i < 6; i++) {
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await page.waitForTimeout(700);
+          }
+          const dead = await page.evaluate(() => window.__BOOT__.clicks);
+          assert.equal(dead.length, 6, 'the clicks on the dead button are noted');
+          assert.throws(() => checkDrawer(dead), /leaves the drawer/, 'this check finds a drawer that does not open');
+          return { bakesAtStart: start, bakesAfterQuality: changed, bakesInside };
         },
       });
       console.log(`        ${JSON.stringify(result)}`);
@@ -338,7 +542,8 @@ async function guardLive() {
       const slow = Math.max(1, result.speedMs / SPEED);
       assert.ok(result.completeMs !== null, `not all arrived: ${JSON.stringify(result.parts)}`);
       for (const [key, most] of Object.entries(LIMITS)) assert.ok(result[key] <= most * slow, `${key} is ${result[key]}, and at most ${Math.round(most * slow)} is right on this computer`);
-      assert.ok(result.clicks >= 8 && result.opened >= 3, `${result.clicks} clicks were answered, and ${result.opened} of them with an open drawer`);
+      assert.ok(result.clicks >= 8, `only ${result.clicks} clicks were answered`);
+      checkDrawer(answers);
       if (name === 'desktop') {
         assert.equal(result.bakesAtStart, 0, 'the start outdoors baked the Sanctuary');
         assert.equal(result.bakesAfterQuality, 0, 'a change of quality outdoors baked the Sanctuary');
@@ -346,6 +551,7 @@ async function guardLive() {
       }
       return undefined;
     });
+    if (!report && !option('device')) await guardStarts(browser, origin, server);
   } finally {
     await browser.close();
     server.close();

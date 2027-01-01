@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { REST } from './pacer';
 import type { Steps } from './steps';
 
@@ -6,6 +6,8 @@ import type { Steps } from './steps';
 const PATIENCE = 60000;
 /** Where no one says when a link is done they go one by one, but not for longer than this. Then more go at a time, in ms. */
 const ONE_BY_ONE = 10000;
+/** A frame behind this many others is not worth a fence of its own: the picture waits from the second on. */
+const MOST_FENCES = 8;
 
 interface Program {
   isReady(): boolean;
@@ -35,13 +37,20 @@ export class FrameQueue {
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
-  /** A frame has been drawn. */
+  /** A frame has been drawn. A headset and an exact capture draw without a look at `full`, so the finished ones go here as well. */
   note(): void {
-    const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    const { gl, sent } = this;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!fence) return;
-    this.gl.flush();
-    this.sent.push(fence);
+    gl.flush();
+    if (this.waiting >= MOST_FENCES) gl.deleteSync(sent.shift()!);
+    sent.push(fence);
     this.last = performance.now();
+  }
+
+  /** Forget all frames. */
+  dispose(): void {
+    for (const fence of this.sent.splice(0)) this.gl.deleteSync(fence);
   }
 
   /** How many frames are on their way. */
@@ -72,10 +81,14 @@ function variantOf(part: Drawn, material: THREE.Material): string {
     Object.keys(attributes).sort(), attributes.color?.itemSize, Object.keys(morphAttributes)].join();
 }
 
+const materialsOf = ({ material }: Drawn): THREE.Material[] => (Array.isArray(material) ? material : [material]);
+
+const isTexture = (value: unknown): value is THREE.Texture => !!(value as THREE.Texture | null)?.isTexture;
+
 function* texturesOf(material: THREE.Material): Generator<THREE.Texture> {
-  for (const value of Object.values(material)) if (value instanceof THREE.Texture) yield value;
+  for (const value of Object.values(material)) if (isTexture(value)) yield value;
   for (const uniform of Object.values((material as THREE.ShaderMaterial).uniforms ?? {})) {
-    if (uniform?.value instanceof THREE.Texture) yield uniform.value;
+    if (isTexture(uniform?.value)) yield uniform.value;
   }
 }
 
@@ -86,28 +99,64 @@ function loaded(texture: THREE.Texture): boolean {
   return !!image && image.complete !== false && !!image.width;
 }
 
+type Resource = THREE.Texture | THREE.Material;
+
+/** Notes what is disposed while the warm-up waits. A texture that gets new pixels after that is in use again. */
+function watchDisposals() {
+  /** Each resource, and the version that was disposed. */
+  const seen = new Map<Resource, number | undefined>();
+  const note = ({ target }: { target: Resource }): void => { seen.set(target, target.version); };
+  return {
+    watch(resource: Resource): void {
+      if (seen.has(resource)) return;
+      seen.set(resource, undefined);
+      resource.addEventListener('dispose', note as never);
+    },
+    isGone: (resource: Resource): boolean => seen.get(resource) === resource.version,
+    stop(): void { for (const resource of seen.keys()) resource.removeEventListener('dispose', note as never); },
+  };
+}
+
 /** Programs that have been asked for their uniforms. That call waits for the link, and it is free from the second time on. */
 const met = new WeakSet<object>();
 
 /**
  * Prepare parts that are in the scene but not drawn yet. Their shaders are linked and their textures are sent to the GPU one at
  * a time, so that the frame that shows them has nothing left to wait for. Before the first frame nobody needs the GPU for
- * anything else: `together` then links all the shaders side by side.
+ * anything else: `together` then links all the shaders side by side. A shader that fails does not keep the others back. It is
+ * reported at the end.
  */
 export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], together = false): Steps<void> {
+  const disposals = watchDisposals();
+  const failures: unknown[] = [];
+  try {
+    yield* prepare(host, roots, together, disposals, failures);
+  } finally {
+    disposals.stop();
+  }
+  if (failures.length) throw new Error(`${failures.length} shaders could not be linked`, { cause: failures[0] });
+}
+
+function* prepare(
+  host: ShaderHost, roots: readonly THREE.Object3D[], together: boolean, { watch, isGone }: ReturnType<typeof watchDisposals>, failures: unknown[],
+): Steps<void> {
   const start = performance.now();
   const until = start + PATIENCE;
-  const parts: [Drawn, THREE.Material[]][] = [];
+  const parts: Drawn[] = [];
   const seen = new Set<string>();
-  const textures = new Set<THREE.Texture>();
   for (const root of roots) root.traverse((node) => {
     const part = node as Drawn;
     if (!part.geometry || !part.material) return;
-    const materials = (Array.isArray(part.material) ? part.material : [part.material]).filter((material) => {
+    const materials = materialsOf(part).filter((material) => {
       const variant = variantOf(part, material);
       return !seen.has(variant) && seen.add(variant);
     });
-    if (materials.length) parts.push([part, materials]);
+    if (!materials.length) return;
+    parts.push(part);
+    for (const material of materials) {
+      watch(material);
+      for (const texture of texturesOf(material)) watch(texture);
+    }
   });
   yield;
   const gl = host.activeBackend === 'webgl2' ? host.renderer.getContext() as WebGL2RenderingContext : undefined;
@@ -144,13 +193,13 @@ export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], toge
     }
   };
   let linked = 0, waiting = 0, atOnce = 1;
-  for (const [index, [part, materials]] of parts.entries()) {
+  for (const [index, part] of parts.entries()) {
     if (performance.now() > until) return;
+    if (materialsOf(part).every(isGone)) continue;
     const before = programs().length;
     let linking = true;
     const link = host.linkShaders(part);
-    if (link) void link.then(() => { linking = false; }, () => { linking = false; });
-    for (const material of materials) for (const texture of texturesOf(material)) textures.add(texture);
+    if (link) void link.catch((error: unknown) => { failures.push(error); }).then(() => { linking = false; });
     yield;
     if (!gl) {
       while (link && linking && performance.now() < until) yield REST;
@@ -172,8 +221,17 @@ export function* warmUp(host: ShaderHost, roots: readonly THREE.Object3D[], toge
   }
   yield* meet();
   frames?.pause(0);
-  for (const texture of textures) {
-    if (!loaded(texture)) continue;
+  const sent = new Set<THREE.Texture>();
+  /** What a part still waits for. This is read again after each turn, because a material can have other textures by then. */
+  const nextOf = (part: Drawn): THREE.Texture | undefined => {
+    for (const material of materialsOf(part)) {
+      if (isGone(material)) continue;
+      for (const texture of texturesOf(material)) if (!sent.has(texture) && loaded(texture) && !isGone(texture)) return texture;
+    }
+    return undefined;
+  };
+  for (const part of parts) for (let texture; (texture = nextOf(part));) {
+    sent.add(texture);
     host.uploadTexture(texture);
     yield;
   }

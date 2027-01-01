@@ -6352,6 +6352,7 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
 
 /** The same vessels, built one part at a time. Other builders may run between two parts, so the shared primitives are lent for one part only. */
 export function* buildSacredVesselsSteps(materials: MaterialLibrary): Steps<BuiltVessels> {
+  performance.mark('sacred-vessels-build');
   const cache = new Map<string, THREE.BufferGeometry>();
   const steps = buildMainWorkshop(materials);
   try {
