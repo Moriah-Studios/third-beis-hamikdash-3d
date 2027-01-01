@@ -27,6 +27,13 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Fonts of the landing pages in worker/seoPages.ts. Their names have no hash.
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/og-preview.jpg
+  Cache-Control: public, max-age=86400
+
 # Static PBR textures, sculpted GLB models, and binary city data: 7-day cache + 1-day SWR.
 /textures/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400

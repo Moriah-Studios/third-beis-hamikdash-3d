@@ -6811,8 +6811,11 @@ async function checkPass52(vite) {
     'property="og:title"',
     'property="og:description"',
     'property="og:url" content="https://mikdash.app/"',
-    'property="og:image" content="https://mikdash.app/icons/icon-512.png"',
-    'name="twitter:card"',
+    'property="og:image" content="https://mikdash.app/og-preview.jpg"',
+    'property="og:image:width" content="1200"',
+    'property="og:image:height" content="630"',
+    'name="twitter:card" content="summary_large_image"',
+    'type="application/ld+json"',
   ]) {
     assert.ok(indexHtml.includes(needle), `index.html missing ${needle}`);
   }
@@ -10282,8 +10285,8 @@ async function checkPass73(vite) {
       && baseCss.includes('.skip-link:focus-visible {')
       && htmlSrc.includes('<a class="skip-link" href="#ui">Skip to controls</a>')
       && htmlSrc.includes('<div id="ui" tabindex="-1"></div>')
-      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across seven sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish." />')
-      && htmlSrc.includes('<meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />'),
+      && new Set([...htmlSrc.matchAll(/<meta (?:name|property)="(?:og:|twitter:)?description" content="([^"]+)"/g)].map(([, text]) => text)).size === 1
+      && /<meta property="og:image:alt" content="[^"]{20,}" \/>/.test(htmlSrc),
     'main.css, base.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
   );
   console.log('  PASS  main.css, base.css & index.html SW focus outline, skip-link, #ui tabindex, description & og:image:alt');
@@ -23422,6 +23425,14 @@ async function checkHomepageResponsivenessAndLegal() {
     'main.ts must localize /privacy & /terms on the loader footer, keep crawler probes instant, and suppress uncaught no-WebGL promise rejections',
   );
   console.log('  PASS  Homepage static summary, 6-lang legal footer, multi-stage boot yielding, and crawler/no-WebGL guards verified');
+  // Landing pages for search engines. scripts/test-seo-routes.mjs asks the Worker for each of them.
+  const robots = read('public/robots.txt');
+  for (const line of ['Disallow: /admin', 'Disallow: /translate', 'Disallow: /api/', 'Disallow: /auth/', 'Sitemap: https://mikdash.app/sitemap.xml']) assert.ok(robots.includes(line), `public/robots.txt needs "${line}"`);
+  const workerFirst = JSON.parse(read('wrangler.jsonc')).assets.run_worker_first;
+  const landing = [...read('public/sitemap.xml').matchAll(/<loc>https:\/\/mikdash\.app(\/[^<]+)<\/loc>/g)].map(([, path]) => path).filter((path) => path !== '/privacy' && path !== '/terms');
+  assert.equal(landing.length, 14, 'public/sitemap.xml must list the nine topics and the five language pages');
+  for (const path of landing) assert.ok(workerFirst.includes(path) && workerFirst.includes(`${path}/`) && indexHtml.includes(`<a href="${path}"`), `${path} needs a rule in wrangler.jsonc and a link in index.html`);
+  console.log(`  PASS  robots.txt, and ${landing.length} landing pages in sitemap.xml, wrangler.jsonc and index.html`);
 }
 
 /**

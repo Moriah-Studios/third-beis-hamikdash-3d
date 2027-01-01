@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://mikdash.app/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url>
+    <loc>https://mikdash.app/he</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url>
+    <loc>https://mikdash.app/yi</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url>
+    <loc>https://mikdash.app/fr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url>
+    <loc>https://mikdash.app/ru</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url>
+    <loc>https://mikdash.app/es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikdash.app/"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://mikdash.app/he"/>
+    <xhtml:link rel="alternate" hreflang="yi" href="https://mikdash.app/yi"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mikdash.app/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikdash.app/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mikdash.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikdash.app/"/>
+  </url>
+  <url><loc>https://mikdash.app/third-temple</loc></url>
+  <url><loc>https://mikdash.app/second-temple</loc></url>
+  <url><loc>https://mikdash.app/ezras-temple</loc></url>
+  <url><loc>https://mikdash.app/first-temple</loc></url>
+  <url><loc>https://mikdash.app/mishkan</loc></url>
+  <url><loc>https://mikdash.app/shiloh</loc></url>
+  <url><loc>https://mikdash.app/givon</loc></url>
+  <url><loc>https://mikdash.app/vessels</loc></url>
+  <url><loc>https://mikdash.app/avodah</loc></url>
+  <url><loc>https://mikdash.app/privacy</loc></url>
+  <url><loc>https://mikdash.app/terms</loc></url>
+</urlset>

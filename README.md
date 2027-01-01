@@ -533,7 +533,7 @@ Failed renders leave their frames in place. An ordinary successful run removes i
 
 ### Publish
 
-The site runs on **Cloudflare Workers** at **[mikdash.app](https://mikdash.app)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`.
+The site runs on **Cloudflare Workers** at **[mikdash.app](https://mikdash.app)**. [wrangler.jsonc](wrangler.jsonc) serves the static files in `dist/`, and [worker/index.ts](worker/index.ts) answers `POST /api/feedback`. Each push to `main` starts a Cloudflare build with `npm run build`. The Worker also writes the landing pages for search engines, such as `/third-temple` and `/he`. Their words are in [worker/seoTopics.ts](worker/seoTopics.ts) and [worker/seoLanguages.ts](worker/seoLanguages.ts), and `node scripts/test-seo-routes.mjs` checks them.
 
 The feedback endpoint needs a token that may write issues in the repository named by `GITHUB_REPO` in `wrangler.jsonc`. Set it once as a secret. Never commit it.
 

@@ -113,6 +113,26 @@ async function collectPublicAssets(
   return out;
 }
 
+const LANDING_FONT_DIR = 'fonts/';
+/** The fonts of `worker/seoPages.ts`. The Worker cannot know the hashed names of the bundle, so these files keep fixed names. */
+const LANDING_FONTS = ['cormorant-garamond-latin', 'cormorant-garamond-cyrillic', 'frank-ruhl-libre-hebrew', 'frank-ruhl-libre-latin'] as const;
+
+function landingFonts(): Plugin {
+  let root = '';
+  return {
+    name: 'landing-fonts',
+    apply: 'build',
+    configResolved(config) { root = config.root; },
+    async generateBundle() {
+      for (const name of LANDING_FONTS) {
+        const family = name.slice(0, name.lastIndexOf('-'));
+        const source = await this.fs.readFile(`${root}/node_modules/@fontsource-variable/${family}/files/${name}-wght-normal.woff2`);
+        this.emitFile({ type: 'asset', fileName: `${LANDING_FONT_DIR}${name}.woff2`, source });
+      }
+    },
+  };
+}
+
 /**
  * Emit `offline-manifest.json` listing all main runtime chunks, workers, tier-matched mobile/desktop textures & models, and public classroom assets.
  * It must run after every other plugin: late in `generateBundle`, Vite removes the chunks that held only CSS and the entry chunks
@@ -136,7 +156,7 @@ function offlineManifest(): Plugin {
         }
       }
       for (const [fileName, item] of Object.entries(bundle)) {
-        if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'admin.html' || fileName === 'offline-manifest.json') continue;
+        if (fileName.startsWith(LANDING_FONT_DIR) || fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'admin.html' || fileName === 'offline-manifest.json') continue;
         if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review|admin|visitorAnalytics)(?:[-./]|$)/i.test(fileName)) continue;
         if (fileName.startsWith('textures/') && /-(?:256|512|1024)\.webp$/i.test(fileName)) {
           emittedMobileTex.set(fileName.replace(/-(?:256|512|1024)\.webp$/i, '.webp'), fileName);
@@ -676,7 +696,7 @@ function reviewDevRoute(): Plugin {
 /** Web addresses without an extension. The local server of the app answers them with index.html, so the app needs the file. */
 const LEGAL_LINKS: readonly (readonly [string, string])[] = [['/privacy', '/privacy.html'], ['/terms', '/terms.html'], ['/LICENSE', '/license.txt']];
 /** Files of `public/` that only the website needs. */
-const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE)$|^wasm(?:\/|$)/;
+const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sitemap\.xml|og-preview\.jpg|sw\.js|LICENSE)$|^wasm(?:\/|$)/;
 
 /** The policy of `public/_headers` for a `<meta>` tag. The app may also call the API on mikdash.app. */
 function nativeContentSecurityPolicy(headers: string): string {
@@ -806,7 +826,7 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     // Not set in the dev server and in the tests: `src/platform/index.ts` then looks for the bridge of the app at run time.
     ...(command === 'build' ? { __MIKDASH_NATIVE__: JSON.stringify(mode === 'native') } : {}),
   },
-  plugins: [compactGlslTemplates(), mobileTextures(), mode === 'native' ? nativeBundle() : offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
+  plugins: [compactGlslTemplates(), mobileTextures(), ...(mode === 'native' ? [nativeBundle()] : [landingFonts(), offlineManifest()]), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {
