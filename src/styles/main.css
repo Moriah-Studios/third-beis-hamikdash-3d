@@ -7898,21 +7898,36 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
   padding: 1px 5px;
   font-size: 12px;
 }
+/* On a phone the bar stands on top of the dock, so Walk, Listen In and Feedback stay in reach. */
 @media (max-width: 820px) and (min-height: 501px) {
   .cmp-bar {
-    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
     max-height: min(48dvh, 420px);
     padding: 10px;
     border-radius: 12px;
   }
-  .cmp-bar :is(button, select) { min-height: 44px; }
-  .cmp-bar select { font-size: 16px; }
   .cmp-bar :is(.cmp-presets, .cmp-pickers) { gap: 5px; margin-block: 8px; }
+  /* On foot, the button that ends the walk and the arrows stand there instead. */
+  body:has(.hud.is-walking) .cmp-bar { bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .cmp-bar :is(button, select) { min-height: 44px; }
+  .cmp-bar button:has(> svg:only-child) { width: 44px; }
+  .cmp-bar select { font-size: 16px; }
+  /* A film that is turned on meanwhile goes on without its slider and its card, so the dock stays where it is. */
+  .has-compare :is(.hud-timeline, .hud-card) { display: none !important; }
+  .has-compare .hud[data-camera='cinematic'] .hud-modes-float { bottom: calc(var(--hud-dock-h) + 10px) !important; }
+  /* A ceremony that is started meanwhile needs the foot of the screen for its own card. The bar comes back when it ends. */
+  body:has(.hud.has-stage) .cmp-bar { display: none; }
 }
 @media (max-height: 500px) {
+  /* What is on at this hour and the slider of today's Mount give their place to the bar until it closes. */
+  .has-compare :is(.hud-live-row, .hud-today-pill) { display: none !important; }
+  .has-compare .hud[data-camera='cinematic'] .hud-modes-float { bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important; }
   .cmp-bar {
-    bottom: max(10px, env(safe-area-inset-bottom, 0px));
-    max-height: min(68dvh, 320px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 58px);
+    max-height: min(320px, calc(100vh - 128px));
+    max-height: min(320px, calc(100dvh - 128px - env(safe-area-inset-bottom, 0px)));
     width: min(360px, calc(100vw - var(--hud-rail-w, 62px) - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
     padding: 10px;
     border-radius: 12px;

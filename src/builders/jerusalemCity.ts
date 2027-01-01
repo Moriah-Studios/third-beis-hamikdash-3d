@@ -5512,7 +5512,7 @@ export function buildJerusalemCity(
     if (pilgrims.group.visible && pilgrims.group.children[0] !== previousBatch) {
       // The road builder finishes these static stalls and figures lazily, per era.
       pilgrims.group.traverse(part => {
-        if (part instanceof THREE.Mesh && !part.geometry.index && part.name.endsWith('-merged')) indexExact(part.geometry);
+        if (part instanceof THREE.Mesh && !part.geometry.index && /-(merged|people)$/.test(part.name)) indexExact(part.geometry);
       });
       registerLazySubtree(pilgrims.group);
     }

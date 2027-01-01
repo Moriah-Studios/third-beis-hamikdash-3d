@@ -2044,8 +2044,9 @@ export class HudDrawers {
     choose('quality', (value) => this.actions.setQuality(value as Quality));
     for (const key of PEOPLE_SWITCHES) click(this.ref(key), () => {
       const next = !peopleSwitchOn(this.actions.state, key);
-      if (key === 'showKohanim') this.actions.setShowKohanim?.(next);
-      else this.actions.setShowOtherPeople?.(next);
+      // A host from before the two switches has one action for everyone, and then both switches move together.
+      const set = (key === 'showKohanim' ? this.actions.setShowKohanim : this.actions.setShowOtherPeople) ?? this.actions.setShowPeople;
+      set?.call(this.actions, next);
       this.actions.refresh();
     });
     click(this.ref('overheardVoices'), () => {

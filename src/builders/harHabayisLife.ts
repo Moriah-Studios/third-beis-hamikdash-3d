@@ -63,6 +63,9 @@ export interface PersonWorldState {
   readonly yaw: number;
 }
 
+/** Whom Settings shows: the Kohanim and Levi'im at their service, and everyone else. */
+export interface PeopleShown { kohanim: boolean; others: boolean }
+
 export interface HarHabayisLifeController {
   readonly group: THREE.Group;
   setEra(era: TempleEraId): void;
@@ -91,6 +94,12 @@ export interface HarHabayisLifeController {
   /** Projected screen positions of nearby overheard voices (zero GC scratch vectors, max 2 callouts). */
   getVisibleCallouts(camera: THREE.Camera, width: number, height: number, viewerWorldPos?: THREE.Vector3): RawWorldCallout[];
   setVisible(visible: boolean): void;
+  /**
+   * Hide or show the Kohanim and Levi'im (the 24 posts, the patrol, the service at the gate of Nikanor and the inspectors of the
+   * wood), and everyone else. What they hold goes with them. The benches, the tables, the chests and the pots stay.
+   * Whoever is hidden has no world state, no callout and nothing for the pointer.
+   */
+  setPeopleShown(kohanim: boolean, others: boolean): void;
   setQuality(quality: QualityPreset): void;
   /**
    * Allow the far crowd to be placed on the GPU: its merged vertices stay in the space of each part, and one small
@@ -2752,12 +2761,14 @@ class Person {
   readonly heritage: Heritage;
   readonly isWoman: boolean;
   readonly isSacred: boolean;
+  /** A Kohen or a Levi at his service. */
+  readonly serves: boolean;
   /** The torch light that falls on him, on a weekday night. */
   readonly fire: Fire | null;
 
   constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
     readonly size: number, dye: RGB, altColor: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null,
-    meta: { widthScale: number; stoop: number; ageGroup: 'child' | 'youth' | 'adult' | 'elder'; personaId: string; personKey: string; groupStyle: number; heritage: Heritage; isWoman: boolean; isSacred: boolean; hairRgb: RGB; fire: Fire | null }) {
+    meta: { widthScale: number; stoop: number; ageGroup: 'child' | 'youth' | 'adult' | 'elder'; personaId: string; personKey: string; groupStyle: number; heritage: Heritage; isWoman: boolean; isSacred: boolean; serves: boolean; hairRgb: RGB; fire: Fire | null }) {
     this.x = home.x;
     this.y = home.y;
     this.z = home.z;
@@ -2775,6 +2786,7 @@ class Person {
     this.heritage = meta.heritage;
     this.isWoman = meta.isWoman;
     this.isSacred = meta.isSacred;
+    this.serves = meta.serves;
     this.fire = meta.fire;
     this.boundR = (then ? 4.2 : 3.2) * size * AMAH;
     const n = stage.people.length;
@@ -2815,6 +2827,8 @@ interface PersonOptions {
   readonly hairColor?: RGB;
   /** Sacred Halachic garments (Kohanim, Levi'im, Metzora) that remain unchanged across every era. */
   readonly sacred?: boolean;
+  /** Dressed in `sacred` garments, but not a Kohen or a Levi at his service: the Metzora. */
+  readonly lay?: boolean;
   /** Mourner garment palette. */
   readonly mourner?: boolean;
   /** Dignified rabbinic / elder mantle palette. */
@@ -2833,7 +2847,7 @@ interface PersonOptions {
 }
 
 /** A block round something that does not move, for the pointer: middle of its foot, size and turn. */
-interface Target { readonly x: number; readonly y: number; readonly z: number; readonly w: number; readonly h: number; readonly d: number; readonly yaw: number }
+interface Target { readonly x: number; readonly y: number; readonly z: number; readonly w: number; readonly h: number; readonly d: number; readonly yaw: number; /** It stands where a Kohen stands, and goes with him. */ readonly serves: boolean }
 
 /** The furniture, by what it is made of. */
 interface Solids { readonly stone: Shape; readonly bronze: Shape; readonly wares: Shape }
@@ -2848,7 +2862,10 @@ class Stage {
   readonly draws: ((solids: Solids) => void)[] = [];
   private geometries: (THREE.BufferGeometry | null)[] | null = null;
 
-  constructor(readonly era: TempleEraId) {}
+  constructor(readonly era: TempleEraId, readonly shown: Readonly<PeopleShown>) {}
+
+  /** Whether Settings shows this person, or what stands for him. */
+  shows({ serves }: { readonly serves: boolean }): boolean { return serves ? this.shown.kohanim : this.shown.others; }
 
   /** Take the next copy of a part, in a primary & independent secondary colour. */
   slot(layer: LayerName, color: RGB, alt: RGB = WHITE): number {
@@ -3019,16 +3036,16 @@ class Stage {
     const personKey = options.personKey ?? `${station}:${idx}`;
     const personaId = options.personaId ?? defaultPersonaForStation(station, { mourner, sacred, woman, child, elder: isElder, era: this.era, groupStyle, idx });
     const person = new Person(this, station, home, kind, face, size, dye, altColor, arms, walks, act, then, {
-      widthScale, stoop, ageGroup, personaId, personKey, groupStyle, heritage, isWoman: woman, isSacred: sacred, hairRgb, fire: options.fire ?? null,
+      widthScale, stoop, ageGroup, personaId, personKey, groupStyle, heritage, isWoman: woman, isSacred: sacred, serves: sacred && !options.lay, hairRgb, fire: options.fire ?? null,
     });
     this.people.push(person);
     return person;
   }
 
-  target(station: HarHabayisStationId, at: Place, x: number, z: number, w: number, h: number, d: number): void {
+  target(station: HarHabayisStationId, at: Place, x: number, z: number, w: number, h: number, d: number, serves = false): void {
     let list = this.targets.get(station);
     if (!list) this.targets.set(station, (list = []));
-    list.push({ ...within(at, x, z), w, h, d, yaw: at.turn });
+    list.push({ ...within(at, x, z), w, h, d, yaw: at.turn, serves });
   }
 
   /** Stone, bronze and other wares. Made when the stage is first shown. */
@@ -3790,7 +3807,7 @@ function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
     },
   });
   let load = 0;
-  for (const x of places) stage.target(id, at, x, 0.1, 1.2, 2.6, 1.4);
+  for (const x of places) stage.target(id, at, x, 0.1, 1.2, 2.6, 1.4, true);
   const clean = within({ ...at.way[0]!, turn: at.way[0]!.face! }, 0, 1.35);
   stage.target(id, clean, 0, 0, 1.6, 0.8, 0.8);
   if (!at.built) stage.target(id, at, 0, -4.4, 13, 2.2, 3.4);
@@ -4108,11 +4125,11 @@ const OVER = 0.66;
 function metzora(stage: Stage, { threshold: at }: Plan): void {
   const id = 'har_metzora_nikanor';
   stage.person(id, { ...at }, {
-    face: 'bare', dye: LINEN, sacred: true, size: 1, walks: true,
+    face: 'bare', dye: LINEN, sacred: true, lay: true, personaId: 'healed_metzora', size: 1, walks: true,
     act: (t) => {
-      // While the Kohen is down at his foot, he draws back his head and his hand.
-      const back = onToe(t);
-      const k = 0.8 + 0.2 * max(onEar(t), onThumb(t)) - 0.55 * back;
+      // While the Kohen is down at his foot, he draws back his head and his hand. Without a Kohen he only waits at the threshold.
+      const back = stage.shown.kohanim ? onToe(t) : 0;
+      const k = 0.8 + (stage.shown.kohanim ? 0.2 * max(onEar(t), onThumb(t)) : 0) - 0.55 * back;
       pose.lean += 0.17 * k;
       pose.nod += 0.16 * k + 0.3 * back;
       // His right ear is towards the Kohen.
@@ -4129,7 +4146,8 @@ function metzora(stage: Stage, { threshold: at }: Plan): void {
   stage.person(id, kohen, {
     dye: LINEN, sacred: true, size: 1,
     act: (t) => {
-      const [ear, thumb, toe] = [onEar(t), onThumb(t), onToe(t)];
+      // Without the Metzora he stands ready, with the oil in his palm.
+      const [ear, thumb, toe] = stage.shown.others ? [onEar(t), onThumb(t), onToe(t)] : [0, 0, 0];
       // His left hand is open before him with the oil in it, and the fingers of the right one go down to it each time.
       hands(0.05, 1.98 + 0.04 * sin(t * 3.1), 0.54, 0.2, 1.96, 0.66);
       right(-0.22, 3.0, at.inside - 1.24, ear);
@@ -4182,7 +4200,7 @@ function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan,
     act: (t) => {
       // Seconds since the last one came to the gate.
       const since = euclideanModulo(t - gate, apart);
-      const k = during(since, 1.4, 6.8, 0.8);
+      const k = stage.shown.others ? during(since, 1.4, 6.8, 0.8) : 0;
       hands(-0.2, 1.96, 0.44, 0.2, 1.96, 0.44);
       right(-0.36, 1.9, 0.82, k);
       left(0.36, 1.9, 0.82, k);
@@ -4202,7 +4220,8 @@ function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan,
         time = euclideanModulo(t + shift, errand.period);
         errand.at(time);
         walk();
-        const since = time - gate;
+        // Without a Kohen at the gate nobody takes it from him, and he keeps it in his hands.
+        const since = stage.shown.kohanim ? time - gate : -1e3;
         const gives = during(since, 1.4, 4.2, 0.9);
         const holds = since < HANDOVER || time > errand.period - 1 ? 1 : 0;
         const arms = holds ? 1 : 1 - smoothstep(since, HANDOVER, HANDOVER + 0.9);
@@ -4211,13 +4230,13 @@ function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan,
         pose.nod += 0.2 * gives;
       },
       then: () => {
-        const since = time - gate;
+        const since = stage.shown.kohanim ? time - gate : -1e3;
         // With him from the start of his round, then with the Kohen, then inside.
         toMount(0, 1.96, (pose.rz + pose.lz) / 2 + 0.06);
         const k = smoothstep(since, HANDOVER - 0.9, HANDOVER + 0.3);
         const x = takes.x + sin(takes.turn) * 0.78;
         const z = takes.z + cos(takes.turn) * 0.78;
-        const size = max(0.004, smoothstep(time, 0.4, 1.4) * (1 - smoothstep(since, HANDOVER + 2.4, HANDOVER + 3.2)));
+        const size = max(0.004, (stage.shown.kohanim ? smoothstep(time, 0.4, 1.4) : 1) * (1 - smoothstep(since, HANDOVER + 2.4, HANDOVER + 3.2)));
         upright(m(layer), slot, spotAt(lerp(out[0]!, x, k), lerp(out[1]!, takes.y + 1.96, k), lerp(out[2]!, z, k)), pose.yaw, size);
       },
     });
@@ -5147,9 +5166,10 @@ function makeStage(
   gazisInNorth: boolean,
   m: Matrix,
   hiddenStations: ReadonlySet<string>,
+  shown: Readonly<PeopleShown>,
   onStrike?: (worldPos: { x: number; y: number; z: number }) => void,
 ): Stage {
-  const stage = new Stage(era);
+  const stage = new Stage(era, shown);
   const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : era === 'bayis_sheni' && gazisInNorth ? SHENI_RAMBAM : PLANS[era];
   const here = (id: HarHabayisStationId): boolean => {
     if (hiddenStations.has(id)) return false;
@@ -5244,10 +5264,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const m: Matrix = (name) => matrices.get(name)!;
   let gazisInNorth = false;
   const hiddenStations = new Set<string>();
+  /** Every stage reads this one, so that the same people come back with the same looks. */
+  const shown: PeopleShown = { kohanim: true, others: true };
   let strikeListener: ((worldPos: { x: number; y: number; z: number }) => void) | null = null;
   let lastStrikeEmitMs = -Infinity;
   const emitStrike = (worldPos: { x: number; y: number; z: number }): void => {
-    if (!strikeListener) return;
+    if (!strikeListener || !shown.kohanim) return;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (nowMs - lastStrikeEmitMs < SLEEPY_COOLDOWN_SEC * 1000) return;
     lastStrikeEmitMs = nowMs;
@@ -5265,7 +5287,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       stages.delete(key);
       stages.set(key, built);
     } else {
-      built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations, emitStrike);
+      built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations, shown, emitStrike);
       stages.set(key, built);
     }
     return { key, stage: built };
@@ -6665,6 +6687,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       state.hitPeopleCount = n;
       const fixed = stage.targets.get(id);
       if (fixed) for (const t of fixed) {
+        if (t.serves && !shown.kohanim) continue;
         if (pickRay.distanceSqToPoint(center.set(t.x, t.y + t.h * 0.5, t.z)) > (t.w * t.w + t.h * t.h + t.d * t.d) * 0.25) continue;
         const c = cos(t.yaw), s = sin(t.yaw);
         const o = n++ * 16;
@@ -6823,6 +6846,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (!MERGED_PROP_LAYERS.has(name)) {
         movingProps.push({ mesh, range: { start: 0, count: 0 } });
       }
+      // Whoever is in view sets what he holds in every frame. What belongs to the others would stay where it was last.
+      for (let i = 0; i < count; i++) hideSlot(m(name), i);
       const colors = mesh.instanceColor!;
       stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
       colors.needsUpdate = true;
@@ -6855,7 +6880,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     contactShadows.boundingSphere = activeBall.clone();
     for (const target of targets) {
       target.people.length = 0;
-      for (const p of stage.people) if (p.station === target.id) target.people.push(p);
+      for (const p of stage.people) if (p.station === target.id && stage.shows(p)) target.people.push(p);
       const fixedTargets = stage.targets.get(target.id);
       target.mesh.visible = target.people.length > 0 || !!fixedTargets?.length;
       const stationReach = target.id === 'har_thirteen_shofaros' || target.id === 'har_hakafah_pilgrims' ? activeReach : REACH;
@@ -7319,6 +7344,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
+      if (!stage.shows(p)) {
+        p.promoted = false;
+        continue;
+      }
       if ((checkOuterEastWall || checkOuterWestWall || checkOuterNorthWall || checkOuterSouthWall)
         && wallOccludes(p.x, p.y + 3.6 * p.size, p.z)) continue;
       // Pre-cull stationary people (~200+ seated judges, disciples, guards) BEFORE running pose math `p.act(t)`.
@@ -7407,6 +7436,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   show();
 
+  const personOf = (personKey: string): Person | undefined => stage.people.find((one) => one.personKey === personKey && stage.shows(one));
+
   const applyQuality = (next: QualityPreset): void => {
     quality = next;
     heroTierGiven = true;
@@ -7492,14 +7523,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       strikeListener = cb;
     },
     interactWithPerson(personKey) {
-      const p = stage.people.find((one) => one.personKey === personKey);
+      const p = personOf(personKey);
       if (!p || disposed) return false;
       p.reactUntil = time + 6.5;
       if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') p.phaseKey = 'comforted';
       return true;
     },
     getPersonWorldState(personKey, elapsed, viewerWorldPos) {
-      const p = stage.people.find((one) => one.personKey === personKey);
+      const p = personOf(personKey);
       if (!p || disposed) return null;
       if (elapsed !== undefined && group.visible) {
         const prevOn = viewer.on;
@@ -7557,6 +7588,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       let second = calloutSlots[1];
       for (let i = 0; i < stage.people.length; i++) {
         const p = stage.people[i]!;
+        if (!stage.shows(p)) continue;
         const isReply = p.reactUntil > time;
         const wx = p.x * AMAH;
         const wy = (p.y + (JOINTS[p.kind].tall + 0.55) * p.size) * AMAH;
@@ -7609,6 +7641,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (visible === group.visible || disposed) return;
       group.visible = visible;
       if (visible) draw(time);
+    },
+    setPeopleShown(kohanim, others) {
+      if (disposed || (kohanim === shown.kohanim && others === shown.others)) return;
+      Object.assign(shown, { kohanim, others });
+      show();
     },
     setQuality(next) {
       if (disposed) return;

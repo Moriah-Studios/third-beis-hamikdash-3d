@@ -641,6 +641,8 @@ async function boot(): Promise<void> {
           tunnel: false,
           blocked: Boolean(storyTheater?.active || sequenceState),
           quiet: film.mode === 'cinematic' && film.playing,
+          kohanim: showKohanim,
+          others: showOtherPeople,
         }),
         isMutedByUser: () => userMutedAudio,
         setSound(on) { void setUnifiedSound(on); },

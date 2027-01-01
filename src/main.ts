@@ -3704,7 +3704,8 @@ async function boot(): Promise<Temple> {
     const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow(), true, liveTimeZone);
     return Boolean(schedule.isHolyDay(hd));
   };
-  const lifeAllowed = (): boolean => showOtherPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
+  /** With everyone hidden its benches and tables still stand, except at the lowest quality. */
+  const lifeAllowed = (): boolean => (showKohanim || showOtherPeople || engine.quality !== 'ultra_low') && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
     if (!life) return;
     const holyDay = liveHolyDay();
@@ -3736,6 +3737,7 @@ async function boot(): Promise<Temple> {
       life = outdoors;
       outdoors.setStrikeListener(() => audio?.playSleepingLeviteIncident(baseLang(lang)));
       outdoors.setQuality(engine.quality);
+      outdoors.setPeopleShown(showKohanim, showOtherPeople);
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       outdoors.setSheniChambersOrder(shittah.sheniChambersOrder);
@@ -6394,8 +6396,8 @@ async function boot(): Promise<Temple> {
     const hour = film.solarHour ?? hourForTimeOfDay(engine.timeOfDay);
     return avodahWindowForHour(hour, liveSunsetHour()).id;
   };
-  /** Whether Settings shows the kind of people that this one belongs to. */
-  const personShown = (personKey: string): boolean => (personKey.startsWith('kohen:') ? showKohanim : showOtherPeople);
+  /** Whether Settings shows this person. The crowd of Har HaBayis tells nothing of those whom it hides. */
+  const personShown = (personKey: string): boolean => (personKey.startsWith('kohen:') ? showKohanim : !!life?.getPersonWorldState(personKey));
   const syncSelectedPersonHighlight = (elapsedSec = 0, precomputed?: PersonWorldState | null): void => {
     const pk = personCardCtrl?.openKey;
     if (!pk || !personShown(pk) || storyTheater?.active || playthroughCtrl?.active || keilimUi?.active) {
@@ -6441,6 +6443,8 @@ async function boot(): Promise<Temple> {
     f.tunnel = film.isCameraInTunnel(inVr ? vrHeadPos : undefined);
     f.blocked = Boolean(avodahBypass() || keilimUi?.active);
     f.quiet = film.playing || Boolean(personCardCtrl?.openKey) || !lifeAllowed();
+    f.kohanim = showKohanim;
+    f.others = showOtherPeople;
     const now = performance.now();
     if (now - listenClock > 1000) {
       listenClock = now;
@@ -6579,49 +6583,38 @@ async function boot(): Promise<Temple> {
     if (followPersonKey && !personShown(followPersonKey)) followPersonKey = null;
     if (personCardCtrl?.openKey && !personShown(personCardCtrl.openKey)) personCardCtrl.close();
   };
-  /** The men of the service: those of the Third House, their doubles in the earlier eras, and the living Avodah of the hour. */
-  const applyShowKohanim = (on: boolean): Promise<void> | undefined => {
-    showKohanim = on;
-    ambientRoot.visible = on;
-    earlier?.setPeopleShown(on, showOtherPeople);
-    if (!on) {
-      dismissHiddenPerson();
-      dropAmbientAvodah();
-    }
+  /**
+   * Show or hide the men of the service (those of the Third House, their doubles in the earlier eras, the living Avodah of the hour,
+   * and the watch of Har HaBayis), and everyone else. It settles when whoever was switched on stands in the scene.
+   */
+  const applyShown = async (kohanimOn: boolean, othersOn: boolean): Promise<void> => {
+    showKohanim = ambientRoot.visible = kohanimOn;
+    showOtherPeople = othersOn;
+    for (const crowd of [earlier, life]) crowd?.setPeopleShown(kohanimOn, othersOn);
+    jerusalemCity?.setPilgrimsVisible(othersOn);
+    if (!kohanimOn) dropAmbientAvodah();
+    dismissHiddenPerson();
     syncKohanimShown();
     engine.redrawShadows();
-    if (!on) return undefined;
-    return ensurePeople().then(async () => {
-      if (!showKohanim) return;
+    try {
+      const crowd = syncLife(lifeAllowed());
+      if (kohanimOn) await ensurePeople();
+      await crowd;
       // An era that was built while they were away has no place for them yet. This builds it again.
-      if (inEarlierEra() && earlier && !earlier.hasBuilt(era)) await syncEarlierEras(true);
+      if (showKohanim && inEarlierEra() && earlier && !earlier.hasBuilt(era)) await syncEarlierEras(true);
       syncAvodahClock();
+      await livingLoading;
       engine.redrawShadows();
       refresh();
-    }).catch((error: unknown) => {
+    } catch (error) {
       console.error(error);
       hud.notify('loadingFailed');
-    });
-  };
-  /** Everyone else: the crowd of Har HaBayis, and the pilgrims in the streets of Yerushalayim. */
-  const applyShowOtherPeople = (on: boolean): Promise<void> | undefined => {
-    showOtherPeople = on;
-    jerusalemCity?.setPilgrimsVisible(on);
-    earlier?.setPeopleShown(showKohanim, on);
-    if (!on) {
-      dismissHiddenPerson();
-      personCardCtrl?.updateCallouts([], lang);
-      life?.setVisible(false);
     }
-    engine.redrawShadows();
-    return on ? syncLife(lifeAllowed())?.then(() => {
-      engine.redrawShadows();
-      refresh();
-    }) : undefined;
   };
-  const setShowKohanim = (on: boolean): Promise<void> | undefined => applyShowKohanim(kohanimChoice = storeChoice(KOHANIM_KEY, on));
-  const setShowOtherPeople = (on: boolean): Promise<void> | undefined => applyShowOtherPeople(otherPeopleChoice = storeChoice(OTHER_PEOPLE_KEY, on));
-  const setShowPeople = (on: boolean): Promise<unknown> => Promise.all([setShowKohanim(on), setShowOtherPeople(on)]);
+  const setShowKohanim = (on: boolean): Promise<void> => applyShown(kohanimChoice = storeChoice(KOHANIM_KEY, on), showOtherPeople);
+  const setShowOtherPeople = (on: boolean): Promise<void> => applyShown(showKohanim, otherPeopleChoice = storeChoice(OTHER_PEOPLE_KEY, on));
+  const setShowPeople = (on: boolean): Promise<void> =>
+    applyShown(kohanimChoice = storeChoice(KOHANIM_KEY, on), otherPeopleChoice = storeChoice(OTHER_PEOPLE_KEY, on));
 
   const setQuality = (quality: QualityPreset): void => {
     const prevQuality = engine.quality;
@@ -6647,8 +6640,7 @@ async function boot(): Promise<Temple> {
     if (keilimStage && !keilimUi?.active && lowMemory()) dropKeilimStage();
     if (quality !== 'ultra_low') {
       // Leaving ultra_low automatically brings people & photo textures back online, except those whom the viewer has hidden.
-      if (!showKohanim && kohanimChoice === null) void applyShowKohanim(true);
-      if (!showOtherPeople && otherPeopleChoice === null) void applyShowOtherPeople(true);
+      if (!showKohanim || !showOtherPeople) void applyShown(kohanimChoice ?? true, otherPeopleChoice ?? true);
       void ensureSkinMaps().then(async (maps) => {
         const reloaded = await reloadPhotorealisticTextures(
           materials,
@@ -6671,6 +6663,7 @@ async function boot(): Promise<Temple> {
     }
     void architecture.setOrnamentQuality?.(quality)?.then(() => refresh());
     applyPeopleQuality(quality);
+    syncLifeVisibility();
     tintCertainty();
     film.refresh();
     refresh();
@@ -7022,7 +7015,7 @@ async function boot(): Promise<Temple> {
   engine.visibility.watchChildren(ambientRoot);
   let ambientAvodah: { key: string; slot: AmbientAvodahSlotId; cast: LivingCast } | null = null;
   let livingAvodah: typeof import('./builders/livingAvodah') | undefined;
-  let livingLoading = false;
+  let livingLoading: Promise<void> | undefined;
   /** A key whose module or cast failed to load, so that it is not tried again in every frame. The next part of the day tries again. */
   let ambientFailedKey = '';
   const ambientWantedScratch: { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean; holyDay: boolean } = {
@@ -7057,13 +7050,11 @@ async function boot(): Promise<Temple> {
     dropAmbientAvodah();
     if (!wanted || wanted.key === ambientFailedKey) return;
     if (!livingAvodah) {
-      if (livingLoading) return;
-      livingLoading = true;
-      import('./builders/livingAvodah')
+      livingLoading ??= import('./builders/livingAvodah')
         .then((module) => { livingAvodah = module; })
         .catch((error: unknown) => { ambientFailedKey = wanted.key; console.error(error); })
         .finally(() => {
-          livingLoading = false;
+          livingLoading = undefined;
           // What is wanted may have changed while it loaded: look again.
           syncAvodahClock();
         });
@@ -9504,9 +9495,9 @@ async function boot(): Promise<Temple> {
       draw();
       // Overheard Voices callouts project after draw() using frame N's final crowd poses and camera matrixWorldInverse.
       if (
-        overheardVoices && !deterministic && showOtherPeople && life && hud.mode === 'full'
+        overheardVoices && !deterministic && hud.mode === 'full'
         && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active && !vr?.isPresenting
-        && life.group.visible
+        && life?.group.visible
       ) {
         const raw = life.getVisibleCallouts(engine.camera, cachedViewW, cachedViewH, engine.camera.position);
         if (raw.length > 0 && (!personCardCtrl || !livingPersonasMod)) {

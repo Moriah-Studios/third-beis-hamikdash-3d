@@ -3,17 +3,23 @@
  * The two people switches of Settings, and the three ways to the feedback window, in the built site (`dist/`).
  *
  *  words      The labels in the six languages, and the switches in the messages of the Unreal bridge.
+ *  people     Har HaBayis in every era, by day and at night: who goes with which switch, what he holds, and whose voices are heard.
+ *  legacy     A host of the HUD that has only the one switch of before.
  *  desktop    1440x900. The rail button, focus, a change of language while the window is open, Settings, the keyboard,
  *             and a choice that a reload at a higher quality keeps.
  *  mobile     390x844 and 844x390 by touch, and narrow phones. The dock button, its size, overlaps, and Settings.
+ *  compare    The bar that compares two Shittos on four phones in the six languages: nothing covers the dock or any button,
+ *             also in the film, on foot and in a service.
+ *  loading    The module of the living Avodah comes late. The promise of a switch settles when its people stand in the scene.
  *  scene      Who stands in the scene for each pair of switches, through changes of era, a guided service and real clicks.
+ *  distant    The far men of Bayis Sheni at low quality: few triangles, and nobody where no man stands.
  *  high       The shadows of the men come back with them while the camera stands still. Only high and ultra have a near shadow map.
  *  ultra_low  A choice that comes before the quality, and what leaving ultra_low brings back.
  *
  * Every check that somebody is hidden comes after one that the same group was in view, so a renamed group fails.
  *
  * Usage (after `npm run build`):
- *   node scripts/test-settings-people-toggles.mjs [--only words,desktop,mobile,scene,high,ultra_low] [--save-dir <folder>]
+ *   node scripts/test-settings-people-toggles.mjs [--only words,people,legacy,desktop,mobile,compare,loading,scene,distant,high,ultra_low] [--save-dir <folder>]
  */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -39,17 +45,23 @@ const LABELS = {
   feedback: { en: 'Feedback', he: 'משוב', es: 'Comentarios', fr: 'Retours', ru: 'Обратная связь', yi: 'פידבעק' },
 };
 const KEYS = { showKohanim: 'tb_show_kohanim', showOtherPeople: 'tb_show_other_people' };
+/** What `look` looks for: the name of a node and, if the node holds more than is meant, which of its meshes count. */
 const GROUPS = {
-  kohanim: 'Kohanim and Leviim', ambient: 'Ambient living Avodah', life: 'har-habayis-life', pilgrims: 'jerusalem-pilgrims', ridge: 'city-pilgrim-stream-ridge',
+  kohanim: ['Kohanim and Leviim'], ambient: ['Ambient living Avodah'],
+  // The 24 posts and those who learn in the porticoes. The pointer finds a group of people by this shape, which is there only with them.
+  watch: ['har-habayis target: har_watch_24_posts'], learners: ['har-habayis target: har_torah_porticoes'], furniture: ['har-habayis: stone'],
+  pilgrims: ['jerusalem-pilgrims', '-people$|^aliyah-laregel'], stalls: ['jerusalem-pilgrims', '-merged$'], ridge: ['city-pilgrim-stream-ridge'],
 };
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
 const only = args.only?.split(',');
 const say = (part, text) => console.log(`  PASS  ${part}: ${text}`);
 
+const sources = () => createServer({ root: ROOT, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
+
 // ------------------------------------------------------------------ words
 async function words() {
-  const vite = await createServer({ root: ROOT, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
+  const vite = await sources();
   try {
     const { ensureLocalePack } = await vite.ssrLoadModule('/src/data/i18n.ts');
     const { t } = await vite.ssrLoadModule('/src/ui/words.ts');
@@ -78,8 +90,137 @@ async function words() {
   }
 }
 
+// ------------------------------------------------------------------ people
+/** The Kohanim and Levi'im of Har HaBayis. Whoever is not one of these goes with the other switch. */
+const SERVING = ['watch_levi', 'ish_har_habayis', 'wood_inspector_kohen', 'metzora_kohen', 'sotah_kohen'];
+async function people() {
+  const vite = await sources();
+  try {
+    const THREE = await vite.ssrLoadModule('three');
+    const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+    const stone = new THREE.MeshStandardMaterial();
+    stone.userData.tileMeters = [1, 1];
+    const life = buildHarHabayisLife({ avneiShish: stone, jerusalemLimestone: stone, pureGold: stone, lebanonCedar: stone, corinthianBronze: stone });
+    const PICK = 'har-habayis target: ';
+    const stations = life.group.children.flatMap(({ name }) => (name.startsWith(PICK) ? [name.slice(PICK.length)] : []));
+    assert.ok(stations.length >= 10, `every group of people has a shape for the pointer: ${stations}`);
+    const matrix = new THREE.Matrix4();
+    const see = (kohanim, others) => {
+      life.setPeopleShown(kohanim, others);
+      const seen = new Map();
+      for (const station of stations) for (let i = 0; i < 420; i++) {
+        const state = life.getPersonWorldState(`${station}:${i}`);
+        if (state) seen.set(`${station}:${i}`, state.personaId);
+      }
+      // How many copies of each part are drawn: bodies, hands, torches, flames, and the shadows under the feet.
+      const parts = {};
+      life.group.traverseVisible((mesh) => {
+        if (!mesh.isInstancedMesh || mesh.name.startsWith(PICK)) return;
+        let drawn = 0;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          if (Math.abs(matrix.determinant()) > 1e-9) drawn++;
+        }
+        if (drawn) parts[mesh.name.replace('har-habayis: ', '')] = drawn;
+      });
+      const furniture = ['stone', 'bronze', 'wares'].map((name) => life.group.getObjectByName(`har-habayis: ${name}`)).map((mesh) => (mesh?.visible ? mesh.geometry.getAttribute('position')?.count ?? 0 : 0));
+      const picked = Object.fromEntries(stations.map((station) => [station, life.group.getObjectByName(PICK + station).visible]));
+      return { seen, parts, furniture, picked };
+    };
+    const names = (seen) => [...seen].map(([key, persona]) => `${key} ${persona}`).sort();
+    let torches = 0;
+    for (const era of ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan']) for (const time of ['day', 'twilight']) {
+      const at = `${era} ${time}`;
+      life.setEra(era);
+      life.setTimeOfDay(time);
+      const both = see(true, true);
+      const kohanim = see(true, false);
+      const others = see(false, true);
+      const nobody = see(false, false);
+      const serves = ([, persona]) => SERVING.includes(persona);
+      assert.deepEqual(names(kohanim.seen), names([...both.seen].filter(serves)), `${at}: the Kohanim and Levi'im, and nobody else, go with the first switch`);
+      assert.deepEqual(names(others.seen), names([...both.seen].filter((one) => !serves(one))), `${at}: everyone else goes with the second switch`);
+      assert.equal(nobody.seen.size, 0, `${at}: nobody is left when both are off`);
+      const posts = ({ seen }) => [...seen.keys()].filter((key) => key.startsWith('har_watch_24_posts:')).length;
+      assert.ok(posts(both) >= 24 && posts(kohanim) === posts(both) && posts(others) === 0, `${at}: the 24 posts go with the first switch: ${[both, kohanim, others].map(posts)}`);
+      assert.deepEqual([both, kohanim, others, nobody].map(({ picked }) => picked.har_watch_24_posts), [true, true, false, false], `${at}: the pointer finds no hidden watch`);
+      for (const key of both.seen.keys()) assert.equal(life.interactWithPerson(key), false, `${at}: nobody hidden answers`);
+      // What stays with both off (the fires under the pots) is in all four. All the rest belongs to one of the two.
+      for (const part of Object.keys(both.parts)) {
+        const [all, one, two, none] = [both, kohanim, others, nobody].map(({ parts }) => parts[part] ?? 0);
+        assert.equal(all - none, (one - none) + (two - none), `${at}: ${part} must go with the one who holds it: ${[all, one, two, none]}`);
+      }
+      for (const { parts } of [others, nobody]) assert.deepEqual([parts.torchHead, parts.glow], [undefined, undefined], `${at}: no torch without its guard`);
+      torches += both.parts.torchHead ?? 0;
+      for (const one of [kohanim, others, nobody]) assert.deepEqual(one.furniture, both.furniture, `${at}: the benches, the tables and the chests stay`);
+      assert.deepEqual(names(see(true, true).seen), names(both.seen), `${at}: everyone comes back as he was`);
+    }
+    assert.ok(torches > 100, `the guards of the night hold torches: ${torches}`);
+    life.dispose();
+    say('people', 'in six eras, by day and at night, everyone goes with one of the two switches and takes along what he holds, and the furniture stays');
+
+    const { AUDIO_SCRIPTS_EN } = await vite.ssrLoadModule('/src/data/audioScriptsEn.ts');
+    const { isHeard } = await vite.ssrLoadModule('/src/engine/spatialSoundscape.ts');
+    const heard = (kohanim, others) => [false, true].flatMap((night) => AUDIO_SCRIPTS_EN
+      .filter((script) => isHeard(script, { era: 'bayis_sheni', night, holyDay: false, kohanim, others })).map(({ id }) => id)).sort();
+    const everything = heard();
+    assert.deepEqual(heard(true, true), everything);
+    assert.deepEqual(heard(false, false), [], 'nobody is overheard when both are off');
+    const [k, o] = [heard(true, false), heard(false, true)];
+    assert.ok(k.includes('night_watch') && k.includes('wood_chamber') && !k.includes('family_ascending'), `with the Kohanim alone: ${k}`);
+    assert.ok(o.includes('family_ascending') && !o.includes('night_watch') && !o.includes('metzora_nikanor'), `with the others alone: ${o}`);
+    assert.ok(everything.includes('metzora_nikanor') && !k.includes('metzora_nikanor'), 'the Metzora and his Kohen speak only when both are there');
+    say('people', 'nobody overhears people who are hidden');
+  } finally {
+    await vite.close();
+  }
+}
+
+// ------------------------------------------------------------------ legacy
+/** The HUD inside Unreal, from the sources, as a host that has `showPeople` and `setShowPeople` and none of the newer names. */
+async function legacy({ chromium }) {
+  const newer = [/^\s*get showKohanim\(\)/m, /^\s*get showOtherPeople\(\)/m, /^\s*setShowKohanim\(on\) \{/m, /^\s*setShowOtherPeople\(on\) \{/m];
+  let removed = 0;
+  const vite = await createServer({
+    root: ROOT, logLevel: 'error', optimizeDeps: { noDiscovery: true }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false },
+    plugins: [{
+      name: 'older-host', enforce: 'pre',
+      transform(code, id) {
+        if (!/\/src\/ueHud\/main\.ts$/.test(id.split('?')[0])) return undefined;
+        return newer.reduce((text, name) => text.replace(name, (found) => {
+          removed++;
+          return found.replace('how', 'howNot');
+        }), code);
+      },
+    }],
+  });
+  await vite.listen();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    page.setDefaultTimeout(60_000);
+    await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/ue-hud.html`, { waitUntil: 'domcontentloaded' });
+    await page.click('[data-rail="settings"]');
+    await page.waitForSelector(ref('showKohanim'), { state: 'attached' });
+    assert.equal(removed, newer.length, 'the host must have lost the four newer names');
+    const sent = () => page.evaluate(() => window.__mikdashUeOutbox.map((one) => one.payload ?? one).filter(({ type }) => /^setShow/.test(type)).map(({ type, on }) => `${type} ${on}`));
+    const both = async () => [await pressed(page, 'showKohanim'), await pressed(page, 'showOtherPeople')];
+    assert.deepEqual(await both(), ['true', 'true']);
+    for (const [name, on] of [['showKohanim', false], ['showOtherPeople', true], ['showOtherPeople', false]]) {
+      const before = (await sent()).length;
+      await page.click(ref(name));
+      assert.deepEqual((await sent()).slice(before), [`setShowPeople ${on}`], `a click on ${name} must reach the one switch of the host`);
+      assert.deepEqual(await both(), [String(on), String(on)], `both switches must show what the host has after a click on ${name}`);
+    }
+    say('legacy', 'a host with setShowPeople alone gets every click, and both switches show its state');
+  } finally {
+    await browser.close();
+    await vite.close();
+  }
+}
+
 // ------------------------------------------------------------------ in the page
-async function open(chromium, url, query, options, storage = {}) {
+async function open(chromium, url, query, options, storage = {}, before = undefined) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
   const errors = [];
   try {
@@ -94,6 +235,7 @@ async function open(chromium, url, query, options, storage = {}) {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     page.on('pageerror', (error) => errors.push(error.stack ?? error.message));
+    await before?.(page);
     await visit(page, `${url}${query}`);
     return { browser, page, errors };
   } catch (error) {
@@ -102,7 +244,7 @@ async function open(chromium, url, query, options, storage = {}) {
   }
 }
 async function visit(page, address) {
-  await page.goto(address, { waitUntil: 'domcontentloaded' });
+  await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__), undefined, { timeout: 120_000 });
   await page.evaluate(() => window.__TEMPLE_APP__.ready);
 }
@@ -120,10 +262,17 @@ const sceneNow = (page) => page.evaluate(() => {
   app.renderFrame();
   return app.debugProfileScene().renderer.domElement.toDataURL('image/png').split(',')[1];
 });
-const saveScene = async (page, name) => {
-  const picture = await sceneNow(page);
-  await writeFile(join(shots, `${name}.png`), Buffer.from(picture, 'base64'));
-  return picture;
+/** Four pictures of the scene on one sheet, two in a row. */
+const saveSheet = async (page, name, pictures) => {
+  const sheet = await page.evaluate(async (list) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1920, height: 1200 });
+    const context = canvas.getContext('2d');
+    for (const [i, picture] of list.entries()) {
+      context.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob()), (i % 2) * 960, Math.floor(i / 2) * 600, 960, 600);
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, pictures);
+  await writeFile(join(shots, `${name}.png`), Buffer.from(sheet, 'base64'));
 };
 /** How many pixels differ clearly between two pictures, at each place. A place is a list of boxes [left, top, width, height] at 1440x900. */
 const differences = (page, one, other, places) => page.evaluate(async ([pictures, areas]) => {
@@ -321,7 +470,7 @@ async function desktop({ chromium, url }) {
     await expectSwitches(page, false, false, 'after a reload at high quality');
     await openSettings(page);
     await expectSwitches(page, false, false, 'in Settings after a reload at high quality');
-    const people = ['kohanim', 'ambient', 'life'];
+    const people = ['kohanim', 'ambient', 'watch', 'learners'];
     // Whoever is switched off at the start is not even loaded, and so null.
     const hidden = await look(page);
     for (const group of people) assert.notEqual(hidden[group], true, `${group} must stay out of view after a reload`);
@@ -405,6 +554,150 @@ async function mobile({ chromium, url }) {
   }
 }
 
+// ------------------------------------------------------------------ compare
+/** A click in the middle of each control in view. Those inside a list that scrolls are brought into it first. Returns what a click would miss. */
+const covered = (page, touch) => page.evaluate((wantTouch) => {
+  const wrong = [];
+  const bar = document.querySelector('.cmp-bar');
+  const controls = [...document.querySelectorAll('#ui :is(button, select, input, a[href])')]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert], .hud-stage'));
+  for (const el of controls) {
+    if (bar.contains(el)) el.scrollIntoView({ block: 'nearest' });
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const name = el.dataset.ref ?? el.dataset.rail ?? el.className;
+    if (!hit || !(el.contains(hit) || (hit.tagName === 'LABEL' && hit.contains(el)))) wrong.push(`${name} under ${hit?.className || hit?.tagName || 'nothing'}`);
+    if (wantTouch && bar.contains(el) && (r.width < 44 || r.height < 44)) wrong.push(`${name} is ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  return { wrong, controls: controls.map((el) => el.dataset.ref ?? el.className) };
+}, touch);
+
+const PHONES = [[360, 740], [390, 844], [667, 375], [844, 390]];
+async function compare({ chromium, url }) {
+  const { browser, page, errors } = await open(chromium, url, '?deterministic=1&autoplay=0&q=low', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const BAR = '.cmp-bar:not([hidden])';
+  const boxOf = (selector) => page.evaluate((one) => {
+    const el = document.querySelector(one);
+    return el?.checkVisibility({ visibilityProperty: true }) ? el.getBoundingClientRect().toJSON() : null;
+  }, selector);
+  const onPhones = async (langs, at, run) => {
+    for (const lang of langs) {
+      await setLang(page, lang);
+      for (const [width, height] of PHONES) {
+        await page.setViewportSize({ width, height });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        await page.waitForTimeout(120); // The HUD measures the window.
+        await run(`${at} ${width}x${height} ${lang}`, `${lang}-${width}x${height}`, height > width);
+      }
+    }
+  };
+  try {
+    await openSettings(page, true);
+    await page.locator(ref('compareShittos')).scrollIntoViewIfNeeded();
+    await page.tap(ref('compareShittos'));
+    await page.waitForSelector(BAR, { state: 'visible' });
+    await onPhones(LANGS, 'Compare', async (at, name) => {
+      const { wrong, controls } = await covered(page, true);
+      assert.deepEqual(wrong, [], `${at}: every control must answer a tap in its middle`);
+      assert.ok(['feedbackDock', 'listenInDock', 'walk'].every((one) => controls.includes(one)), `${at}: the dock must stay in view: ${controls}`);
+      const [bar, dock] = [await boxOf(BAR), await boxOf('.hud-modes-float')];
+      assert.ok(bar.bottom <= dock.top && bar.height >= 200, `${at}: the bar must stand on top of the dock and have room: ${JSON.stringify({ bar, dock })}`);
+      if (/^(en|he)-/.test(name)) await save(page, `13-compare-dock-${name}`);
+    });
+    say('compare', 'on four phones in the six languages every control answers in its middle, and the dock with Feedback stands under the bar');
+
+    await page.tap(ref('modeFilm'));
+    await page.waitForSelector(".hud[data-camera='cinematic']");
+    await onPhones(['en', 'he'], 'Compare in the film', async (at) => assert.deepEqual((await covered(page, true)).wrong, [], at));
+    await page.tap(ref('modeExplore'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.tap(ref('walk'));
+    await page.waitForSelector('.hud.is-walking');
+    await onPhones(['en', 'he'], 'Compare on foot', async (at, name, upright) => {
+      const { wrong, controls } = await covered(page, true);
+      assert.deepEqual(wrong, [], at);
+      if (upright) assert.ok(controls.includes('walkExit'), `${at}: the button that ends the walk must stay in view`);
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.tap(ref('walkExit'));
+    await page.evaluate(() => window.__TEMPLE_APP__.startSequence('tamid', 0));
+    await page.waitForSelector('.hud.has-stage .hud-stage', { state: 'visible' });
+    await onPhones(['en', 'he'], 'a service over Compare', async (at) => {
+      assert.equal(await boxOf(BAR), null, `${at}: the bar must make room for the card of the service`);
+      // The HUD measures the card and lifts the dock over it.
+      for (let i = 0; i < 60 && !(await reachable(page, 'feedbackDock') && await reachable(page, 'stageExit')); i++) await page.waitForTimeout(150);
+      assert.ok(await reachable(page, 'feedbackDock') && await reachable(page, 'stageExit'), `${at}: the dock and the card must answer`);
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.tap(ref('stageExit'));
+    await page.waitForSelector(BAR, { state: 'visible' });
+    say('compare', 'the film, the walk and a service leave every control in reach, and the bar comes back after the service');
+
+    await feedbackFrom(page, 'feedbackDock', 'feedbackDock', 'Feedback beside Compare', { touch: true });
+    await page.tap('.cmp-bar .cmp-close');
+    await page.waitForSelector('.cmp-bar', { state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.body.classList.contains('has-compare')), false, 'closing the bar gives the screen back');
+    await audit(page, 'after Compare', { touch: true });
+    say('compare', 'Feedback opens beside the bar, and closing the bar brings back the usual screen');
+    assert.deepEqual(errors, [], 'errors on the page');
+  } finally {
+    await browser.close();
+  }
+}
+
+// ------------------------------------------------------------------ loading
+/** The module of the living Avodah is held back. A switch must not be done before the men whom it brings stand in the scene. */
+async function loading({ chromium, url }) {
+  const cases = [
+    ['on', ['setShowKohanim(true)', 'setShowPeople(true)'], true],
+    ['off again while it loads', ['setShowKohanim(true)', 'setShowKohanim(false)'], false],
+  ];
+  for (const [at, calls, stand] of cases) {
+    let arrive;
+    const asked = new Promise((done) => { arrive = done; });
+    let release;
+    const gate = new Promise((done) => { release = done; });
+    const { browser, page, errors } = await open(chromium, url, '?deterministic=1&autoplay=0&q=low&hour=12', { viewport: { width: 320, height: 200 } }, { [KEYS.showKohanim]: '0', [KEYS.showOtherPeople]: '0' },
+      (fresh) => fresh.route(/\/livingAvodah-[^/]*\.js$/, async (route) => {
+        arrive();
+        await gate;
+        await route.continue();
+      }));
+    try {
+      const call = (name) => page.evaluate((one) => {
+        const app = window.__TEMPLE_APP__;
+        const turn = { settled: false };
+        (window.turns ??= []).push(turn);
+        turn.promise = new Function('app', `return app.${one}`)(app).then(() => {
+          Object.assign(turn, { settled: true, men: app.debugProfileScene().scene.getObjectByName('Ambient living Avodah').children.length });
+        });
+      }, name);
+      await call(calls[0]);
+      await Promise.race([asked, page.waitForTimeout(60_000).then(() => assert.fail(`${at}: nobody asked for the module`))]);
+      await call(calls[1]);
+      await page.waitForTimeout(1_500); // Everything else has come by now.
+      const read = () => page.evaluate(() => window.turns.map(({ settled, men }) => ({ settled, men })));
+      assert.deepEqual((await read()).filter(({ settled }) => settled), [], `${at}: every call must wait for the module`);
+      release();
+      await page.evaluate(() => Promise.all(window.turns.map(({ promise }) => promise)));
+      const turns = await read();
+      const seen = await look(page);
+      if (stand) {
+        for (const [i, { men }] of turns.entries()) assert.ok(men > 0, `${calls[i]}: the men must stand in the scene in the moment in which the promise settles`);
+        assert.deepEqual([seen.kohanim, seen.ambient], [true, true], `${at}: and be in view`);
+      } else {
+        assert.deepEqual([turns.at(-1).men, seen.kohanim, seen.ambient, seen.anyKohen], [0, false, false, false], `${at}: nobody may come after all`);
+      }
+      assert.deepEqual(errors, [], 'errors on the page');
+    } finally {
+      release();
+      await browser.close();
+    }
+  }
+  say('loading', 'with a late module setShowPeople(true) and setShowKohanim(true) settle when the men are there, and nobody comes if it was switched off meanwhile');
+}
+
 // ------------------------------------------------------------------ scene
 /**
  * Whether each group is in view: it and all that holds it are visible, and it has something to draw. Null if it does not exist.
@@ -413,18 +706,18 @@ async function mobile({ chromium, url }) {
 const look = (page) => page.evaluate((groups) => {
   const app = window.__TEMPLE_APP__;
   const { scene } = app.debugProfileScene();
-  const inView = (name) => {
+  const inView = ([name, parts]) => {
     const node = scene.getObjectByName(name);
     if (!node) return null;
     for (let up = node; up; up = up.parent) if (!up.visible) return false;
     let drawn = 0;
-    node.traverseVisible((part) => { if (part.isMesh) drawn++; });
+    node.traverseVisible((part) => { if (part.isMesh && (!parts || new RegExp(parts).test(part.name))) drawn++; });
     return drawn > 0;
   };
   let priests = 0; // Every Kohen in view with a task of his own, whether of the hour or of a guided service.
   scene.traverseVisible((part) => { if (part.name.startsWith('kohen: ')) priests++; });
   const { earlierShown, ambientActors } = app.getAvodahState();
-  return { ...Object.fromEntries(Object.entries(groups).map(([key, name]) => [key, inView(name)])), doubles: earlierShown.length > 0, ambientActors, anyKohen: priests > 0 };
+  return { ...Object.fromEntries(Object.entries(groups).map(([key, group]) => [key, inView(group)])), doubles: earlierShown.length > 0, ambientActors, anyKohen: priests > 0 };
 }, GROUPS);
 
 async function scene({ chromium, url }) {
@@ -437,64 +730,141 @@ async function scene({ chromium, url }) {
   try {
     // Bayis Shlishi, by real clicks in Settings.
     await expectSwitches(page, true, true, 'at the start');
-    await expectLook({ kohanim: true, ambient: true, life: true }, 'Shlishi, both on');
+    await expectLook({ kohanim: true, ambient: true, watch: true, learners: true, furniture: true }, 'Shlishi, both on');
     await openSettings(page);
     await page.click(ref('showKohanim'));
     await expectSwitches(page, false, true, 'click');
-    await expectLook({ kohanim: false, ambient: false, ambientActors: 0, life: true }, 'Shlishi, Kohanim off');
+    await expectLook({ kohanim: false, ambient: false, ambientActors: 0, watch: false, learners: true, furniture: true }, 'Shlishi, Kohanim off');
     await page.click(ref('showOtherPeople'));
-    await expectLook({ kohanim: false, ambient: false, life: false }, 'Shlishi, both off');
+    await expectLook({ kohanim: false, ambient: false, watch: false, learners: false, furniture: true }, 'Shlishi, both off');
     await page.click(ref('showKohanim'));
     await app('await app.setShowKohanim(true)');
-    await expectLook({ kohanim: true, ambient: true, life: false }, 'Shlishi, others off');
+    await expectLook({ kohanim: true, ambient: true, watch: true, learners: false, furniture: true }, 'Shlishi, others off');
     await page.click(ref('showOtherPeople'));
-    await expectLook({ kohanim: true, ambient: true, life: true }, 'Shlishi, both on again');
+    await expectLook({ kohanim: true, ambient: true, watch: true, learners: true }, 'Shlishi, both on again');
     await closeSettings(page);
-    say('scene', 'Bayis Shlishi: each switch hides its own people, and both bring everyone back');
+    say('scene', 'Bayis Shlishi: each switch hides its own people, the 24 posts go with the Kohanim, and the benches stay');
 
     // A guided service brings its own people, and when it ends the hidden ones stay hidden.
     await app('await app.setShowPeople(false)');
     await expectLook({ anyKohen: false }, 'before the service, both off');
     await app('await app.startSequence("tamid", 1)');
-    await expectLook({ anyKohen: true, ambient: false, life: false }, 'a guided service with both off');
+    await expectLook({ anyKohen: true, ambient: false, watch: false, learners: false }, 'a guided service with both off');
     await app('app.exitSequence(); await app.setShowPeople(false)');
-    await expectLook({ anyKohen: false, kohanim: false, ambient: false, life: false }, 'after the service, both off');
+    await expectLook({ anyKohen: false, kohanim: false, ambient: false, watch: false, learners: false }, 'after the service, both off');
     say('scene', 'a guided service still shows its people when both switches are off');
 
     // Bayis Sheni, reached with everyone hidden. It draws its own copies of the Kohanim, and the city has pilgrims.
     await app('await app.setEra("bayis_sheni")');
-    await expectLook({ kohanim: false, doubles: false, ambient: false, life: false, pilgrims: false }, 'Sheni, both off');
+    await expectLook({ kohanim: false, doubles: false, ambient: false, watch: false, learners: false, pilgrims: false, furniture: true, stalls: true }, 'Sheni, both off');
     await app('await app.setShowPeople(true)');
-    await expectLook({ doubles: true, ambient: true, life: true, pilgrims: true }, 'Sheni, both on');
+    await expectLook({ doubles: true, ambient: true, watch: true, learners: true, pilgrims: true, stalls: true }, 'Sheni, both on');
     await app('app.setHudMode("hidden")');
-    await page.setViewportSize({ width: 1440, height: 900 }); // Full size for the two pictures alone.
-    await app(`app.setCamera(${VIEW})`);
+    await page.setViewportSize({ width: 1440, height: 900 }); // Full size for the pictures alone.
+    const views = async () => {
+      const pictures = {};
+      for (const [name, view] of Object.entries(VIEWS)) {
+        await app(`app.setCamera(${view})`);
+        pictures[name] = await sceneNow(page);
+      }
+      return pictures;
+    };
     await app('await app.setShowKohanim(false)');
-    await expectLook({ kohanim: false, doubles: false, ambient: false, life: true, pilgrims: true }, 'Sheni, Kohanim off');
-    const visitorsOnly = await saveScene(page, '05-kohanim-off-visitors-on');
+    await expectLook({ kohanim: false, doubles: false, ambient: false, watch: false, learners: true, pilgrims: true, stalls: true, furniture: true }, 'Sheni, Kohanim off');
+    const visitorsOnly = await views();
     await app('await app.setShowKohanim(true); await app.setShowOtherPeople(false)');
-    await expectLook({ doubles: true, ambient: true, life: false, pilgrims: false }, 'Sheni, others off');
-    const kohanimOnly = await saveScene(page, '06-kohanim-on-visitors-off');
+    await expectLook({ doubles: true, ambient: true, watch: true, learners: false, pilgrims: false, stalls: true, furniture: true }, 'Sheni, others off');
+    const kohanimOnly = await views();
+    await saveSheet(page, '05-kohanim-off-visitors-on', Object.values(visitorsOnly));
+    await saveSheet(page, '06-kohanim-on-visitors-off', Object.values(kohanimOnly));
     // The far men are merged into one mesh, so what the groups say is not enough: the pictures must differ where people stand.
-    const changed = await differences(page, visitorsOnly, kohanimOnly, PLACES);
-    const { 'bare floor': still, ...peopled } = changed;
-    assert.ok(still < 20 && Math.min(...Object.values(peopled)) > 20, `Sheni: the pictures must differ where people stand and nowhere else. Pixels: ${JSON.stringify(changed)}`);
+    const changed = {};
+    for (const [name, places] of Object.entries(PLACES)) Object.assign(changed, await differences(page, visitorsOnly[name], kohanimOnly[name], places));
+    for (const [place, pixels] of Object.entries(changed)) {
+      if (STILL.includes(place)) assert.ok(pixels < 20, `Sheni: nothing may change at the ${place}. Pixels: ${JSON.stringify(changed)}`);
+      else assert.ok(pixels > 20, `Sheni: the pictures must differ where people stand, as at the ${place}. Pixels: ${JSON.stringify(changed)}`);
+    }
     await page.setViewportSize({ width: 900, height: 560 });
-    say('scene', `Bayis Sheni: the copies of the Kohanim and the pilgrims in the streets follow the switches. Pixels that changed: ${JSON.stringify(changed)}`);
+    say('scene', `Bayis Sheni: the copies of the Kohanim, the watch and the pilgrims in the streets follow the switches, and the stalls stay. Pixels that changed: ${JSON.stringify(changed)}`);
 
     // Bayis Rishon with the others off, then on: one more stream of pilgrims comes with that era.
     await app('await app.setEra("bayis_rishon")');
-    await expectLook({ doubles: true, life: false, pilgrims: false }, 'Rishon, others off');
+    await expectLook({ doubles: true, watch: true, pilgrims: false }, 'Rishon, others off');
     assert.notEqual((await look(page)).ridge, true, 'Rishon: the stream on the ridge must stay hidden');
     await app('await app.setShowOtherPeople(true)');
-    await expectLook({ doubles: true, life: true, pilgrims: true }, 'Rishon, both on');
+    await expectLook({ doubles: true, watch: true, pilgrims: true }, 'Rishon, both on');
     await app('await app.setShowOtherPeople(false); await app.setEra("bayis_sheni")');
-    await expectLook({ doubles: true, life: false, pilgrims: false }, 'back in Sheni, others off');
+    await expectLook({ doubles: true, watch: true, learners: false, pilgrims: false, stalls: true }, 'back in Sheni, others off');
     await app('await app.setShowKohanim(false); await app.setEra("bayis_shlishi")');
-    await expectLook({ kohanim: false, ambient: false, life: false }, 'back in Shlishi, both off');
+    await expectLook({ kohanim: false, ambient: false, watch: false, learners: false }, 'back in Shlishi, both off');
     await app('await app.setShowPeople(true)');
-    await expectLook({ kohanim: true, ambient: true, life: true }, 'back in Shlishi, both on');
+    await expectLook({ kohanim: true, ambient: true, watch: true, learners: true }, 'back in Shlishi, both on');
     say('scene', 'no change of era brings back anyone who is switched off');
+    assert.deepEqual(errors, [], 'errors on the page');
+  } finally {
+    await browser.close();
+  }
+}
+
+// ------------------------------------------------------------------ distant
+/**
+ * The triangles of the far men in Bayis Sheni at low quality, in the plainest version and in the one before it. Before there were
+ * switches the plainest had 4,032 at 06:30, and the one before it 17,251.
+ */
+const FAR = { '[160, 110, 220], [-5, 8, 16], 40': { 6.5: 5_000, 12: 1_700, 21.5: 1_200 }, '[90, 60, 120], [-5, 8, 16], 40': { 6.5: 17_251, 12: 6_500, 21.5: 4_500 } };
+async function distant({ chromium, url }) {
+  const { browser, page, errors } = await open(chromium, url, '?deterministic=1&autoplay=0&q=low&era=bayis_sheni&hour=6.5', { viewport: { width: 640, height: 400 } });
+  /** What is drawn of the far men, and how well it agrees with the men who are there. Everyone keeps within 1.5 m of his own place. */
+  const batch = () => page.evaluate(() => {
+    const app = window.__TEMPLE_APP__;
+    app.renderFrame();
+    const { scene } = app.debugProfileScene();
+    const names = new Set(app.getAvodahState().earlierShown);
+    const meshes = [];
+    const men = [];
+    scene.traverseVisible((part) => {
+      if (part.name === 'distant-era-figures-batch' && part.isMesh) meshes.push(part);
+      if (part.userData.activity !== undefined && names.has(`${part.name}:${part.userData.activity}`)) men.push({ x: part.matrixWorld.elements[12], z: part.matrixWorld.elements[14], drawn: 0 });
+    });
+    let triangles = 0;
+    let ghosts = 0;
+    for (const mesh of meshes) {
+      const at = mesh.geometry.getAttribute('position');
+      triangles += mesh.geometry.index.count / 3;
+      const point = mesh.position.clone();
+      for (let i = 0; i < at.count; i++) {
+        point.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+        let nearest = null;
+        let least = 1.5;
+        for (const man of men) {
+          const away = Math.hypot(point.x - man.x, point.z - man.z);
+          if (away < least) [nearest, least] = [man, away];
+        }
+        if (nearest) nearest.drawn++;
+        else ghosts++;
+      }
+    }
+    return { triangles, ghosts, men: men.length, undrawn: men.filter(({ drawn }) => !drawn).length };
+  });
+  const app = (run) => page.evaluate((body) => new Function('app', `return (async () => { ${body} })()`)(window.__TEMPLE_APP__), run);
+  try {
+    const counts = [];
+    for (const hour of [6.5, 12, 21.5]) for (const [view, most] of Object.entries(FAR)) {
+      const at = `${hour} from ${view.slice(0, 14)}`;
+      await app(`app.setSolarHour(${hour}); app.setCamera(${view})`);
+      const on = await batch();
+      counts.push(`${hour}: ${on.triangles} for ${on.men} men`);
+      assert.ok(on.triangles > 0 && on.triangles <= most[hour], `${at}: ${on.triangles} triangles, and no more than ${most[hour]} are allowed`);
+      assert.equal(on.ghosts, 0, `${at}: a body is drawn where no man of this hour stands`);
+      assert.ok(on.men > 8 && on.undrawn <= 2, `${at}: the men who are there are drawn: ${JSON.stringify(on)}`);
+      await app('await app.setShowOtherPeople(false)');
+      assert.deepEqual(await batch(), on, `${at}: the Kohanim stay when the others go`);
+      await app('await app.setShowKohanim(false)');
+      assert.deepEqual(await batch(), { triangles: 0, ghosts: 0, men: 0, undrawn: 0 }, `${at}: nobody is drawn when the Kohanim are off`);
+      await app('await app.setShowPeople(true)');
+      assert.deepEqual(await batch(), on, `${at}: they come back as they were`);
+    }
+    say('distant', `the far men have few triangles at low quality, and none of them is a ghost. ${counts.join('; ')}`);
     assert.deepEqual(errors, [], 'errors on the page');
   } finally {
     await browser.close();
@@ -531,14 +901,20 @@ async function ultraLow({ chromium, url }) {
     await expectSwitches(page, true, false, 'ultra_low with the Kohanim chosen');
     await page.evaluate(() => window.__TEMPLE_APP__.setShowKohanim(true));
     let seen = await look(page);
-    assert.equal(seen.kohanim, true, 'ultra_low must show the Kohanim whom the viewer chose');
-    assert.notEqual(seen.life, true, 'ultra_low leaves the others out until someone asks');
+    assert.deepEqual([seen.kohanim, seen.watch, seen.furniture], [true, true, true], 'ultra_low must show the Kohanim whom the viewer chose, and the furniture with them');
+    assert.notEqual(seen.learners, true, 'ultra_low leaves the others out until someone asks');
     await page.evaluate(() => window.__TEMPLE_APP__.setShowKohanim(false));
+    seen = await look(page);
+    assert.deepEqual([seen.kohanim, seen.watch, seen.furniture], [false, false, false], 'with everyone hidden, ultra_low draws no furniture either, as in a fresh start');
     await page.evaluate(() => window.__TEMPLE_APP__.setQuality('low'));
     await expectSwitches(page, false, true, 'after leaving ultra_low');
     seen = await look(page);
-    assert.equal(seen.kohanim, false, 'leaving ultra_low must not bring back whom the viewer switched off');
+    assert.deepEqual([seen.kohanim, seen.watch], [false, false], 'leaving ultra_low must not bring back whom the viewer switched off');
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), KEYS.showOtherPeople), null, 'what comes on by itself is not stored as a choice');
+    await page.evaluate(() => window.__TEMPLE_APP__.setShowPeople(false));
+    assert.equal((await look(page)).furniture, true, 'at low the furniture stays with everyone hidden');
+    await page.evaluate(() => window.__TEMPLE_APP__.setQuality('ultra_low'));
+    assert.equal((await look(page)).furniture, false, 'and it goes with the change to ultra_low');
     say('ultra_low', 'a choice comes before the quality, and leaving ultra_low brings back only those without one');
     assert.deepEqual(errors, [], 'errors on the page');
   } finally {
@@ -546,18 +922,26 @@ async function ultraLow({ chromium, url }) {
   }
 }
 
-/** Over the south wall of the Azarah in Bayis Sheni: Kohanim inside it, visitors before its gates. */
-const VIEW = '[30, 44, 52], [4, 6, 8], 50';
-/** Where people stand in that view, with the bodies and the shadows of three men apart, and a piece of floor where nobody stands. */
-const PLACES = {
-  'men on the Kevesh': [[560, 366, 8, 20], [490, 390, 9, 20], [493, 443, 8, 20]],
-  'their shadows': [[569, 378, 7, 11], [501, 401, 8, 12], [502, 453, 9, 13]],
-  'men at the rings': [[775, 205, 65, 60]],
-  'visitors in the Ezras Nashim': [[1150, 530, 80, 60]],
-  'bare floor': [[1100, 600, 60, 60]],
+/** Four places in Bayis Sheni: the Azarah over its south wall, the gate of Nikanor, the watch at the east gate beside a court of 23, and the stalls of the street. */
+const VIEWS = {
+  azarah: '[30, 44, 52], [4, 6, 8], 50', nikanor: '[9, 8.6, 2], [13, 7.2, -1], 50', watch: '[125, 2.6, 12], [114, 1, -9], 55', street: '[-142, -88, 738], [-152, -96, 752], 50',
 };
+/** Where people stand in those views, with the bodies and the shadows of three men apart, and places where nobody stands. */
+const PLACES = {
+  azarah: {
+    'men on the Kevesh': [[560, 366, 8, 20], [490, 390, 9, 20], [493, 443, 8, 20]],
+    'their shadows': [[569, 378, 7, 11], [501, 401, 8, 12], [502, 453, 9, 13]],
+    'men at the rings': [[775, 205, 65, 60]],
+    'visitors in the Ezras Nashim': [[1150, 530, 80, 60]],
+    'bare floor': [[1100, 600, 60, 60]],
+  },
+  nikanor: { 'Kohanim in the gate': [[400, 300, 90, 340]] },
+  watch: { 'guard of the east gate': [[985, 500, 65, 190]], 'court of 23': [[345, 405, 200, 65]] },
+  street: { 'seller at his stall': [[980, 600, 60, 110]], 'awning of a stall': [[1060, 540, 80, 40]] },
+};
+const STILL = ['bare floor', 'awning of a stall'];
 
-const PARTS = { words, desktop, mobile, scene, high, ultra_low: ultraLow };
+const PARTS = { words, people, legacy, desktop, mobile, compare, loading, scene, distant, high, ultra_low: ultraLow };
 const wanted = Object.keys(PARTS).filter((name) => !only || only.includes(name));
 if (!wanted.length) throw new Error(`--only takes ${Object.keys(PARTS).join(', ')}`);
 const started = Date.now();

@@ -24,12 +24,19 @@ const meshesOf = root => {
   return out;
 };
 
-// Reconstruct the horizontal undersides from the city's merged, indexed
-// pilgrim mesh. Identify each bare sole and bench support by its actual area.
+// Reconstruct the horizontal undersides from the city's two merged, indexed
+// meshes: the people at the baths, and their benches. Identify each bare sole
+// and bench support by its actual area.
 function checkBathPilgrims(city, stone) {
-  const drawn = meshesOf(city).filter(o => o.name === 'mikvaos-merged');
-  assert.equal(drawn.length, 1);
-  const [{ geometry: { index, attributes: { position } }, matrixWorld }] = drawn;
+  for (const [name, kind, area, expected] of [
+    ['mikvaos-people', 'bare sole', Math.SQRT2 * 2 * 0.056 * 0.118, 24], ['mikvaos-merged', 'bench leg', 0.17 * 0.36, 12],
+  ]) {
+    const drawn = meshesOf(city).filter(o => o.name === name);
+    assert.equal(drawn.length, 1, name);
+    checkSupports(drawn[0], stone, kind, area, expected);
+  }
+}
+function checkSupports({ geometry: { index, attributes: { position } }, matrixWorld }, stone, kind, area, expected) {
   const caps = [];
   const point = i => new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
   for (let i = 0; i < index.count; i += 3) {
@@ -41,15 +48,13 @@ function checkBathPilgrims(city, stone) {
     for (const id of ids) cap.vertices.add(id);
     cap.area += triangle.getArea();
   }
-  for (const [kind, area, expected] of [['bare sole', Math.SQRT2 * 2 * 0.056 * 0.118, 24], ['bench leg', 0.17 * 0.36, 12]]) {
-    const supports = caps.filter(cap => Math.abs(cap.area - area) < 0.00002);
-    assert.equal(supports.length, expected, kind + ' count');
-    for (const support of supports) for (const id of support.vertices) {
-      const foot = point(id);
-      const hit = cast(stone, foot.clone().setY(foot.y + 1));
-      assert.ok(hit && !hit.object.material.transparent, kind + ' over water or missing stone at ' + foot.toArray());
-      near(hit.point.y, foot.y, kind + ' on stone at ' + foot.toArray());
-    }
+  const supports = caps.filter(cap => Math.abs(cap.area - area) < 0.00002);
+  assert.equal(supports.length, expected, kind + ' count');
+  for (const support of supports) for (const id of support.vertices) {
+    const foot = point(id);
+    const hit = cast(stone, foot.clone().setY(foot.y + 1));
+    assert.ok(hit && !hit.object.material.transparent, kind + ' over water or missing stone at ' + foot.toArray());
+    near(hit.point.y, foot.y, kind + ' on stone at ' + foot.toArray());
   }
 }
 
@@ -434,7 +439,7 @@ try {
     city.setEra('bayis_sheni');
     await city.ready;
     city.group.traverse(o => {
-      if (o.name === 'mikvaos-merged') { track(o.geometry); track(o.material); }
+      if (/^mikvaos-(merged|people)$/.test(o.name)) { track(o.geometry); track(o.material); }
     });
     // Include the simpler houses unique to ultra_low and the expanded city.
     const dwellings = [];

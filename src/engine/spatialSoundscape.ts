@@ -71,7 +71,21 @@ export interface SoundscapeFrame {
   blocked: boolean;
   /** The film plays or a person is speaking to the user: nothing is overheard, but Listen In goes on. */
   quiet: boolean;
+  /** `false` while Settings hides them. Nobody overhears people who are hidden. */
+  kohanim?: boolean;
+  others?: boolean;
 }
+
+/** Where Kohanim and Levi'im speak among themselves, and where they speak with visitors. Everywhere else the visitors speak. */
+const AMONG_KOHANIM: ReadonlySet<AudioScript['stationId']> = new Set(['duchan', 'har_watch_24_posts', 'har_wood_chamber']);
+const WITH_KOHANIM: ReadonlySet<AudioScript['stationId']> = new Set(['har_metzora_nikanor', 'har_sotah_kinnim']);
+/** Whether the people of the scene are there now, and in view. */
+export const isHeard = (script: AudioScript, frame: Pick<SoundscapeFrame, 'era' | 'night' | 'holyDay' | 'kohanim' | 'others'>): boolean => {
+  const alone = AMONG_KOHANIM.has(script.stationId);
+  return isScriptStaged(script, frame.era, frame.night, frame.holyDay)
+    && (alone || frame.others !== false)
+    && (!(alone || WITH_KOHANIM.has(script.stationId)) || frame.kohanim !== false);
+};
 
 export interface EavesdropMix { readonly gain: number; readonly lowpassHz: number; readonly reverb: number }
 
@@ -413,7 +427,7 @@ export class SpatialSoundscape {
     let fresh: { script: AudioScript; distance: number } | null = null;
     const quiet = frame.quiet || !this.overhear;
     for (const script of quiet ? [] : AUDIO_SCRIPTS_EN) {
-      if (!isScriptStaged(script, frame.era, frame.night, frame.holyDay)) continue;
+      if (!isHeard(script, frame)) continue;
       const distance = this.distanceTo(script, frame);
       if (distance === null || distance >= script.listenRadiusAmos) continue;
       if (!best || distance < best.distance) best = { script, distance };
@@ -424,7 +438,7 @@ export class SpatialSoundscape {
     const p = this.player;
     const kept = p && !p.focused && !quiet ? this.distanceTo(p.script, frame) : null;
     const staysNear = p && !p.focused && kept !== null && kept < p.script.listenRadiusAmos * 1.12
-      && isScriptStaged(p.script, frame.era, frame.night, frame.holyDay);
+      && isHeard(p.script, frame);
     const chosen = staysNear ? { script: p.script, distance: kept } : (fresh ?? best);
     this.near = chosen
       ? { scriptId: chosen.script.id, distanceAmos: chosen.distance, strength: nearStrength(chosen.distance, chosen.script.listenRadiusAmos) || 1 }

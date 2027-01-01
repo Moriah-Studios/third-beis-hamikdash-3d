@@ -58,6 +58,7 @@ import {
 import type { AzarahGate, GalleryPlan, RishonSouthWay, SoregPortals } from '../cinematic/flythrough';
 import { CHEL_RAMPART, COURT_PLANS, azarahGates, chelRampartSide, chelWrap, courtPlan } from '../cinematic/chamberGround/sheniCourt';
 import { mikvehSite } from './jerusalemPilgrims';
+import type { PeopleShown } from './harHabayisLife';
 import { polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
@@ -1639,11 +1640,7 @@ class Kit {
 // ---------------------------------------------------------------------------
 
 /** Marks that the builders of the Third model leave for `engine/visibility.ts`, which does not cover the earlier eras. */
-interface Marks {
-  detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string;
-  /** The mesh gets new geometry while the era stands, so a coarser copy would go on showing the old one. */
-  rebuilt?: boolean;
-}
+interface Marks { detailErrors?: readonly number[]; pixel?: number; shadowOnly?: boolean; worldBounds?: THREE.Box3; sourceId?: string }
 const marksOf = (o: THREE.Object3D): Marks => o.userData as Marks;
 const isMesh = (o: THREE.Object3D): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true;
 
@@ -1737,6 +1734,11 @@ FAR_AWAY.matrixWorld.makeTranslation(1e7, 0, 0);
 class Detail extends THREE.LOD {
   private readonly reach = new THREE.Box3();
   private readonly eye = new THREE.Vector3();
+
+  /** Its versions got other shapes, so its reach is measured again. */
+  reshape(): void {
+    this.reach.makeEmpty();
+  }
 
   override update(camera: THREE.Camera): void {
     const { levels, reach, eye } = this;
@@ -2137,8 +2139,7 @@ function lighten(root: THREE.Object3D, screens: Screens | null): void {
   root.updateWorldMatrix(true, true);
   const found: THREE.Mesh[] = [];
   const search = (o: THREE.Object3D): void => {
-    if ((o as THREE.LOD).isLOD || (o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh
-      || marksOf(o).shadowOnly || marksOf(o).rebuilt) return;
+    if ((o as THREE.LOD).isLOD || (o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh || marksOf(o).shadowOnly) return;
     if (isMesh(o)) found.push(o);
     o.children.forEach(search);
   };
@@ -2355,12 +2356,10 @@ interface EraFarEntry {
   personKey: string;
   mesh: THREE.SkinnedMesh;
   geo: THREE.BufferGeometry;
-  pos: Float32Array;
-  nrm: Float32Array;
-  col: Float32Array;
-  idx: Uint32Array | Uint16Array;
-  triCount: number;
+  /** His body as he stands, and then his plainer bodies, one for each further level of `Crowd.batch`. */
+  shapes: FarShape[];
 }
+interface FarShape { pos: Float32Array; nrm: Float32Array; col: Float32Array; idx: Uint32Array | Uint16Array }
 
 /** Striped Avnet wool/linen linear RGB palette matching `avodahSequences.ts` (Rambam, Klei HaMikdash 8:1). */
 const AVNET_LINEAR: readonly (readonly [number, number, number])[] = [
@@ -2378,7 +2377,8 @@ class Crowd {
   private readonly entries: EraFarEntry[] = [];
   private readonly avnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
-  private batchMesh: THREE.Mesh | null = null;
+  /** All distant men in one mesh, and the same men in plainer ones. Each has the men who are there now. */
+  private batch: Detail | null = null;
   private batchMat: THREE.Material | null = null;
   private batchSpans: { end: number; source: string; personKey: string }[] = [];
   private lastSig = '';
@@ -2468,7 +2468,7 @@ class Crowd {
     this.batchSpans = [];
     this.batchMat = null;
     this.caster = null;
-    this.batchMesh = null;
+    this.batch = null;
   }
 
   /** He stands in his place now. Returns his number. */
@@ -2482,11 +2482,7 @@ class Crowd {
     const src = (group.userData.sourceId as string | undefined) ?? 'kohen_hedyot';
     const personKey = (group.userData.personKey as string | undefined) ?? `kohen:${group.name}`;
     if (!this.batchMat) this.batchMat = Array.isArray(mesh.material) ? (mesh.material[0] ?? null) : mesh.material;
-    this.entries.push({
-      group, man, source: src, personKey, mesh, geo,
-      pos: new Float32Array(0), nrm: new Float32Array(0), col: new Float32Array(0),
-      idx: new Uint16Array(0), triCount: 0,
-    });
+    this.entries.push({ group, man, source: src, personKey, mesh, geo, shapes: [] });
     man.hasBatch = true;
     man.batched = true;
   }
@@ -2513,8 +2509,7 @@ class Crowd {
     man.park(man.isParked);
     const entry = this.entries.find(e => e.man === man);
     if (!entry) return false;
-    const { pos } = entry;
-    for (let i = 0; i < pos.length; i += 3) {
+    for (const { pos } of entry.shapes) for (let i = 0; i < pos.length; i += 3) {
       pos[i] = pos[i]! + dx;
       pos[i + 1] = pos[i + 1]! + dy;
       pos[i + 2] = pos[i + 2]! + dz;
@@ -2527,58 +2522,54 @@ class Crowd {
   }
 
   rebuildBatch(force = false): void {
-    if (!this.batchMesh) return;
+    if (!this.batch) return;
     if (!force && !this.dirty) return;
     this.dirty = false;
     let sig = '';
     const active: EraFarEntry[] = [];
     for (let i = 0; i < this.entries.length; i++) {
       const e = this.entries[i]!;
-      if (e.triCount > 0 && e.group.visible && e.man.visible && e.man.batched) {
+      if (e.shapes.length && e.group.visible && e.man.visible && e.man.batched) {
         active.push(e);
         sig += `${i},`;
       }
     }
     if (!force && sig === this.lastSig) return;
     this.lastSig = sig;
-    if (!active.length) {
-      this.batchMesh.visible = false;
-      this.batchSpans = [];
-      return;
-    }
-    let totalVerts = 0;
-    let totalIdx = 0;
-    for (const e of active) {
-      totalVerts += e.pos.length / 3;
-      totalIdx += e.idx.length;
-    }
-    const pos = new Float32Array(totalVerts * 3);
-    const nrm = new Float32Array(totalVerts * 3);
-    const col = new Float32Array(totalVerts * 4);
-    const idx = new Uint32Array(totalIdx);
-    const spans: { end: number; source: string; personKey: string }[] = [];
-    let vOff = 0;
-    let iOff = 0;
-    for (const e of active) {
-      pos.set(e.pos, vOff * 3);
-      nrm.set(e.nrm, vOff * 3);
-      col.set(e.col, vOff * 4);
-      for (let k = 0; k < e.idx.length; k++) idx[iOff + k] = e.idx[k]! + vOff;
-      vOff += e.pos.length / 3;
-      iOff += e.idx.length;
-      spans.push({ end: iOff / 3, source: e.source, personKey: e.personKey });
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    this.batchMesh.geometry.dispose();
-    this.batchMesh.geometry = geo;
-    this.batchSpans = spans;
-    this.batchMesh.visible = true;
+    this.batch.visible = active.length > 0;
+    this.batchSpans = [];
+    if (!active.length) return;
+    let end = 0;
+    for (const { source, personKey, shapes } of active) this.batchSpans.push({ end: end += shapes[0]!.idx.length / 3, source, personKey });
+    this.batch.levels.forEach(({ object }, level) => {
+      const mesh = object as THREE.Mesh;
+      const shapes = active.map((e) => e.shapes[level]!);
+      const sum = (key: keyof FarShape): number => shapes.reduce((n, shape) => n + shape[key].length, 0);
+      const pos = new Float32Array(sum('pos'));
+      const nrm = new Float32Array(pos.length);
+      const col = new Float32Array(sum('col'));
+      const idx = new Uint32Array(sum('idx'));
+      let vOff = 0;
+      let iOff = 0;
+      for (const one of shapes) {
+        pos.set(one.pos, vOff * 3);
+        nrm.set(one.nrm, vOff * 3);
+        col.set(one.col, vOff * 4);
+        for (let k = 0; k < one.idx.length; k++) idx[iOff + k] = one.idx[k]! + vOff;
+        vOff += one.pos.length / 3;
+        iOff += one.idx.length;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+    });
+    this.batch.reshape();
   }
 
   finish(into: THREE.Object3D, joints: readonly (readonly [from: THREE.Object3D, to: THREE.Object3D])[]): void {
@@ -2651,34 +2642,56 @@ class Crowd {
         col[i * 4 + 2] = srcCol.getZ(i);
         col[i * 4 + 3] = hasAlpha ? srcCol.getW(i) : 0;
       }
-      e.pos = pos;
-      e.nrm = nrm;
-      e.col = col;
-      e.idx = srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array);
-      e.triCount = e.idx.length / 3;
+      e.shapes.push({ pos, nrm, col, idx: srcIdx.array instanceof Uint32Array ? srcIdx.array.slice() : new Uint16Array(srcIdx.array) });
       // Hide individual SkinnedMesh levels while initially batched.
       for (const lvl of e.man.levels) lvl.object.visible = false;
     }
-    const batch = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat);
-    batch.name = 'distant-era-figures-batch';
-    marksOf(batch).rebuilt = true;
-    batch.castShadow = false;
-    batch.receiveShadow = true;
-    batch.visible = false;
-    batch.raycast = (raycaster, hits) => {
+    const batch = this.batch = new Detail();
+    const level = (from: number): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.batchMat!);
+      mesh.name = 'distant-era-figures-batch';
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      // The pointer asks the finest one alone, at every distance.
+      mesh.raycast = () => undefined;
+      batch.addLevel(mesh, from);
+      return mesh;
+    };
+    const near = level(0);
+    near.raycast = (raycaster, hits) => {
       const first = hits.length;
-      THREE.Mesh.prototype.raycast.call(batch, raycaster, hits);
+      THREE.Mesh.prototype.raycast.call(near, raycaster, hits);
       let nearest: THREE.Intersection | null = null;
       for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
       if (!nearest) return;
       const face = nearest.faceIndex ?? 0;
       const hitSpan = this.batchSpans.find(({ end }) => face < end);
-      if (hitSpan?.source) tagSource(batch, hitSpan.source);
-      else delete batch.userData.sourceId;
-      if (hitSpan?.personKey) batch.userData.personKey = hitSpan.personKey;
-      else delete batch.userData.personKey;
+      if (hitSpan?.source) tagSource(near, hitSpan.source);
+      else delete near.userData.sourceId;
+      if (hitSpan?.personKey) near.userData.personKey = hitSpan.personKey;
+      else delete near.userData.personKey;
     };
-    this.batchMesh = batch;
+    // Each man gets his plainer bodies by himself, so that any of them can leave or come back at every distance.
+    const men = this.entries.filter(({ shapes }) => shapes.length);
+    let last = men.reduce((n, { shapes }) => n + shapes[0]!.idx.length / 3, 0);
+    for (const cell of CELLS) {
+      if (last < 900) break;
+      const plain = men.map(({ shapes: [{ pos, nrm, col, idx }] }): FarShape => {
+        const body = new THREE.BufferGeometry();
+        body.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        body.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+        body.setAttribute('color', new THREE.BufferAttribute(col, 4));
+        body.setIndex(new THREE.BufferAttribute(idx, 1));
+        const { attributes, index } = simplifyGeometry(body, cell / into.matrixWorld.getMaxScaleOnAxis());
+        const of = (name: string): Float32Array => Float32Array.from(attributes[name]!.array);
+        return { pos: of('position'), nrm: of('normal'), col: of('color'), idx: Uint32Array.from(index!.array) };
+      });
+      const triangles = plain.reduce((n, { idx }) => n + idx.length / 3, 0);
+      if (!triangles || triangles > last * 0.66) continue;
+      last = triangles;
+      men.forEach(({ shapes }, i) => shapes.push(plain[i]!));
+      level((cell * STRAY) / PIXEL);
+    }
     into.add(batch);
     this.rebuildBatch(true);
   }
@@ -2939,8 +2952,6 @@ const roundBranch: BranchPath = ({ start, end }) => new RoundBranch(start, end);
 // ---------------------------------------------------------------------------
 // One era under construction
 // ---------------------------------------------------------------------------
-
-interface PeopleShown { kohanim: boolean; others: boolean }
 
 interface BuiltEra {
   group: THREE.Group;
