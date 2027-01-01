@@ -4183,7 +4183,6 @@ export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMat
     bed.polygonOffset = true;
     bed.polygonOffsetFactor = -1;
     bed.polygonOffsetUnits = -1;
-    bed.defines = { ...bed.defines, TB_NO_POINT_LIGHTS: '' };
     sootBeds.set(lime, bed);
   }
   return bed;

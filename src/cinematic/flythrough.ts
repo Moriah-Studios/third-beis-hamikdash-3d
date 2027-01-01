@@ -1948,6 +1948,8 @@ export const GALLERY = {
   lift: 12, board: 0.45,
   /** Upper doors in the north and south walls, each side of the gate; the seats are cut away 0.6 beyond each doorpost. */
   doorOffset: 19, doorHalf: 1.8, doorHigh: 6.4, aisle: 0.6,
+  /** How far the return rail of a free end stands from it. */
+  endRail: 0.1,
   /** The stone stairs outside: 24 risers up from the Chel, 0.7 deep, 2 more treads at the foot, beside a wall that is 3 thick. */
   stairWidth: 3.4, tread: 0.7, risers: 24, footTreads: 2, wall: 3,
 } as const;
@@ -1963,7 +1965,7 @@ export interface GalleryRun {
   readonly at: (u: number, d: number) => readonly [x: number, z: number];
   /** The handrail along its open edge. */
   readonly rail: Span;
-  /** Whether each end is a free end, with a return rail. The other ends meet a neighbour. */
+  /** Whether each end is a free end, with a return rail: beside a gate, and above the open top of a corner chamber. The other ends meet a neighbour. */
   readonly free: readonly [low: boolean, high: boolean];
   /** Where the seats are cut away, for a door or for the turn at a corner. */
   readonly aisles: readonly Span[];
@@ -2018,11 +2020,11 @@ export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: 
     const southEnd = x1 - (east - deep);
     runs.push(
       // North (south) wall, west of the gate, with the corner cell of the west chamber.
-      { id: `west-wall-${s}`, length: edge, yaw: 0, chamber: false, at: (u, d) => [west + u, s * (half - d)], rail: [inset - join, edge], free: [false, true], aisles: [cut(doorWest, west)], posts: [[inset, edge - 1]], back: null },
+      { id: `west-wall-${s}`, length: edge, yaw: 0, chamber: false, at: (u, d) => [west + u, s * (half - d)], rail: [inset - join, edge], free: [true, true], aisles: [cut(doorWest, west)], posts: [[inset, edge - 1]], back: null },
       // At the west chamber, return the rail only if the gallery ends here.
       { id: `west-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [west + d, s * (lane - u)], rail: [-0.15 - join, fourSides ? wing + deep : wing], free: [false, !fourSides], aisles: [], posts: [[-0.15, wing - 1]], back: [0, wing] },
       // The same wall east of the gate, round the corner, and down the west face of the east chamber.
-      { id: `east-wall-${s}`, length: gap, yaw: 0, chamber: false, at: (u, d) => [gx + gateHalf + u, s * (half - d)], rail: [0, east - inset - (gx + gateHalf) + join], free: [true, false], aisles: [cut(doorEast, gx + gateHalf)], posts: [[1, east - inset - (gx + gateHalf)]], back: null },
+      { id: `east-wall-${s}`, length: gap, yaw: 0, chamber: false, at: (u, d) => [gx + gateHalf + u, s * (half - d)], rail: [0, east - inset - (gx + gateHalf) + join], free: [true, true], aisles: [cut(doorEast, gx + gateHalf)], posts: [[1, east - inset - (gx + gateHalf)]], back: null },
       { id: `east-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [east - d, s * (lane - u)], rail: [-0.15 - join, lane - (north - inset) + join], free: [false, false], aisles: [], posts: [[-0.15, lane - north + inset + 0.25]], back: [0, wing] },
       // Under the south face of the east chamber, whose door below is kept clear of columns, and up the east wall to the gate.
       { id: `east-south-${s}`, length: southEnd, yaw: 0, chamber: true, at: (u, d) => [east - deep + u, s * (north - d)], rail: [deep - inset - join, x1 - inset - (east - deep) + join], free: [false, false], aisles: [[0, deep]], posts: [[deep + 0.6, (east + x1) / 2 - 4 - (east - deep)], [(east + x1) / 2 + 4 - (east - deep), x1 - inset - (east - deep)]], back: [deep, southEnd] },
@@ -2090,7 +2092,7 @@ function galleryGround(x0: number, x1: number, half: number, floor: number, four
     // Handrail along the open edge, stepped returns at free ends, and the 10-tefach rail along the open top of a chamber.
     solids.push(part(run.rail[0], run.rail[1], deep - 0.05, deep + 0.17, deck - 0.2, deck + 1.7, { noFloor: true }));
     run.free.forEach((free, end) => {
-      const u = end ? run.length : 0;
+      const u = end ? run.length - GALLERY.endRail : GALLERY.endRail;
       if (free) solids.push(part(u - 0.1, u + 0.1, 0, deep + 0.17, deck - 0.2, deck + 3.5, { noFloor: true }));
     });
     if (run.back) solids.push(part(run.back[0], run.back[1], -0.1, 0.15, deck - 0.2, deck + 3.5, { noFloor: true }));

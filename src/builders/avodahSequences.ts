@@ -29,7 +29,7 @@ import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, get
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels, markShadowOnly, onlyFullDetail, refreshStaticRoot, simplifyGeometry } from '../engine/visibility';
+import { detailLevels, markShadowOnly, refreshStaticRoot, simplifyGeometry } from '../engine/visibility';
 import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import { createVolumePlume, setVolumePlumeQuality } from '../materials/volumePlume';
@@ -187,7 +187,7 @@ function addWithLOD(parent: THREE.Group, mesh: THREE.Mesh, cells: readonly [numb
       tier.name = mesh.name;
       tier.castShadow = mesh.castShadow;
       tier.receiveShadow = mesh.receiveShadow;
-      tier.visible = false;
+      // Leave `visible` on. `VisibilitySet` picks one copy by its layer mask alone, so a copy hidden here is a person who is never drawn.
       versions.push(tier);
       errors.push(cell);
       prevTris = tris;
@@ -3881,7 +3881,7 @@ export function buildAvodahSequences(
 
   // --- The earlier eras --------------------------------------------------------------------------
 
-  /** The same object in another place, in full detail. `at` is where its point `from` comes to, in amos. */
+  /** The same object in another place, with all its copies for a distance. `at` is where its point `from` comes to, in amos. */
   const copyTo = (part: THREE.Object3D, from: Vec3, at: Vec3, into: THREE.Object3D): THREE.Object3D => {
     const copy = part.clone();
     stripSculptedOverlays(copy);
@@ -3967,7 +3967,6 @@ export function buildAvodahSequences(
     const ensureEraKalpi = (): THREE.Object3D => {
       if (!eraKalpi) {
         const box = copyTo(getKalpi(), KALPI, lots, root);
-        onlyFullDetail(box);
         if (LOTS_OF_WOOD.includes(era)) {
           box.traverse((o) => {
             if (!(o instanceof THREE.Mesh)) return;

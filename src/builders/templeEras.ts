@@ -3881,6 +3881,7 @@ export class Workshop {
     }
     if (options.ezrasNashimGallery !== undefined) {
       setVariant('sheni-nashim-west-gallery', options.ezrasNashimGallery === 'four_sides');
+      setVariant('sheni-nashim-gallery-west-ends', options.ezrasNashimGallery !== 'four_sides');
     }
     if (options.beisHaMokedRoof !== undefined) {
       const flat = options.beisHaMokedRoof === 'flat_terrace';
@@ -12970,6 +12971,31 @@ function gildedLeaves(k: Kit, gold: THREE.Material, trim: THREE.Material, x: num
   }
 }
 
+/** A block of a gallery run: along it from u0 to u1, out from its back from d0 to d1, and from `lo` to `hi` above the lift of the gallery. */
+type GalleryBox = (mat: THREE.Material, u0: number, u1: number, d0: number, d1: number, lo: number, hi: number) => void;
+
+/**
+ * A rail across a run of the gallery, >= 10 tefachim (1.67 amos) above each seat (Devarim 22:8; Rotzeiach 11:3): from d0 to d1, its foot and its top.
+ * It begins in front of the rail over the back and ends at the handrail of the open edge, so that no two tops lie in one plane.
+ */
+const RETURN_RAIL: readonly (readonly [d0: number, d1: number, foot: number, top: number])[] = [
+  [0.12, 1.6, 2.25, 3.92],
+  [1.6, 2.9, 1.65, 3.32],
+  [2.9, 4.2, 1.05, 2.72],
+  [4.2, GALLERY.deep - 0.05, 0.45, 2.12],
+];
+/** The end of the top seat alone, beside an aisle or a turn. Only that seat is more than 10 tefachim above the floor (1.8 amos). */
+const SEAT_END = RETURN_RAIL.slice(0, 1);
+
+function returnRail(box: GalleryBox, cedar: THREE.Material, u: number, tiers = RETURN_RAIL): void {
+  for (const [d0, d1, foot, top] of tiers) {
+    box(cedar, u - 0.08, u + 0.08, d0, d1, top - 0.17, top);
+    // The post at the corner carries the rail, as the balusters do: it ends below it.
+    box(cedar, u - 0.07, u + 0.07, d1 - 0.07, d1 + 0.07, foot, top - 0.17);
+    for (let d = d0 + 0.45; d < d1 - 0.25; d += 0.65) box(cedar, u - 0.06, u + 0.06, d - 0.06, d + 0.06, foot, top - 0.17);
+  }
+}
+
 /**
  * The women's gallery of the Tikun Gadol, round three sides of the court (Sukkah 51b, Middos 2:5), and the stone stairs outside the wall
  * by which they went up to it. The plan is `ezrasNashimGallery` of the flythrough, so that the ground under the walker is the same.
@@ -12977,7 +13003,7 @@ function gildedLeaves(k: Kit, gold: THREE.Material, trim: THREE.Material, x: num
  */
 function galleries(w: Workshop, plan: GalleryPlan, x0: number, x1: number, half: number, floor: number): void {
   const { kit: k, m } = w;
-  const { deep, lift, corner, gateHalf } = GALLERY;
+  const { deep, lift, corner, gateHalf, endRail } = GALLERY;
   const y = floor + lift;
   const columns: THREE.Matrix4[] = plan.columns.map(([x, z]) => mx([x, floor, z]));
   const balusters: THREE.Matrix4[] = [];
@@ -12995,10 +13021,11 @@ function galleries(w: Workshop, plan: GalleryPlan, x0: number, x1: number, half:
   ];
   for (const [i, { length, at, yaw }] of sides.entries()) {
     const { rail: edge, free, aisles, back } = plan.runs[i]!;
-    const box = (mat: THREE.Material, u0: number, u1: number, d0: number, d1: number, lo: number, hi: number): void => {
+    const boxOf = (kit: Kit): GalleryBox => (mat, u0, u1, d0, d1, lo, hi) => {
       const [a, b] = [at(u0, d0), at(u1, d1)];
-      k.slab(mat, Math.min(a[0], b[0]), Math.max(a[0], b[0]), y + lo, y + hi, Math.min(a[2], b[2]), Math.max(a[2], b[2]));
+      kit.slab(mat, Math.min(a[0], b[0]), Math.max(a[0], b[0]), y + lo, y + hi, Math.min(a[2], b[2]), Math.max(a[2], b[2]));
     };
+    const box = boxOf(k);
     box(m.cedar, 0, length, 0, deep, 0.1, 0.45); // floor boards
     box(m.cedar, edge[0], edge[1], deep, deep + 0.3, 0.1, 0.44); // the lip that carries the rail
     box(m.cedar, edge[0], edge[1], deep - 0.45, deep + 0.15, -0.75, -0.25); // beam on the columns
@@ -13008,32 +13035,36 @@ function galleries(w: Workshop, plan: GalleryPlan, x0: number, x1: number, half:
       if (a > from) for (let i = 0; i < 3; i++) box(m.cedar, from, a, 0, 4.2 - 1.3 * i, 0.45 + 0.6 * i, 1.05 + 0.6 * i);
       from = b;
     }
-    box(m.cedar, edge[0], edge[1], deep - 0.05, deep + 0.17, 1.95, 2.12); // handrail
+    // Where two runs meet at a corner, the rail of one lies on that of the other, half a centimetre higher, so that no two tops lie in one plane.
+    const lap = yaw ? 0.01 : 0;
+    box(m.cedar, edge[0], edge[1], deep - 0.05, deep + 0.17, 1.95, 2.12 + lap); // handrail
     box(m.cedar, edge[0], edge[1], deep - 0.02, deep + 0.14, 0.45, 0.58);
-    // Return the rail at each exposed gallery end, stepped to >= 10 tefachim (1.67 amos) above every bleacher step (Devarim 22:8; Rotzeiach 11:3).
+    // Return the rail at each exposed gallery end: beside a gate, and where a run stops above the open top of a corner chamber.
+    // The ground under the walker has a solid at each of them, from the same `free` and `endRail`.
     free.forEach((open, end) => {
       if (!open) return;
-      const u = end ? length - 0.1 : 0.1;
-      const tiers: readonly (readonly [number, number, number, number])[] = [
-        [0, 1.6, 2.25, 3.92],
-        [1.6, 2.9, 1.65, 3.32],
-        [2.9, 4.2, 1.05, 2.72],
-        [4.2, deep, 0.45, 2.12],
-      ];
-      for (const [d0, d1, baseY, railTop] of tiers) {
-        box(m.cedar, u - 0.08, u + 0.08, d0, d1, railTop - 0.17, railTop);
-        box(m.cedar, u - 0.07, u + 0.07, d1 - 0.07, d1 + 0.07, baseY, railTop);
-        for (let d = d0 + 0.45; d < d1 - 0.25; d += 0.65) {
-          box(m.cedar, u - 0.06, u + 0.06, d - 0.06, d + 0.06, baseY, railTop - 0.17);
-        }
-      }
+      const u = end ? length - endRail : endRail;
+      // The gallery on four sides goes on past this end, so there the rail closes the seats alone.
+      if (plan.runs[i]!.id.startsWith('west-chamber')) {
+        returnRail(box, m.cedar, u, SEAT_END);
+        w.variant('sheni-nashim-gallery-west-ends', true, () => returnRail(boxOf(w.kit), m.cedar, u, RETURN_RAIL.slice(1)));
+      } else returnRail(box, m.cedar, u);
     });
+    // The top seat also ends beside each aisle and at each turn, except where it meets the wall of the court.
+    let seat = 0;
+    for (const [a, b] of [...aisles, [length, length] as const]) {
+      if (a > seat) for (const [u, end] of [[seat, 0], [a, 1]] as const) {
+        const met = (u === 0 && free[0]) || (u === length && free[1]) || [x0, x1].some((x) => yaw === 0 && Math.abs(at(u, 0)[0] - x) < 1e-6);
+        if (!met) returnRail(box, m.cedar, end ? u - endRail : u + endRail, SEAT_END);
+      }
+      seat = b;
+    }
     for (let u = edge[0] + 0.35; u < edge[1]; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
     // Above the seats against the open top of a chamber, full 10 tefachim (1.67 amos) above top bleacher (y + 2.25 -> y + 3.92).
     if (back) {
       // Short posts on the coping of the chamber wall (1.25 below the boards) carry the edge of the floor.
       for (let u = back[0] + 1; u < back[1]; u += 3.5) box(m.limestone, u - 0.25, u + 0.25, -0.55, 0.15, -1.25, -0.3);
-      box(m.cedar, back[0], back[1], -0.1, 0.12, 3.75, 3.92);
+      box(m.cedar, back[0], back[1], -0.1, 0.12, 3.75, 3.92 + lap);
       for (let u = back[0] + 0.35; u < back[1]; u += 0.7) { const p = at(u, 0.01); balusters.push(mx([p[0], y + 2.25, p[2]], [0, 0, 0], [1, 1.09, 1])); }
     }
     for (let u = 0.6; u < length; u += 2) { const p = at(u, deep / 2 + 0.2); joists.push(mx([p[0], y - 0.08, p[2]], [0, yaw, 0])); }
@@ -17310,7 +17341,7 @@ function buildSheni(store: Store): BuiltEra {
   // from the existing NW/SW corner chamber balconies at exact GALLERY.lift (y = 18.45) in matching cedar bleachers & columns.
   w.variant('sheni-nashim-west-gallery', false, () => {
     const gk = w.kit;
-    const { deep, lift, corner } = GALLERY;
+    const { deep, lift, corner, endRail } = GALLERY;
     const y = lv.nashim + lift;
     const west = nz.x0 + corner;
     const north = HALF - corner;
@@ -17333,7 +17364,10 @@ function buildSheni(store: Store): BuiltEra {
       box(m.cedar, rail[0], rail[1], deep, deep + 0.3, 0.1, 0.44);
       box(m.cedar, rail[0], rail[1], deep - 0.45, deep + 0.15, -0.75, -0.25);
       for (let i = 0; i < 3; i++) box(m.cedar, bleacherFrom, length, 0, 4.2 - 1.3 * i, 0.45 + 0.6 * i, 1.05 + 0.6 * i);
-      box(m.cedar, rail[0], rail[1], deep - 0.05, deep + 0.17, 1.95, 2.12);
+      // Beside the turn the top seat ends in the open. At the gate the whole run does.
+      returnRail(box, m.cedar, bleacherFrom + endRail, SEAT_END);
+      if (!back) returnRail(box, m.cedar, length - endRail);
+      box(m.cedar, rail[0], rail[1], deep - 0.05, deep + 0.17, 1.95, back ? 2.12 : 2.13); // at the turn one rail lies on the other
       box(m.cedar, rail[0], rail[1], deep - 0.02, deep + 0.14, 0.45, 0.58);
       for (let u = rail[0] + 0.35; u < rail[1]; u += 0.7) {
         const p = at(u, deep + 0.06);
@@ -17363,11 +17397,21 @@ function buildSheni(store: Store): BuiltEra {
         addWestRun(
           runLen,
           (u, d): V3 => [west + deep - u, 0, s * (north - d)],
-          [0, runLen - inset],
+          [-0.17, runLen - inset],
           deep,
           [deep, runLen],
           [[deep + 0.8, doorCenter - 4.2], [doorCenter + 4.2, runLen - inset]],
         );
+        // The rail of the west chamber goes on round the outer side of the turn, where the gallery on three sides stops. It meets the rail of this run.
+        const edgeX = west + deep;
+        const beside = (dx0: number, dx1: number, lo: number, hi: number, from: number): void => {
+          const [a, b] = [s * (north - from), s * north];
+          gk.slab(m.cedar, edgeX + dx0, edgeX + dx1, y + lo, y + hi, Math.min(a, b), Math.max(a, b));
+        };
+        beside(0, 0.3, 0.1, 0.44, deep);
+        beside(-0.05, 0.17, 1.95, 2.12, deep - 0.05);
+        beside(-0.02, 0.14, 0.45, 0.58, deep - 0.02);
+        for (let d = 0.35; d < deep - 0.2; d += 0.7) westBalusters.push(mx([edgeX + 0.06, y + 0.58, s * (north - d)]));
         // 2. Turn along the west Nikanor wall from |z| = north - deep inward to |z| = 14.5 (clear of the 15 semicircular steps & musicians).
         const wingLen = (north - deep) - 14.5;
         addWestRun(
@@ -17379,21 +17423,6 @@ function buildSheni(store: Store): BuiltEra {
           // The last column of the first run stands in the corner and carries this end too.
           [[wingLen - 1, wingLen - 1]],
         );
-        // Stepped halachic return handrail (>= 10 tefachim above every bleacher step) at the inner Nikanor-side exposed end (|z| = 14.5).
-        const zEnd = s * 14.5;
-        const westReturnTiers: readonly (readonly [number, number, number, number])[] = [
-          [0, 1.6, 2.25, 3.92],
-          [1.6, 2.9, 1.65, 3.32],
-          [2.9, 4.2, 1.05, 2.72],
-          [4.2, deep, 0.45, 2.12],
-        ];
-        for (const [d0, d1, baseY, railTop] of westReturnTiers) {
-          gk.slab(m.cedar, nz.x0 + d0, nz.x0 + d1, y + railTop - 0.17, y + railTop, zEnd - 0.08, zEnd + 0.08);
-          gk.slab(m.cedar, nz.x0 + d1 - 0.07, nz.x0 + d1 + 0.07, y + baseY, y + railTop, zEnd - 0.07, zEnd + 0.07);
-          for (let d = d0 + 0.45; d < d1 - 0.25; d += 0.65) {
-            gk.slab(m.cedar, nz.x0 + d - 0.06, nz.x0 + d + 0.06, y + baseY, y + railTop - 0.17, zEnd - 0.06, zEnd + 0.06);
-          }
-        }
       }
       batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), westCols, 'west-gallery-columns', {
         far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, 6)), from: 50 }],

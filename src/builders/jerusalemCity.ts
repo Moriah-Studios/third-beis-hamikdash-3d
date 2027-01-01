@@ -34,7 +34,7 @@ import {
 import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
 import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
 import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
-import { indexExact, refreshStaticRoot } from '../engine/visibility';
+import { indexExact, refreshStaticRoot, simplifyGeometry, SKYLINE_SHARE, TRIANGLE_BUDGETS } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeSurfaceY, OPHEL_GATE, ophelWay, PROMENADE_PATH, SHILOACH_FIRST_RIM_Y,
@@ -3305,6 +3305,89 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
   mat.customProgramCacheKey = () => 'modern-aerial-wall';
   return mat;
 }
+/** How far a coarse shape strays from the full one, in metres: about 1.5 px at 700 m on a phone, and twice that in the coarser one. */
+const FAR_CELLS = [1.2, 2.6] as const;
+/** Metres from which a phone draws the first and the second coarse shape. On a desktop the city keeps its full shapes. */
+const FAR_FROM: Partial<Record<QualityPreset, readonly [number, number]>> = { ultra_low: [200, 360], low: [260, 440], medium: [420, 760] };
+/** Who stands on Har HaBayis, or up to 40 m above it, sees of the city only the tops that rise over the walls. In metres. */
+const ON_THE_MOUNT = new THREE.Box3(new THREE.Vector3(-120, -2, -120), new THREE.Vector3(120, 40, 120));
+/** Below this count of triangles a coarse shape saves less than it costs. */
+const FAR_SHAPE_MIN = 1200;
+/** Houses of the quarters, and the merged masonry of walls, palaces, streets and pools. Unit boxes that are stretched to size stay out. */
+const FAR_SHAPE_NAMES = /^(?:sheni|rishon|ezra|mishneh|broad-wall)-|^herodian-(?:stone-|estimated-walls|recesses|tabernae)|^ir-david-(?:herodian|rishon)-/;
+
+/**
+ * The coarse shapes of the city for the view from afar. A house has windows, ledges and stairs of 472 triangles; at 900 m that is a few
+ * pixels. With coarse shapes all of Yerushalayim fits the share of the triangle budget that a phone keeps for it (`SKYLINE_SHARE`).
+ * The mesh stays the same one and only its geometry changes, so the visibility set, a tap and the sources see one city.
+ */
+class FarShapes {
+  private readonly parts: { mesh: THREE.Mesh; full: THREE.BufferGeometry; coarse?: readonly THREE.BufferGeometry[] }[] = [];
+  /** The sectors of one quarter share their house, so they share its coarse shapes. */
+  private readonly shapes = new Map<THREE.BufferGeometry, readonly THREE.BufferGeometry[]>();
+  private readonly box = new THREE.Box3();
+  /** The place and the quality of the last choice. */
+  private readonly from = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private quality?: QualityPreset;
+
+  constructor(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || !FAR_SHAPE_NAMES.test(mesh.name) || this.count(mesh, mesh.geometry) < FAR_SHAPE_MIN) return;
+      const full = mesh.geometry;
+      const { raycast } = mesh;
+      // A tap finds the source of the full wall by the number of its face.
+      mesh.raycast = (ray, hits) => {
+        const shown = mesh.geometry;
+        mesh.geometry = full;
+        raycast.call(mesh, ray, hits);
+        mesh.geometry = shown;
+      };
+      this.parts.push({ mesh, full });
+    });
+  }
+
+  private count(mesh: THREE.Mesh, { index, attributes }: THREE.BufferGeometry): number {
+    return ((index ?? attributes.position!).count / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
+  }
+
+  /** Make the coarse shapes that this quality needs. The city calls it while it loads, so that no later frame waits for them. */
+  prepare(quality: QualityPreset): void {
+    if (!FAR_FROM[quality]) return;
+    for (const part of this.parts) {
+      part.coarse = this.shapes.get(part.full);
+      if (!part.coarse) this.shapes.set(part.full, part.coarse = FAR_CELLS.map((cell) => simplifyGeometry(part.full, cell)));
+    }
+  }
+
+  /** Give each part the shape for its distance. The coarse shapes start nearer by for who is on the mount, and if the parts are too many for their share of the budget. */
+  update(eye: THREE.Vector3, quality: QualityPreset): void {
+    // A step of less than a metre changes nothing.
+    if (quality === this.quality && this.from.distanceToSquared(eye) < 1) return;
+    this.quality = quality;
+    this.from.copy(eye);
+    const from = FAR_FROM[quality];
+    const share = from ? TRIANGLE_BUDGETS[quality] * SKYLINE_SHARE : Infinity;
+    for (const nearer of ON_THE_MOUNT.containsPoint(eye) ? [0.5] : [1, 0.75, 0.5]) {
+      let total = 0;
+      for (const { mesh, full, coarse } of this.parts) {
+        const instanced = mesh as THREE.InstancedMesh;
+        if (instanced.isInstancedMesh && !instanced.boundingBox) instanced.computeBoundingBox();
+        if (!full.boundingBox) full.computeBoundingBox();
+        const away = this.box.copy(instanced.isInstancedMesh ? instanced.boundingBox! : full.boundingBox!).applyMatrix4(mesh.matrixWorld).distanceToPoint(eye);
+        const level = from && coarse ? from.filter((metres) => away > metres * nearer).length : 0;
+        mesh.geometry = level ? coarse![level - 1]! : full;
+        total += this.count(mesh, mesh.geometry);
+      }
+      if (total <= share) return;
+    }
+  }
+
+  dispose(): void {
+    for (const { mesh, full } of this.parts) mesh.geometry = full;
+    for (const coarse of this.shapes.values()) for (const shape of coarse) shape.dispose();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Main City Controller Builder
@@ -3622,8 +3705,14 @@ export function buildJerusalemCity(
     return { mat, c, tone };
   };
 
+  let quality: QualityPreset = 'medium';
+  /** By the root of each part of the city that has them. */
+  const farShapes = new Map<THREE.Object3D, FarShapes>();
   let initialized = false;
   const registerLazySubtree = (subtree: THREE.Group): void => {
+    const shapes = own(new FarShapes(subtree));
+    shapes.prepare(quality);
+    farShapes.set(subtree, shapes);
     if (initialized) opts.onModernReady?.(subtree);
   };
 
@@ -5170,7 +5259,6 @@ export function buildJerusalemCity(
   };
 
   const ANCIENT_WOMEN_PALETTE = [0xb36454, 0x3b5882, 0x6f8463, 0xe4dac4, 0x704a62, 0xc49545] as const;
-  let quality: QualityPreset = 'medium';
 
   const applyLandmarkShadowQuality = (): void => {
     const castNear = quality === 'high' || quality === 'ultra';
@@ -5428,6 +5516,9 @@ export function buildJerusalemCity(
         entry.city = city;
         if (scalesWithTemple(id)) placeWithTemple(city.group, scale);
         pickable.add(city.group);
+        const shapes = new FarShapes(city.group);
+        shapes.prepare(quality);
+        farShapes.set(city.group, shapes);
         opts.onModernReady?.(city.group);
         syncVisibility();
       } catch (error) {
@@ -5447,6 +5538,8 @@ export function buildJerusalemCity(
     expansions.delete(entry.era);
     if (!entry.city) return;
     refreshStaticRoot(entry.city.group, true);
+    farShapes.get(entry.city.group)?.dispose();
+    farShapes.delete(entry.city.group);
     entry.city.dispose();
   };
   /**
@@ -5588,6 +5681,7 @@ export function buildJerusalemCity(
       if (next === quality || disposed) return;
       quality = next;
       applyPilgrimQuality(ridgePilgrims);
+      for (const shapes of farShapes.values()) shapes.prepare(next);
       syncVisibility();
       // Reload modern Bing aerial photos if the aerial resolution cap changed.
       const matQ = next === 'ultra_low' ? 'low' : next;
@@ -5622,7 +5716,10 @@ export function buildJerusalemCity(
     update(elapsed: number, viewer?: THREE.Vector3) {
       followTempleScale();
       const eye = viewer ?? opts.getCameraPosition?.();
-      if (eye) expansions.get(era)?.city?.life?.update(eye, elapsed);
+      if (eye) {
+        expansions.get(era)?.city?.life?.update(eye, elapsed);
+        for (const [root, shapes] of farShapes) if (root.visible) shapes.update(eye, quality);
+      }
       if (tunnel.group.visible) tunnel.update(elapsed);
       waterMat.update(elapsed);
       basinWaterMat.update(elapsed);

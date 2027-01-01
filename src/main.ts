@@ -3669,7 +3669,9 @@ async function boot(): Promise<Temple> {
     const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow(), true, liveTimeZone);
     return Boolean(schedule.isHolyDay(hd));
   };
-  const lifeAllowed = (): boolean => showPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
+  /** The weakest phones leave the crowd out. The night watch keeps its posts and torches: at night there is nobody else on Har HaBayis. */
+  const watchAlone = (): boolean => engine.quality === 'ultra_low' && sequence !== null && isNightWatchOpen();
+  const lifeAllowed = (): boolean => (showPeople || watchAlone()) && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
     if (!life) return;
     const holyDay = liveHolyDay();
@@ -9176,6 +9178,15 @@ async function boot(): Promise<Temple> {
           });
         }, 120);
       }
+    };
+  } else if (!deterministic && !isSoftwareRenderer) {
+    // The weakest phones skip the rest of stage 2, but not Yerushalayim: without the city, Har HaBayis stands in a desert.
+    triggerStage2 = (): void => {
+      if (stage2Started) return;
+      stage2Started = true;
+      window.setTimeout(() => {
+        if (!document.body.classList.contains('is-failed')) syncCity(true);
+      }, 900);
     };
   }
   // After the first frame, and only for who asked for it (passes explicit in-memory loader choice when storage is denied).
