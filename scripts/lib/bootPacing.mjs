@@ -276,7 +276,20 @@ export async function checkWarmUp({ warmUp }, otherThree = THREE) {
   };
   await assert.rejects(checkReplacements(perStep), /freed in the turn in which it came/, 'this check finds a warm-up that listens from the next step on');
   await assert.rejects(checkScans(perStep), /times/, 'this check finds a warm-up that looks at every material in each step');
+  await checkSlots(warmUp);
+  await assert.rejects(checkSlots(function* (host, [root]) {
+    yield;
+    for (const { material } of root.children) for (const one of [material].flat()) for (const key of ['map', 'normalMap']) if (one[key]) {
+      host.uploadTexture(one[key]);
+      yield;
+    }
+  }), /in a place that was done/, 'this check finds a warm-up that goes through the parts once');
   await checkRestoredWarmUp(warmUp);
+  await assert.rejects(checkRestoredWarmUp(function* (host, [root]) {
+    for (const part of root.children) { host.linkShaders(part); yield; }
+    for (const program of [...host.renderer.info.programs]) { program.isReady(); program.getUniforms(); yield; }
+    for (const { material } of root.children) { host.uploadTexture(material.map); yield; }
+  }), /calls with what is gone/, 'this check finds a warm-up that goes on with the shaders of a lost context');
   await checkFailedLink(warmUp);
   await assert.rejects(checkFailedLink(function* (host, [root]) {
     for (const part of root.children) {
@@ -368,38 +381,81 @@ async function checkReplacements(warmUp) {
   assert.deepEqual([before, before.map, after, after.map].map(listeners), [0, 0, 0, 0], 'a warm-up that is stopped leaves no listener behind');
 }
 
-/** The warm-up looks through each material a few times and no more, however many there are. Every look at all of its values is counted. */
+/**
+ * The warm-up looks through each material a few times and no more, however many there are, and however many photos each has. Every look at
+ * all of its values is counted. These have three, as the stones do: the colour, the relief, and one for occlusion, roughness and metal.
+ */
 async function checkScans(warmUp) {
   for (const count of [20, 400]) {
-    let looks = 0;
-    const parts = Array.from({ length: count }, (_, i) => {
-      const part = mesh(`part ${i}`, paint(`photo ${i}`));
-      Object.defineProperty(part.material, 'look', { enumerable: true, get() { looks++; return null; } });
-      return part;
+    const looks = new Array(count).fill(0);
+    const parts = looks.map((_, i) => {
+      const [map, normalMap, orm] = ['colour', 'relief', 'orm'].map((name) => picture(`${name} ${i}`));
+      const material = new appThree.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughnessMap: orm, metalnessMap: orm });
+      Object.defineProperty(material, 'look', { enumerable: true, get() { looks[i]++; return null; } });
+      return mesh(`part ${i}`, material);
     });
     const host = makeQuietHost();
     for (const _ of warmUp(host, [new THREE.Group().add(...parts)])) await tasks();
-    assert.equal(host.sent.length, count, 'every photo is sent');
-    assert.ok(looks <= 3 * count, `${count} materials are looked through ${looks} times`);
+    assert.ok(Math.max(...looks) <= 3, `one of ${count} materials is looked through ${Math.max(...looks)} times`);
+    assert.equal(new Set(host.sent).size, 3 * count, 'every photo is sent');
+    assert.equal(host.sent.length, 3 * count, 'every photo is sent once');
   }
 }
 
+/** Another material or photo comes while the textures are sent, to a place that is done or to one that is next. It is sent if it is in use. */
+async function checkSlots(warmUp) {
+  const relief = (name) => new appThree.MeshStandardMaterial({ map: picture(`${name}: colour`), normalMap: picture(`${name}: relief`) });
+  const run = async (material, at, change) => {
+    const part = mesh('part', material), host = makeQuietHost();
+    for (const _ of warmUp(host, [new THREE.Group().add(part, mesh('last', paint('last')))])) {
+      await tasks();
+      if (host.sent.length !== at) continue;
+      change?.(part);
+      change = null;
+    }
+    return host.sent;
+  };
+  const slots = () => [paint('slot 0'), paint('slot 1')];
+  const live = (part) => { part.material[0] = paint('new slot 0'); };
+  assert.deepEqual(await run(slots(), 2, live), ['slot 0', 'slot 1', 'last', 'new slot 0'], 'a new material in a place that was done is sent');
+  for (const [what, free] of [['photo', ({ map }) => map.dispose()], ['material', (material) => material.dispose()]]) {
+    assert.deepEqual(await run(slots(), 2, (part) => { live(part); free(part.material[0]); }), ['slot 0', 'slot 1', 'last'], `a new ${what} that was freed is not sent`);
+  }
+  assert.deepEqual(await run(paint('old'), 2, (part) => { part.material.map = picture('new'); }), ['old', 'last', 'new'], 'a new photo in a place that was done is sent');
+  // The old relief is not freed, and nobody shows it any more.
+  assert.deepEqual(await run(relief('old'), 1, (part) => { part.material.normalMap = picture('new: relief'); }), ['old: colour', 'new: relief', 'last'], 'the next photo of a material is the one that it has by then');
+  assert.deepEqual(await run(relief('old'), 1, (part) => { part.material = relief('new'); }), ['old: colour', 'last', 'new: colour', 'new: relief'], 'a material that was replaced half way sends no more');
+}
+
 /**
- * The context is lost and comes back while the warm-up waits for its turn. Its fence and its shaders are of the old context, and no one
- * ever finishes them. The warm-up does not wait for them.
+ * The context is lost while the warm-up waits for its turn, at each thing that it does. It may come back before that turn. The warm-up ends
+ * then, and does not give the next context anything of the old one: each such call is an error.
  */
 async function checkRestoredWarmUp(warmUp) {
-  for (const parallel of [false, true]) {
-    const gl = makeFenceGl(Infinity), host = { ...makeQuietHost(), activeBackend: 'webgl2', renderer: { getContext: () => gl, info: { programs: [] } } };
+  for (const [stage, parallel, ready] of [['met', true, true], ['met', false, true], ['fences', false, true], ['waits', true, false], ['linked', true, true], ['sent', true, true]]) for (const back of [true, false]) {
+    const gl = makeFenceGl(stage === 'fences' ? Infinity : 0), info = { programs: [] }, done = { linked: 0, waits: 0, met: 0, sent: 0 };
     gl.getExtension = () => (parallel ? {} : null);
-    host.linkShaders = () => { host.renderer.info.programs.push({ isReady: () => false, getUniforms() {}, getAttributes() {} }); };
-    const steps = warmUp(host, [mesh('part', paint('photo'))]);
-    for (let i = 0; i < 5; i++) assert.equal(steps.next().done, false, 'the warm-up waits for the GPU');
-    gl.context++;
-    host.renderer.info.programs = [];
+    const host = {
+      activeBackend: 'webgl2', renderer: { getContext: () => gl, info },
+      linkShaders() {
+        const { context } = gl, ask = (what) => { done[what]++; if (gl.lost || context !== gl.context) gl.errors++; };
+        done.linked++;
+        info.programs.push({ isReady: () => { ask('waits'); return ready; }, getUniforms: () => ask('met'), getAttributes() {} });
+      },
+      uploadTexture: () => { done.sent++; },
+    };
+    const steps = warmUp(host, [new THREE.Group().add(...['a', 'b', 'c'].map((name) => mesh(name, paint(name))))]);
+    while (!(stage === 'fences' ? gl.made : done[stage])) assert.equal(steps.next().done, false, `${stage}: the warm-up gets there`);
+    gl.lose();
+    if (back) {
+      gl.restore();
+      info.programs = [];
+    }
+    const before = JSON.stringify(done);
     let more = 0;
-    while (!steps.next().done) assert.ok(++more < 10, 'the warm-up goes on waiting for a context that is gone');
-    assert.deepEqual([host.sent, gl.live.size], [['photo'], 0], 'the photo goes to the new context, and no fence is left');
+    while (!steps.next().done) assert.ok(++more < 10, `${stage}: the warm-up goes on waiting for a context that is gone`);
+    assert.equal(gl.errors, 0, `${stage}: ${gl.errors} calls with what is gone`);
+    assert.equal(JSON.stringify(done), before, `${stage}: the rest is left to the first draw`);
   }
 }
 
@@ -420,11 +476,13 @@ async function checkFailedLink(warmUp) {
 
 /**
  * A GPU that counts the fences that nobody has deleted. Each is passed `delay` frames after it was made. As in Chromium, a lost context
- * gives a fence as well, and no context says that a fence of another one is passed.
+ * gives a fence as well, and a context takes a call with a fence of another one for an error.
  */
 function makeFenceGl(delay) {
   const gl = {
-    SIGNALED: 1, live: new Set(), made: 0, most: 0, stale: 0, frame: 0, context: 0, lost: false, flush() {}, isContextLost: () => gl.lost,
+    SIGNALED: 1, live: new Set(), made: 0, most: 0, errors: 0, frame: 0, context: 0, lost: false, flush() {}, isContextLost: () => gl.lost,
+    lose() { gl.lost = true; },
+    restore() { gl.lost = false; gl.context++; },
     fenceSync() {
       const fence = { at: gl.frame + delay, context: gl.lost ? null : gl.context };
       gl.live.add(fence);
@@ -434,10 +492,13 @@ function makeFenceGl(delay) {
     },
     getSyncParameter(fence) {
       if (fence.context === gl.context) return gl.frame >= fence.at ? gl.SIGNALED : 0;
-      gl.stale++;
+      gl.errors++;
       return null;
     },
-    deleteSync: (fence) => { gl.live.delete(fence); },
+    deleteSync(fence) {
+      if (!gl.lost && fence.context !== gl.context) gl.errors++;
+      gl.live.delete(fence);
+    },
   };
   return gl;
 }
@@ -489,7 +550,7 @@ export function checkLostContext({ TempleEngine }, { FrameQueue }, { StaticShado
     };
     draw();
     assert.equal(gl.live.size, 2, 'a frame and the shadow cache wait behind a fence');
-    gl.lost = true;
+    gl.lose();
     const { made } = gl;
     // The page hears of it a little later, and draws until then.
     draw();
@@ -497,7 +558,7 @@ export function checkLostContext({ TempleEngine }, { FrameQueue }, { StaticShado
     assert.equal(gl.live.size, 0, 'a lost context leaves no fence of the frames or of the shadow cache');
     for (let i = 0; i < 30; i++) draw();
     assert.equal(gl.made - made, 0, 'no fence is made in a lost context');
-    Object.assign(gl, { lost: false, context: gl.context + 1 });
+    gl.restore();
     frames.note();
     assert.equal(gl.made - made, 0, 'no fence is made before the engine knows that the context is back');
     engine.setContextLost(false);
@@ -505,7 +566,7 @@ export function checkLostContext({ TempleEngine }, { FrameQueue }, { StaticShado
     assert.equal(staticShadowCache.queueIsEmpty(gl), false);
     let drawn = 0;
     for (let i = 0; i < 100; i++) if (draw()) drawn++;
-    assert.deepEqual([drawn, gl.stale], [100, 0], 'the frames go out again, and nobody asks for a fence of the old context');
+    assert.deepEqual([drawn, gl.errors], [100, 0], 'the frames go out again, and no call has a fence of the old context');
     assert.equal(staticShadowCache.queueIsEmpty(gl), true, 'the shadow cache can take its copy');
   };
   lose(FrameQueue);

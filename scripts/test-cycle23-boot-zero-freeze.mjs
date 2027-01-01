@@ -495,6 +495,60 @@ const watchFences = (page) => page.addInitScript(() => {
   };
 });
 
+/**
+ * Runs in the page, with the warm-up of the page and a canvas of its own, so that each error is one of the warm-up. Three parts are made
+ * ready. At `stage` the context is lost and comes back before the next step.
+ */
+async function loseWarmUp(stage) {
+  const { THREE } = window.__TEMPLE_APP__.debugProfileScene();
+  const { warmUp } = await import(performance.getEntriesByType('resource').find(({ name }) => /\/shaderWarmup-/.test(name)).name);
+  const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2'), { getExtension, getSyncParameter } = WebGL2RenderingContext.prototype;
+  const at = { fence: 0, uniforms: 0, textures: 0 };
+  // Nobody says when a link is done, so the warm-up waits behind a fence. At the first stage that one is never passed.
+  gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? null : getExtension.call(gl, name));
+  gl.getSyncParameter = (...args) => { at.fence++; return stage === 'fence' ? gl.UNSIGNALED : getSyncParameter.apply(gl, args); };
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl }), scene = new THREE.Scene().add(new THREE.AmbientLight()), camera = new THREE.PerspectiveCamera();
+  const host = {
+    activeBackend: 'webgl2', renderer,
+    linkShaders: (part) => renderer.compileAsync(part, camera, scene),
+    uploadTexture: (texture) => { at.textures++; renderer.initTexture(texture); },
+  };
+  const parts = [THREE.MeshBasicMaterial, THREE.MeshLambertMaterial, THREE.MeshStandardMaterial].map((Material) => {
+    const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    map.needsUpdate = true;
+    return new THREE.Mesh(new THREE.BoxGeometry(), new Material({ map }));
+  });
+  const errors = [], take = () => { const found = []; for (let error; (error = gl.getError()) !== gl.NO_ERROR;) found.push(error); return found; };
+  const counted = new WeakSet(), lost = getExtension.call(gl, 'WEBGL_lose_context');
+  const event = (name) => new Promise((resolve) => { canvas.addEventListener(name, resolve, { once: true }); });
+  let steps = 0, after = 0, reached = false;
+  for (const warm = warmUp(host, [new THREE.Group().add(...parts)]); !warm.next().done && steps < 2000;) {
+    errors.push(...take());
+    if (reached) after++; else steps++;
+    for (const program of renderer.info.programs) if (!counted.has(program)) {
+      counted.add(program);
+      const { getUniforms } = program;
+      program.getUniforms = () => { at.uniforms++; return getUniforms.call(program); };
+    }
+    await sleep(12);
+    if (reached || !at[stage]) continue;
+    reached = true;
+    const [gone, back] = [event('webglcontextlost'), event('webglcontextrestored')];
+    lost.loseContext();
+    await gone;
+    await sleep(0);
+    lost.restoreContext();
+    await back;
+    // What three.js itself did while it set up the new context is no matter here.
+    take();
+  }
+  errors.push(...take());
+  renderer.dispose();
+  lost.loseContext();
+  return { steps, after, errors, reached };
+}
+
 /** Look at all sides of a page, also after one of them had a fault. */
 async function lookAt(...sides) {
   const faults = [];
@@ -574,6 +628,18 @@ async function guardStarts(browser, origin, server) {
     assert.ok(copies > 0 && uses >= 10, `the shadow cache goes on: ${told}`);
     assert.deepEqual(errors, []);
     return told;
+  }));
+  await check('a warm-up whose context is lost half way ends, and the next context takes none of its calls for an error', async () => withPage(browser, origin, desktop('quality=low'), {}, async (page) => {
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(({ name }) => /\/shaderWarmup-/.test(name)));
+    const told = [];
+    for (const stage of ['fence', 'uniforms', 'textures']) {
+      const { steps, after, errors, reached } = await page.evaluate(loseWarmUp, stage);
+      assert.ok(reached, `${stage}: the warm-up gets there in ${steps} steps`);
+      assert.deepEqual(errors, [], `${stage}: errors of WebGL`);
+      assert.ok(after <= 2, `${stage}: the warm-up goes on for ${after} steps`);
+      told.push(`${stage} after ${steps} steps`);
+    }
+    return told.join(', ');
   }));
   await check('the gold of the page after a change of quality while its photos load', async () => {
     let release, held = 0;

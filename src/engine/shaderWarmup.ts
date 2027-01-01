@@ -94,8 +94,12 @@ const materialsOf = ({ material }: Drawn): THREE.Material[] => (Array.isArray(ma
 
 const isTexture = (value: unknown): value is THREE.Texture => !!(value as THREE.Texture | null)?.isTexture;
 
+/** Each value is read when its turn comes, because it can be another one by then. */
 function* texturesOf(material: THREE.Material): Generator<THREE.Texture> {
-  for (const value of Object.values(material)) if (isTexture(value)) yield value;
+  for (const key of Object.keys(material)) {
+    const value = material[key as keyof THREE.Material] as unknown;
+    if (isTexture(value)) yield value;
+  }
   for (const uniform of Object.values((material as THREE.ShaderMaterial).uniforms ?? {})) {
     if (isTexture(uniform?.value)) yield uniform.value;
   }
@@ -170,20 +174,25 @@ function* prepare(host: ShaderHost, roots: readonly THREE.Object3D[], together: 
   });
   yield;
   const gl = host.activeBackend === 'webgl2' ? host.renderer.getContext() as WebGL2RenderingContext : undefined;
+  const list = host.renderer.info?.programs;
+  /**
+   * The context that this began with is gone. Its programs and fences are of no use then, and the next context takes each call with one of
+   * them for an error, so the rest is left to the first draw. Three starts a new list of programs for the next context.
+   */
+  const isLost = (): boolean => !!gl && (gl.isContextLost() || host.renderer.info.programs !== list);
+  if (isLost()) return;
   const parallel = !gl || !!gl.getExtension('KHR_parallel_shader_compile');
   const frames = gl && !parallel ? host.frames ??= new FrameQueue(gl) : undefined;
-  const list = host.renderer.info?.programs;
-  /** Nobody finishes what was asked of a lost context. Three starts a new list of programs for the next one. */
-  const isLost = (): boolean => gl!.isContextLost() || host.renderer.info.programs !== list;
   const programs = (): readonly Program[] => (gl ? host.renderer.info.programs ?? [] : []) as unknown as readonly Program[];
   /** Ask the finished programs for their uniforms. */
   const meet = function* (): Steps<void> {
     for (const program of [...programs()]) {
       if (met.has(program)) continue;
-      while (!program.isReady()) {
-        if (performance.now() > until || isLost()) return;
+      while (!isLost() && !program.isReady()) {
+        if (performance.now() > until) return;
         yield REST;
       }
+      if (isLost()) return;
       met.add(program);
       frames?.pause();
       program.getUniforms();
@@ -197,20 +206,20 @@ function* prepare(host: ShaderHost, roots: readonly THREE.Object3D[], together: 
    */
   const finish = function* (): Steps<void> {
     if (!gl || parallel) return;
-    for (let known = -1; known !== programs().length;) {
+    for (let known = -1; !isLost() && known !== programs().length;) {
       known = programs().length;
       const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       try {
         while (fence && !isLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until) yield REST;
       } finally {
-        gl.deleteSync(fence);
+        if (fence && !isLost()) gl.deleteSync(fence);
       }
     }
   };
   let linked = 0, waiting = 0, atOnce = 1;
   for (const [index, part] of parts.entries()) {
-    if (performance.now() > until) return;
+    if (isLost() || performance.now() > until) return;
     if (materialsOf(part).every(isGone)) continue;
     const before = programs().length;
     let linking = true;
@@ -231,22 +240,23 @@ function* prepare(host: ShaderHost, roots: readonly THREE.Object3D[], together: 
   }
   yield* finish();
   // The call that meets a program waits for the frames before it as well. There are two at most, and they are let through first.
-  while (frames?.waiting && performance.now() < until) {
+  while (!isLost() && frames?.waiting && performance.now() < until) {
     frames.pause();
     yield REST;
   }
   yield* meet();
   frames?.pause(0);
   const sent = new Set<THREE.Texture>();
-  /** What a material of a part still waits for. This is read again after each turn, because either can be another one by then. */
-  const nextOf = (part: Drawn, index: number): THREE.Texture | undefined => {
-    const material = materialsOf(part)[index];
-    if (material && !isGone(material)) for (const texture of texturesOf(material)) if (!sent.has(texture) && loaded(texture) && !isGone(texture)) return texture;
-    return undefined;
-  };
-  for (const part of parts) for (let index = 0; index < materialsOf(part).length; index++) for (let texture; (texture = nextOf(part, index));) {
-    sent.add(texture);
-    host.uploadTexture(texture);
-    yield;
+  // The second pass is for what came meanwhile to a place that was done: another photo, or another material.
+  for (let pass = 0; pass < 2; pass++) for (const part of parts) for (let slot = 0; slot < materialsOf(part).length; slot++) {
+    const material = materialsOf(part)[slot]!;
+    for (const texture of texturesOf(material)) {
+      if (isLost()) return;
+      if (isGone(material) || materialsOf(part)[slot] !== material) break;
+      if (sent.has(texture) || !loaded(texture) || isGone(texture)) continue;
+      sent.add(texture);
+      host.uploadTexture(texture);
+      yield;
+    }
   }
 }
