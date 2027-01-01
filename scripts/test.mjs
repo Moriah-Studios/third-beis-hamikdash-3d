@@ -23431,7 +23431,8 @@ async function checkHomepageResponsivenessAndLegal() {
   const workerFirst = JSON.parse(read('wrangler.jsonc')).assets.run_worker_first;
   const landing = [...read('public/sitemap.xml').matchAll(/<loc>https:\/\/mikdash\.app(\/[^<]+)<\/loc>/g)].map(([, path]) => path).filter((path) => path !== '/privacy' && path !== '/terms');
   assert.equal(landing.length, 14, 'public/sitemap.xml must list the nine topics and the five language pages');
-  for (const path of landing) assert.ok(workerFirst.includes(path) && workerFirst.includes(`${path}/`) && indexHtml.includes(`<a href="${path}"`), `${path} needs a rule in wrangler.jsonc and a link in index.html`);
+  const linked = new Set([...indexHtml.matchAll(/<a\s[^>]*>/g)].map(([tag]) => /\shref\s*=\s*(["'])(.*?)\1/.exec(tag)?.[2]));
+  for (const path of landing) assert.ok(workerFirst.includes(path) && workerFirst.includes(`${path}/`) && linked.has(path), `${path} needs a rule in wrangler.jsonc and a link in index.html`);
   console.log(`  PASS  robots.txt, and ${landing.length} landing pages in sitemap.xml, wrangler.jsonc and index.html`);
 }
 

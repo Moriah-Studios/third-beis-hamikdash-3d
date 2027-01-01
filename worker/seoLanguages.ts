@@ -91,7 +91,7 @@ export const LANGUAGE_PAGES: readonly SeoPage[] = [
     description: 'סיור וירטואלי בבית המקדש השלישי בתלת-מימד, וגם בבית המקדש השני, בבית המקדש הראשון, במשכן ובכלי המקדש, לפי ספר יחזקאל, מסכת מידות והרמב״ם.',
     heading: 'בית המקדש השלישי בתלת-מימד',
     lede: 'דגם של בית המקדש השלישי, של בית שני ובית ראשון ושל המשכן, בקנה מידה מלא. הוא נפתח בדפדפן, ולכל חלק בו מצורפים המקורות מן התורה ומדברי חז״ל.',
-    action: { href: '/?lang=he', label: 'כניסה לדגם' },
+    action: { href: '/?era=bayis_shlishi&lang=he', label: 'כניסה לדגם' },
     about: ['בית המקדש השלישי', 'בית המקדש השני', 'בית המקדש הראשון', 'המשכן', 'כלי המקדש', 'מסכת מידות'],
     sections: [
       { kind: 'text', heading: 'על הדגם', paragraphs: [
@@ -137,7 +137,7 @@ export const LANGUAGE_PAGES: readonly SeoPage[] = [
     description: 'זעט דעם דריטן בית המקדש אין 3־די, מיטן צווייטן בית המקדש, דעם ערשטן בית המקדש, דעם משכן און די כלים, לויט ספר יחזקאל, מסכת מידות און רמב״ם.',
     heading: 'דער דריטער בית המקדש אין 3־די',
     lede: 'אַ מאָדעל אין פולער גרייס פונעם דריטן בית המקדש, פון בית שני און בית ראשון, און פונעם משכן. ער עפנט זיך אינעם בראַוזער, און ביי יעדן חלק שטייען די מקורות פון תורה און חז״ל.',
-    action: { href: '/?lang=yi', label: 'עפנט דעם מאָדעל' },
+    action: { href: '/?era=bayis_shlishi&lang=yi', label: 'עפנט דעם מאָדעל' },
     about: ['דער דריטער בית המקדש', 'בית שני', 'בית ראשון', 'דער משכן', 'כלי המקדש'],
     sections: [
       { kind: 'text', heading: 'וועגן דעם מאָדעל', paragraphs: [
@@ -183,7 +183,7 @@ export const LANGUAGE_PAGES: readonly SeoPage[] = [
     description: 'Visitez le Troisième Temple de Jérusalem en 3D, ainsi que le Second Temple, le Temple de Salomon, le Tabernacle et l’Arche d’Alliance, d’après la Torah et les Sages.',
     heading: 'Le Troisième Temple de Jérusalem en 3D',
     lede: 'Un modèle à l’échelle réelle du Beit HaMikdach\u00a0: le Troisième Temple, le Second Temple, le Temple de Salomon et le Tabernacle. Il s’ouvre dans le navigateur, et chaque élément est accompagné de ses sources dans la Torah et chez nos Sages.',
-    action: { href: '/?lang=fr', label: 'Ouvrir le modèle' },
+    action: { href: '/?era=bayis_shlishi&lang=fr', label: 'Ouvrir le modèle' },
     about: ['Troisième Temple', 'Second Temple', 'Temple de Salomon', 'Tabernacle', 'Arche d’Alliance', 'Beit HaMikdach'],
     sections: [
       { kind: 'text', heading: 'À propos du modèle', paragraphs: [
@@ -229,7 +229,7 @@ export const LANGUAGE_PAGES: readonly SeoPage[] = [
     description: 'Третий Храм Иерусалима в 3D, а также Второй Храм, Храм Соломона, Скиния и Ковчег Завета. Модель построена по книге Йехезкеля, трактату Мидот и Рамбаму.',
     heading: 'Третий Храм Иерусалима в 3D',
     lede: 'Модель Бейт а-Микдаша в натуральную величину: Третий Храм, Второй Храм, Храм Соломона и Скиния. Она открывается в браузере, и у каждой части указаны источники из Торы и слов мудрецов.',
-    action: { href: '/?lang=ru', label: 'Открыть модель' },
+    action: { href: '/?era=bayis_shlishi&lang=ru', label: 'Открыть модель' },
     about: ['Третий Храм', 'Второй Храм', 'Храм Соломона', 'Скиния', 'Ковчег Завета', 'Бейт а-Микдаш'],
     sections: [
       { kind: 'text', heading: 'О модели', paragraphs: [
@@ -275,7 +275,7 @@ export const LANGUAGE_PAGES: readonly SeoPage[] = [
     description: 'Recorra el Tercer Templo de Jerusalén en 3D, y también el Segundo Templo, el Templo de Salomón, el Tabernáculo y el Arca de la Alianza, según la Torá y los Sabios.',
     heading: 'El Tercer Templo de Jerusalén en 3D',
     lede: 'Un modelo a escala real del Beit HaMikdash: el Tercer Templo, el Segundo Templo, el Templo de Salomón y el Tabernáculo. Se abre en el navegador, y cada parte indica sus fuentes en la Torá y en las palabras de los Sabios.',
-    action: { href: '/?lang=es', label: 'Abrir el modelo' },
+    action: { href: '/?era=bayis_shlishi&lang=es', label: 'Abrir el modelo' },
     about: ['Tercer Templo', 'Segundo Templo', 'Templo de Salomón', 'Tabernáculo', 'Arca de la Alianza', 'Beit HaMikdash'],
     sections: [
       { kind: 'text', heading: 'Sobre el modelo', paragraphs: [

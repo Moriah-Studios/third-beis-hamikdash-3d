@@ -3,7 +3,8 @@
  * The pages that search engines read: index.html, robots.txt, sitemap.xml and the landing pages of `worker/seoPages.ts`.
  *
  * 1. Asks the real Worker for every address, on the live site, on staging and on a preview host.
- * 2. Opens four landing pages and the homepage in Chromium, on a desktop and on a phone in both directions.
+ * 2. Opens the pages in Chromium: four landing pages and the homepage without JavaScript on a desktop and on a phone in both
+ *    directions, the questions of every page, and the first button of each language page, which must lead into the model.
  *
  *   node scripts/test-seo-routes.mjs                 both parts (run `npm run build` first: part 2 opens the built homepage)
  *   node scripts/test-seo-routes.mjs --routes-only   part 1
@@ -36,8 +37,8 @@ const decode = (text) => text.replace(/&(#39|\w+);/g, (whole, name) => ENTITIES[
 /** The attributes of every `<name …>` tag of a page. */
 const tags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\s([^>]*)>`, 'g'))]
   .map(([, source]) => Object.fromEntries([...source.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, key, value]) => [key, decode(value)])));
-/** The words that a reader sees in the body, without scripts and styles. */
-const visibleText = (html) => decode(html.slice(html.indexOf('<body')).replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/[ \n]+/g, ' ');
+/** The words of the body, without scripts and styles. `hidden` adds tags that are left out with their content. */
+const visibleText = (html, hidden = '') => decode(html.slice(html.indexOf('<body')).replace(new RegExp(`<(script|style${hidden})[\\s\\S]*?<\\/\\1>`, 'g'), ' ').replace(/<[^>]+>/g, ' ')).replace(/[ \n]+/g, ' ');
 
 function readPage(html) {
   const metas = tags(html, 'meta');
@@ -48,6 +49,8 @@ function readPage(html) {
   return {
     html,
     text: visibleText(html),
+    // Search engines run JavaScript, and a browser that does shows nothing of <noscript>.
+    textWithScripts: visibleText(html, '|noscript'),
     title: decode(only([...html.matchAll(/<title>([^<]*)<\/title>/g)], 'title')[1]),
     meta,
     metas,
@@ -162,10 +165,10 @@ async function checkRoutes(vite, worker) {
       if (rtl) assert.doesNotMatch(text, /[A-Za-z]/, `${path} must hold no Latin letter: ${text.match(/.{0,30}[A-Za-z].{0,30}/)?.[0]}`);
     }
 
-    const faq = page.graph.find((node) => node['@type'] === 'FAQPage');
-    assert.ok(faq.mainEntity.length >= 3, path);
-    for (const { name, acceptedAnswer } of faq.mainEntity) {
-      assert.ok(page.text.includes(name) && page.text.includes(acceptedAnswer.text), `${path}: the question "${name}" must stand on the page as it does in the structured data`);
+    const questions = page.graph.filter((node) => [node['@type']].flat().includes('FAQPage')).flatMap(({ mainEntity }) => mainEntity);
+    assert.ok(path === '/' || questions.length >= 3, `${path} has ${questions.length} questions in its structured data`);
+    for (const { name, acceptedAnswer } of questions) {
+      assert.ok(page.textWithScripts.includes(name) && page.textWithScripts.includes(acceptedAnswer.text), `${path}: the question "${name}" must stand on the page, also with JavaScript, as it does in the structured data`);
     }
     if (path === '/') continue;
     assert.ok(page.html.startsWith(`<!doctype html>\n<html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}">`), path);
@@ -200,7 +203,7 @@ async function checkRoutes(vite, worker) {
   };
   let opened = 0;
   for (const [path, page] of pages) {
-    const files = new Set(['/privacy', '/terms', '/LICENSE', '#text', '#ui']);
+    const files = new Set(['/privacy', '/terms', '/LICENSE', '#text', '#ui', '#content']);
     for (const href of page.links) {
       if (files.has(href) || pages.has(href)) continue;
       const url = new URL(href, SITE);
@@ -243,7 +246,9 @@ async function checkRoutes(vite, worker) {
   }));
   assert.deepEqual(entries.map(({ path }) => path).sort(), ['/', ...ROUTES, '/privacy', '/terms'].sort());
   for (const { path, alternates } of entries) {
-    assert.equal((await ask(path)).status, 200, `sitemap.xml lists ${path}`);
+    const response = await ask(path);
+    assert.equal(response.status, 200, `sitemap.xml lists ${path}`);
+    assert.deepEqual(tags(await response.text(), 'link').filter(({ rel }) => rel === 'canonical').map(({ href }) => href), [SITE + path], `${path} must name itself as its canonical address`);
     assert.deepEqual(alternates, Object.values(HOME).includes(path) ? cluster : {}, `sitemap.xml, languages of ${path}`);
   }
   const image = readFileSync(join(root, 'public/og-preview.jpg'));
@@ -257,7 +262,7 @@ async function checkRoutes(vite, worker) {
   for (const file of ['robots.txt', 'sitemap.xml', 'og-preview.jpg']) assert.ok(webOnly.test(file), `${file} must stay out of the apps`);
   const fonts = new Set(ROUTES.flatMap((path) => [...pages.get(path).html.matchAll(/\/fonts\/([\w-]+)\.woff2/g)].map(([, name]) => name)));
   for (const name of fonts) assert.ok(config.includes(`'${name}'`), `LANDING_FONTS in vite.config.ts needs ${name}`);
-  console.log(`  PASS  robots.txt, ${entries.length} addresses in sitemap.xml, og-preview.jpg (1200 × 630, ${image.length} bytes), wrangler.jsonc and vite.config.ts`);
+  console.log(`  PASS  robots.txt, ${entries.length} addresses in sitemap.xml that name themselves as canonical, og-preview.jpg (1200 × 630, ${image.length} bytes), wrangler.jsonc and vite.config.ts`);
 
   // Staging and previews stay out of search engines on every address.
   for (const [host, env] of [['staging.mikdash.app', { ENVIRONMENT: 'staging' }], ['staging.mikdash.app', {}], ['preview-site.example.workers.dev', {}]]) {
@@ -332,10 +337,11 @@ async function checkInBrowser(worker, pages) {
   });
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
+  const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
+  const browser = await launch();
   if (proof) mkdirSync(proof, { recursive: true });
-  const open = async (path, [width, height], options = {}) => {
-    const context = await browser.newContext({ viewport: { width, height }, ...options });
+  const open = async (path, [width, height], options = {}, from = browser) => {
+    const context = await from.newContext({ viewport: { width, height }, ...options });
     const page = await context.newPage();
     const problems = [];
     page.on('console', (message) => { if (message.type() === 'error' || /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
@@ -350,16 +356,11 @@ async function checkInBrowser(worker, pages) {
 
   try {
     const jobs = ['/third-temple', '/he', '/fr', '/vessels'].flatMap((path) => Object.entries(SCREENS).map(([screen, size]) => ({ path, screen, size })));
-    for (const screen of ['desktop', 'phone']) jobs.push({ path: '/', screen, size: SCREENS[screen], options: { javaScriptEnabled: false } });
+    for (const [screen, size] of Object.entries(SCREENS)) jobs.push({ path: '/', screen, size, options: { javaScriptEnabled: false } });
     await Promise.all(jobs.map(async ({ path, screen, size, options }) => {
       const label = `${path === '/' ? 'homepage without JavaScript' : path} on ${screen}`;
       const { page, problems, close } = await open(path, size, options);
       const state = await page.evaluate(inspectPage);
-      if (path === '/') {
-        // The loader keeps its own small print. Only the text for readers without JavaScript is ours to judge here.
-        state.small = state.small.filter((text) => !/Privacy Policy|Terms of Service|GNU GPL/.test(text));
-        state.tiny = state.tiny.filter((text) => !/Privacy Policy|Terms of Service|GNU GPL|^span "·"/.test(text));
-      }
       assert.deepEqual(problems, [], label);
       assert.ok(state.overflow <= 0, `${label} scrolls sideways by ${state.overflow}px`);
       for (const list of ['spill', 'small', 'tiny', 'faint']) assert.deepEqual(state[list], [], `${label}: ${list}`);
@@ -371,17 +372,22 @@ async function checkInBrowser(worker, pages) {
       if (proof) {
         const name = `${path === '/' ? 'homepage-no-js' : path.slice(1)}-${size.join('x')}`;
         await page.screenshot({ path: join(proof, `${name}.png`) });
-        // Without JavaScript the loading screen scrolls inside itself, so the window grows to show all of it.
-        if (path === '/') await page.setViewportSize({ width: size[0], height: await page.evaluate(() => document.getElementById('loader').scrollHeight) });
         await page.screenshot({ path: join(proof, `${name}-full.png`), fullPage: true });
       }
-      if (path !== '/' && screen !== 'landscape') {
+      if (path === '/') {
+        const landmarks = await page.evaluate(() => [...document.querySelectorAll('main, [role="main"]')].filter((element) => element.checkVisibility()).map((element) => ({ text: element.innerText, label: element.getAttribute('aria-label') })));
+        assert.equal(landmarks.length, 1, `${label} needs one main landmark`);
+        assert.ok(landmarks[0].text.length > 1000 && landmarks[0].text.includes('The Third Beis HaMikdash') && landmarks[0].label === null, `${label}: the text must stand in the main landmark, which is not a 3D view here`);
+        assert.ok(await page.evaluate(() => { scrollTo(0, 1e6); return scrollY > 0; }), `${label} must scroll`);
+        await page.evaluate(() => scrollTo(0, 0));
+      }
+      if (screen !== 'landscape') {
         // With the keyboard: the skip link comes first and goes to the text, and every stop shows where it is.
         await page.keyboard.press('Tab');
         const skip = await page.evaluate(() => { const { width, height, top } = document.activeElement.getBoundingClientRect(); return { name: document.activeElement.className, width, height, top }; });
-        assert.ok(skip.name === 'skip' && skip.width >= 44 && skip.height >= 44 && skip.top >= 0, `${label}: ${JSON.stringify(skip)}`);
+        assert.ok(skip.name === (path === '/' ? 'skip-link' : 'skip') && skip.width >= 44 && skip.height >= 44 && skip.top >= 0, `${label}: ${JSON.stringify(skip)}`);
         await page.keyboard.press('Enter');
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'text', label);
+        assert.deepEqual(await page.evaluate(() => [document.activeElement.id, Boolean(document.activeElement.closest('main'))]), [path === '/' ? 'content' : 'text', true], label);
         for (let stop = 0; stop < 3; stop++) {
           await page.keyboard.press('Tab');
           const ring = await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return { name: document.activeElement.textContent, style: style.outlineStyle, width: parseFloat(style.outlineWidth) }; });
@@ -392,18 +398,58 @@ async function checkInBrowser(worker, pages) {
     }));
     console.log(`  PASS  4 landing pages on 3 screens and the homepage without JavaScript: no error, no sideways scroll, targets of 44 px, text of 15 px and contrast of 4.5 or more`);
 
-    // The app keeps the title and description that search engines read, and translates them for a visitor in another language.
-    const served = pages.get('/');
-    await Promise.all([['/', served.title, served.meta('description')], ['/?lang=fr', null, null]].map(async ([path, title, description]) => {
-      const { page, problems, close } = await open(path, SCREENS.desktop);
-      await page.waitForFunction((lang) => document.documentElement.lang === lang && document.querySelector('#loader-options')?.childElementCount > 0, path === '/' ? 'en' : 'fr', { timeout: 90_000 });
-      const now = await page.evaluate(() => [document.title, document.querySelector('meta[name="description"]').content]);
-      if (title) assert.deepEqual(now, [title, description], 'the app must not replace the title and description of index.html');
-      else assert.ok(now[0] !== served.title && now[1] !== served.meta('description'), `in French the page is still called "${now[0]}"`);
-      assert.deepEqual(problems.filter((text) => /Content Security Policy/i.test(text)), []);
-      await close();
-    }));
-    console.log('  PASS  The app keeps the title and description of index.html in English, and translates them in French');
+    // Structured data may only hold questions that a visitor can read. This asks the page itself, with JavaScript.
+    const questionsOf = async (page) => page.evaluate(() => {
+      const plain = (text) => text.replace(/\s+/g, ' ');
+      const shown = plain(document.body.innerText);
+      const all = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((script) => JSON.parse(script.textContent)['@graph'])
+        .filter((node) => [node['@type']].flat().includes('FAQPage')).flatMap(({ mainEntity }) => mainEntity);
+      return { count: all.length, hidden: all.filter(({ name, acceptedAnswer }) => !shown.includes(plain(name)) || !shown.includes(plain(acceptedAnswer.text))).map(({ name }) => name) };
+    });
+    // These three do not depend on each other.
+    await Promise.all([async () => {
+      const asked = await Promise.all(ROUTES.map(async (path) => {
+        const { page, close } = await open(path, SCREENS.phone);
+        const { count, hidden } = await questionsOf(page);
+        assert.ok(count >= 3, path);
+        assert.deepEqual(hidden, [], `${path}: questions of the structured data that a visitor cannot see`);
+        await close();
+        return count;
+      }));
+      console.log(`  PASS  A visitor can read all ${asked.reduce((sum, count) => sum + count, 0)} questions of the structured data on ${ROUTES.length} landing pages`);
+    }, async () => {
+      // The first button of a language page leads into the model with one click. The opening picker waits for a second one.
+      // Each start has a browser of its own: in one browser they would wait for each other to draw.
+      await Promise.all(LANGUAGE_HOMES.map(async (path) => {
+        const own = await launch();
+        try {
+          const { page, problems } = await open(path, SCREENS.desktop, {}, own);
+          await page.click('main a.open');
+          await page.waitForFunction(() => document.body.classList.contains('is-ready') || document.querySelector('[data-loader-enter]')?.checkVisibility(), null, { timeout: 120_000 });
+          await page.waitForFunction(() => !document.body.classList.contains('is-ready') || getComputedStyle(document.getElementById('loader')).visibility === 'hidden', null, { timeout: 30_000 });
+          const state = await page.evaluate(() => ({ lang: document.documentElement.lang, ready: document.body.classList.contains('is-ready'), loader: getComputedStyle(document.getElementById('loader')).visibility, canvas: document.querySelector('#app canvas')?.width > 0 }));
+          assert.deepEqual(state, { lang: path.slice(1), ready: true, loader: 'hidden', canvas: true }, `the button of ${path} must open the model itself`);
+          assert.deepEqual(problems.filter((text) => /Content Security Policy/i.test(text)), [], path);
+        } finally {
+          await own.close();
+        }
+      }));
+      console.log(`  PASS  One click on the button of ${LANGUAGE_HOMES.join(', ')} opens the model, past the opening picker and in the same language`);
+    }, async () => {
+      // The app keeps the title and description that search engines read, and translates them for a visitor in another language.
+      const served = pages.get('/');
+      await Promise.all([['/', served.title, served.meta('description')], ['/?lang=fr', null, null]].map(async ([path, title, description]) => {
+        const { page, problems, close } = await open(path, SCREENS.desktop);
+        await page.waitForFunction((lang) => document.documentElement.lang === lang && document.querySelector('#loader-options')?.childElementCount > 0, path === '/' ? 'en' : 'fr', { timeout: 90_000 });
+        const now = await page.evaluate(() => [document.title, document.querySelector('meta[name="description"]').content]);
+        if (title) assert.deepEqual(now, [title, description], 'the app must not replace the title and description of index.html');
+        if (title) assert.deepEqual((await questionsOf(page)).hidden, [], 'the homepage has questions in its structured data that a visitor cannot see');
+        else assert.ok(now[0] !== served.title && now[1] !== served.meta('description'), `in French the page is still called "${now[0]}"`);
+        assert.deepEqual(problems.filter((text) => /Content Security Policy/i.test(text)), []);
+        await close();
+      }));
+      console.log('  PASS  The app keeps the title and description of index.html in English, and translates them in French');
+    }].map((part) => part()));
     if (proof) console.log(`  Screenshots: ${proof}`);
   } finally {
     await browser.close();

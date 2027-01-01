@@ -50,6 +50,8 @@ export interface SeoPage {
   readonly questions: readonly PageQuestion[];
 }
 
+/** The measures of the verse as they stand. In Zevachim 59b Rabbi Yehudah has a wider altar and Rabbi Yose a taller one. */
+const COPPER_ALTAR_SOURCE = 'Shemos 27:1; Rabbi Meir in Baraisa d’Meleches HaMishkan 11';
 const opinionsLink: PageLink = { href: '/?tab=shittos', label: 'Compare the halachic opinions', note: `${CATALOG_COUNTS.opinions} disputed details, each with its sources. The model changes as you choose.` };
 
 export const TOPIC_PAGES: readonly SeoPage[] = [
@@ -136,7 +138,7 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
       ] },
     ],
     questions: [
-      { question: 'What are the main sources for the Second Temple?', answer: 'Maseches Middos gives the building, Tamid the daily service, Yoma the service of Yom Kippur and Shekalim the officers and the collections. Rambam brings them together in Hilchos Beis HaBechirah. Finds from excavations appear separately, marked as archaeological context.' },
+      { question: 'What are the main sources for the Second Temple?', answer: 'Maseches Middos gives the building, Tamid the daily service, Yoma the service of Yom Kippur and Shekalim the half-shekel and the officers. In Rambam each subject has its own section: the building and its vessels in Hilchos Beis HaBechirah, the officers, watches and garments of the Kohanim in Hilchos Klei HaMikdash, the daily and Musaf offerings in Hilchos Temidin uMusafin, Yom Kippur in Hilchos Avodas Yom HaKippurim, and the half-shekel in Hilchos Shekalim. Finds from excavations appear separately, marked as archaeological context.' },
       { question: 'Was the Ark of the Covenant in the Second Temple?', answer: 'No. The Gemara lists five things that the Second House lacked, and the Aron is among them (Yoma 21b). The model shows the Even HaShtiyah in the empty Kodesh HaKodashim.' },
       { question: 'How did the Temple change when Herod rebuilt it?', answer: 'The House was raised to a hundred amos and the enclosure around Har HaBayis was enlarged. The model has a separate view of the earlier building, from the days of Zerubavel and Ezra.' },
     ],
@@ -245,13 +247,13 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
         { label: 'Ohel Moed', value: '30 × 10 × 10 amos', source: 'Shemos 26:15–30' },
         { label: 'Boards', value: '48, each 10 amos tall and 1½ wide', source: 'Shemos 26:16–25' },
         { label: 'Gate of the courtyard', value: 'A screen of 20 amos on the east', source: 'Shemos 27:16' },
-        { label: 'Copper altar', value: '5 × 5 × 3 amos', source: 'Shemos 27:1' },
+        { label: 'Copper altar', value: '5 × 5 × 3 amos', source: COPPER_ALTAR_SOURCE },
         { label: 'Aron', value: '2½ × 1½ × 1½ amos', source: 'Shemos 25:10' },
         { label: 'Kiyor', value: 'The Torah gives no size', source: 'Shemos 30:18, with Rashi' },
       ] },
       { kind: 'list', heading: 'Where the sources differ', intro: 'You can switch each of these in the model.', items: [
         'The boards: one amah thick all the way up (Rabbi Nechemyah, Rashi), or narrowing to a fingerbreadth at the top (Rabbi Yehudah, Shabbos 98b).',
-        'The height of the copper altar: three amos as written (Rabbi Yehudah), or ten (Rabbi Yose, Zevachim 59b).',
+        'The height of the copper altar: three amos as written (Rabbi Yehudah), or ten (Rabbi Yose, Zevachim 59b). They differ on its base as well. Rabbi Yose takes the five amos as written. Rabbi Yehudah measures five from the middle to each side, which makes 10 × 10. The model keeps 5 × 5 for both heights.',
         'The Aron: one, or a second wooden one with the broken Luchos (Yerushalmi Shekalim 6:1).',
         'The screen of the courtyard: ten amos farther east, or in line with the hangings (Rashi).',
       ] },
@@ -320,14 +322,15 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
     sections: [
       { kind: 'text', heading: 'The altar without the Ark', paragraphs: [
         'After Shiloh the Mishkan stood at Nov, and after Nov it came to Givon. Together these lasted fifty-seven years (Zevachim 118b). The Yerushalmi divides them into thirteen and forty-four.',
-        'The Aron was not there. David had brought it to a tent in Ir David, in Jerusalem (Divrei HaYamim II 1:3–6). Tzadok and his fellow Kohanim offered the Tamid at Givon every morning and evening, and Heiman and Yedusun led the music (Divrei HaYamim I 16:39–42).',
+        'The Aron was not there. In the first years of Givon it was still in Kiryat Ye’arim, where it had been brought after it came back from the Pelishtim (Shmuel I 7:1–2). It stayed there through the seven years that David reigned in Chevron (Zevachim 118b). David then moved it to the house of Oved Edom for three months, and from there to the tent that he pitched for it in Ir David, in Jerusalem (Shmuel II 6:2–17; Divrei HaYamim I 13:5–14).',
+        'Tzadok and his fellow Kohanim offered the Tamid at Givon every morning and evening, and Heiman and Yedusun led the music (Divrei HaYamim I 16:39–42).',
         'Shlomo went to Givon at the start of his reign and brought a thousand offerings on its altar. Hashem appeared to him there in a dream at night, and he asked for an understanding heart to judge the people (Melachim I 3:4–15).',
       ] },
       { kind: 'facts', heading: 'What the sources give', facts: [
         { label: 'Nov and Givon together', value: '57 years', source: 'Zevachim 118b' },
         { label: 'Givon alone', value: '44 years', source: 'Yerushalmi Megillah, chapter 1' },
         { label: 'Tent', value: '30 × 10 × 10 amos, the tent of Moshe', source: 'Divrei HaYamim II 1:3; Shemos 26' },
-        { label: 'Altar', value: '5 × 5 × 3 amos, made by Betzalel', source: 'Divrei HaYamim II 1:5; Shemos 27:1' },
+        { label: 'Altar', value: '5 × 5 × 3 amos, made by Betzalel', source: `Divrei HaYamim II 1:5; ${COPPER_ALTAR_SOURCE}` },
         { label: 'Inner room', value: 'Empty', source: 'Divrei HaYamim II 1:4' },
       ] },
       { kind: 'text', heading: 'The law in those years', paragraphs: [
@@ -343,7 +346,7 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
     questions: [
       { question: 'What was the Bamah Gedolah?', answer: 'The public altar of the whole people in the years when there was no permanent sanctuary. At Givon it was the copper altar that Betzalel made in the wilderness.' },
       { question: 'Why did King Solomon go to Givon?', answer: 'The Temple was not built yet, and the altar at Givon was the great one (Melachim I 3:4). He brought a thousand offerings on it, and that night asked Hashem for an understanding heart.' },
-      { question: 'Where was the Ark while the altar was at Givon?', answer: 'In Jerusalem. David had placed it in a tent that he pitched for it in Ir David, and it stayed there until Shlomo brought it into the First Temple.' },
+      { question: 'Where was the Ark while the altar was at Givon?', answer: 'It was never at Givon. In the first years, and while David reigned in Chevron, it was in Kiryat Ye’arim. It then stood for three months in the house of Oved Edom, until David brought it to the tent that he pitched for it in Ir David, in Jerusalem (Shmuel II 6). It stayed there until Shlomo brought it into the First Temple.' },
     ],
   },
   {
@@ -367,7 +370,7 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
         { label: 'Shulchan', value: '2 × 1 × 1½ amos', source: 'Shemos 25:23' },
         { label: 'Menorah', value: '18 tefachim high', source: 'Menachos 28b' },
         { label: 'Golden altar', value: '1 × 1 × 2 amos', source: 'Shemos 30:2' },
-        { label: 'Altar of the Mishkan', value: '5 × 5 × 3 amos', source: 'Shemos 27:1' },
+        { label: 'Altar of the Mishkan', value: '5 × 5 × 3 amos', source: COPPER_ALTAR_SOURCE },
         { label: 'Altar of the Second Temple', value: '32 × 32 amos at the base', source: 'Middos 3:1' },
         { label: 'Choshen', value: 'A span square, folded double, with twelve stones', source: 'Shemos 28:16–21' },
       ] },
@@ -429,7 +432,7 @@ export const TOPIC_PAGES: readonly SeoPage[] = [
     ],
     questions: [
       { question: 'What was the daily service in the Temple?', answer: 'The Korban Tamid, one lamb in the morning and one in the afternoon, together with the Ketores, the lighting of the Menorah, the blessing of the Kohanim and the song of the Levi’im. Maseches Tamid describes the morning in order.' },
-      { question: 'What did the Kohen Gadol do on Yom Kippur?', answer: 'He performed the service of the day himself and entered the Kodesh HaKodashim, which no one entered at any other time (Keilim 1:9). Maseches Yoma gives the order, and the model follows it stage by stage.' },
+      { question: 'What did the Kohen Gadol do on Yom Kippur?', answer: 'He performed the service of the day himself and entered the Kodesh HaKodashim. No one entered it for the Avodah at any other time (Keilim 1:9). When it needed repair, craftsmen were let down in boxes through openings in the upper floor, so that they would not feast their eyes on it (Middos 4:5). Maseches Yoma gives the order, and the model follows it stage by stage.' },
       { question: 'Is the model suitable for children and classrooms?', answer: 'Yes. The offerings are shown in a clean classroom view, unless you choose the realistic one. There are no advertisements and no account is needed.' },
     ],
   },

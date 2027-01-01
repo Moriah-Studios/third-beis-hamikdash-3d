@@ -983,7 +983,8 @@ html:lang(yi) .webgl-lost-btn { font-family: var(--font-hebrew, sans-serif); }
 @media (pointer: coarse) {
   .webgl-lost-btn { min-width: 44px; min-height: 44px; padding: 10px 14px; }
 }
-body:not(.is-ready) .skip-link { display: none; }
+/* Until the controls are there, this link leads nowhere. The one of the page without JavaScript stays. */
+body:not(.is-ready) .skip-link[href='#ui'] { display: none; }
 
 @media (prefers-reduced-motion: reduce) { #loader, #loader *, #loader *::after { transition: none; animation: none; } }
 
