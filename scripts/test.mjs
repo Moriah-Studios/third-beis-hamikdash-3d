@@ -26156,7 +26156,7 @@ async function checkHalachicAccuracyWave2(vite) {
     const checkReleased = await checkMitbachayimGrids(load, world, eras, lib, (options) => withPeople(() => variants.apply(options)));
     // What a phone shows right in front of a visitor. scripts/test-foreground-lod-guard.mjs looks from more places, in all seven eras.
     withPeople(() => variants.apply({ ...DEFAULT_SHITTAH }));
-    console.log(`  PASS  ${await checkForeground(load, { architecture: architecture.group, third })}`);
+    console.log(`  PASS  ${await checkForeground(load, { architecture: architecture.group, third, variants: variants.group, show: (options) => withPeople(() => variants.apply({ ...DEFAULT_SHITTAH, ...options })) })}`);
     for (const era of ['bayis_shlishi', 'bayis_sheni']) {
       eras.setEra(era);
       console.log(`  PASS  ${await checkWholes(load, { world, era, root: era === 'bayis_shlishi' ? third : eras.group.children.find(({ visible }) => visible), eras })}`);

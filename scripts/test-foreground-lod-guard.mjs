@@ -14,9 +14,10 @@
  *   courts    nor is any other wall, pier or moulding within 30 m, from a grid of places in both courts, on the walls and before the House
  *   columns   no round column within 14 m is a square post
  *   distance  far from the eye the copies still take over, and the masonry keeps under a limit of triangles
- *   reliefs   palms and open flowers keep their proportions, and each palm stays within its pier, niche or panel
+ *   missing   each gate draws all its stone and metal, in every reading of the courts, and no copy of a batch lacks a source of its full detail
+ *   reliefs   in every reading palms and open flowers keep their proportions, and each palm stands on its stone, within its pier, niche or panel
  *   eras      in all seven eras no architecture within 30 m is drawn with a shape that is off by more than a hand, no smoke is without its fire,
- *             and the Nanasim, the Kiyor and the Mizbeach have all their parts
+ *             and the vessels that the era has to have stand there with all their parts
  *   controls  each old fault by itself is put back and found
  *
  * Run: node scripts/test-foreground-lod-guard.mjs
@@ -26,7 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { createServer } from 'vite';
-import { MOST_STRAY, SCREENS, checkForeground, checkShapes, checkWholes, forgetDistance, gateView, levelOf, masonryOf, phoneView, some, straysNear, tornGates, tornStone, trianglesOf, isDrawn, withoutPictures } from './lib/foreground.mjs';
+import { MOST_STRAY, SCREENS, checkForeground, checkShapes, checkWholes, forgetDistance, gateView, isBlank, levelOf, masonryOf, phoneView, some, straysNear, tornGates, tornStone, trianglesOf, isDrawn, withoutPictures } from './lib/foreground.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
@@ -49,8 +50,8 @@ const load = (file) => vite.ssrLoadModule(file);
 const warn = console.warn;
 // The pictures of the materials do not load in Node.
 console.warn = (...words) => { if (!/did not load/.test(words[0])) warn(...words); };
-const [visibility, { createMaterialLibrary }, { buildTempleArchitecture, buildMasonryRecord }, { buildSacredVessels }, { buildTempleEras }, dimensions, { SCALE_PIVOT_METERS }, { TEMPLE_ERA_IDS }] = await Promise.all(
-  ['engine/visibility', 'materials/textures', 'builders/templeArchitecture', 'builders/sacredVessels', 'builders/templeEras', 'data/dimensions', 'data/units', 'data/eraLayout'].map((file) => load(`/src/${file}.ts`)));
+const [visibility, { createMaterialLibrary }, { buildTempleArchitecture, buildMasonryRecord }, { buildSacredVessels }, { buildShittahVisuals }, { DEFAULT_SHITTAH }, { buildTempleEras }, dimensions, { SCALE_PIVOT_METERS }, { TEMPLE_ERA_IDS }] = await Promise.all(
+  ['engine/visibility', 'materials/textures', 'builders/templeArchitecture', 'builders/sacredVessels', 'builders/shittahVisuals', 'data/shittahDefaults', 'builders/templeEras', 'data/dimensions', 'data/units', 'data/eraLayout'].map((file) => load(`/src/${file}.ts`)));
 const { AMAH, GATES } = dimensions, { TRIANGLE_BUDGETS } = visibility;
 
 const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
@@ -63,13 +64,17 @@ console.log('\n=== 1. The masonry near a visitor to Bayis Shlishi is never a coa
 
 await check('the stone and the columns are there, and the finished masonry of the worker keeps the mark that protects them', () => {
   for (const { id } of GATES) for (const mat of ['shish', 'limestone']) assert.ok(stone.some(({ name, gates }) => gates.has(id) && name.endsWith(`: ${mat}`)), `${id} has no ${mat} with coarser copies`);
+  // A reading can take the other sources out of a batch. A copy without this one would then draw nothing.
+  const sourcesOf = (mesh) => (mesh.spans ?? [{ source: mesh.userData.sourceId }]).map(({ source }) => source);
+  for (const { o: { children: [full, ...copies] }, name } of stone) for (const copy of copies) if (!isBlank(copy)) for (const source of sourcesOf(full)) assert.ok(sourcesOf(copy).includes(source), `a copy of ${name} has nothing of ${source}`);
   assert.ok(columns.reduce((sum, { feet }) => sum + feet.length, 0) >= 180, 'the columns of the Outer Court are missing');
   const record = buildMasonryRecord();
   assert.ok(record, 'the masonry cannot be recorded any more, so every visit would build it again');
   let marked = 0, here = 0;
   const visit = (node) => { if (node.data?.holdsShape) marked++; node.children?.forEach(visit); };
   record.stages.flat().forEach(visit);
-  temple.traverse((o) => { if (o.userData.holdsShape) here++; });
+  // The worker does not build the outlet of the spring.
+  temple.traverse((o) => { if (o.userData.holdsShape && !o.name.startsWith('spring-outlet')) here++; });
   assert.ok(here > 30 && marked === here, `${marked} of ${here} marks are in the record`);
   return `${stone.length} batches of stone, ${columns.length} of columns, ${marked} marks`;
 });
@@ -171,13 +176,26 @@ await check('negative controls: a budget that does not ask how near a wall is, a
 
 console.log('\n=== 2. All seven eras: reliefs, near architecture, and things of several parts ===');
 
-const vessels = buildSacredVessels(materials), third = new THREE.Group(), world = new THREE.Group();
-third.add(temple, vessels.group);
+const vessels = buildSacredVessels(materials), third = new THREE.Group(), world = new THREE.Group(), kohanim = new THREE.Group();
+/** The readings move some Kohanim. Empty groups take their places, each made when it is first missed. */
+const withPeople = (run) => {
+  for (const asked = new Set(); ;) {
+    try { return run(); } catch (error) {
+      const name = /^No figure is named "(.+)"$/.exec(error?.message)?.[1];
+      if (!name || asked.has(name)) throw error;
+      asked.add(name);
+      kohanim.add(Object.assign(new THREE.Group(), { name }));
+    }
+  }
+};
+const variants = withPeople(() => buildShittahVisuals(materials, { architecture: temple, vessels: vessels.group, kohanim }));
+const show = (options) => withPeople(() => variants.apply({ ...DEFAULT_SHITTAH, ...options }));
+third.add(temple, vessels.group, variants.group);
 const eras = buildTempleEras(materials, [third], { persistentGeometryCache: false });
 world.add(third, eras.group);
 world.updateMatrixWorld(true);
 
-await check('the fast checks of `npm test`: reliefs in proportion and within their fields, whole stone before the gates, and both controls', () => checkForeground(load, { architecture: temple, third }));
+await check('the fast checks of `npm test`: in every reading of the courts the reliefs are in proportion and on their stone, and the gates are whole', () => checkForeground(load, { architecture: temple, third, variants: variants.group, show }));
 
 for (const era of TEMPLE_ERA_IDS) {
   eras.setEra(era);
