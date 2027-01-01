@@ -2651,7 +2651,7 @@ const SPARE_FROM: Partial<Record<BudgetRole, number>> = { clutter: 140, interior
  * The fittings of the closed chambers, the carving on the inner doors, the vaults and cisterns under the platform,
  * and the vessels of the Heichal. Through the open doors less than one point in a thousand of the picture shows any of them from 40 m.
  */
-const HIDDEN = /(boss|rosette|palm|ring)In$|Chalifos|ketores-coals|^(copy: )?(Shulchan|Mizbeach HaZahav)$|moked-([emrt]|shaded)|-vaults-|^cistern/;
+const HIDDEN = /(boss|rosette|palm|ring)In$|Chalifos|ketores-coals|^(copy: )?(Shulchan|Mizbeach HaZahav)$|moked-([emrt]|shaded)|azarah-|-vaults-|^cistern/;
 const CITY_CLUTTER = /aliyah-laregel|pilgrim(?!-courts)|mikvaos-merged|tabernae|two-hole-covers|lamp|wick|stall|roses/i;
 
 function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): BudgetRole {
