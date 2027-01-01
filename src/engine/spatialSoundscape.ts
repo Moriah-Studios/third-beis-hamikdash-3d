@@ -76,16 +76,10 @@ export interface SoundscapeFrame {
   others?: boolean;
 }
 
-/** Where Kohanim and Levi'im speak among themselves, and where they speak with visitors. Everywhere else the visitors speak. */
-const AMONG_KOHANIM: ReadonlySet<AudioScript['stationId']> = new Set(['duchan', 'har_watch_24_posts', 'har_wood_chamber']);
-const WITH_KOHANIM: ReadonlySet<AudioScript['stationId']> = new Set(['har_metzora_nikanor', 'har_sotah_kinnim']);
-/** Whether the people of the scene are there now, and in view. */
-export const isHeard = (script: AudioScript, frame: Pick<SoundscapeFrame, 'era' | 'night' | 'holyDay' | 'kohanim' | 'others'>): boolean => {
-  const alone = AMONG_KOHANIM.has(script.stationId);
-  return isScriptStaged(script, frame.era, frame.night, frame.holyDay)
-    && (alone || frame.others !== false)
-    && (!(alone || WITH_KOHANIM.has(script.stationId)) || frame.kohanim !== false);
-};
+/** Whether the scene takes place now, and everyone who speaks in it is in view. */
+export const isHeard = (script: AudioScript, frame: Pick<SoundscapeFrame, 'era' | 'night' | 'holyDay' | 'kohanim' | 'others'>): boolean =>
+  isScriptStaged(script, frame.era, frame.night, frame.holyDay)
+  && script.lines.every(({ kohenOrLevi }) => (kohenOrLevi ? frame.kohanim : frame.others) !== false);
 
 export interface EavesdropMix { readonly gain: number; readonly lowpassHz: number; readonly reverb: number }
 

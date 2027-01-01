@@ -2860,6 +2860,8 @@ class Stage {
   readonly altColors = new Map<LayerName, RGB[]>();
   readonly targets = new Map<HarHabayisStationId, Target[]>();
   readonly draws: ((solids: Solids) => void)[] = [];
+  /** Everyone stands and walks within this box. Outside of it nobody is drawn, and the pointer finds nobody. */
+  readonly reach = REACH.clone();
   private geometries: (THREE.BufferGeometry | null)[] | null = null;
 
   constructor(readonly era: TempleEraId, readonly shown: Readonly<PeopleShown>) {}
@@ -4357,6 +4359,12 @@ function watch(
   onStrike?: (worldPos: { x: number; y: number; z: number }) => void,
 ): void {
   const id = 'har_watch_24_posts';
+  // In Bayis Sheni some posts are at the outer walls. The room round them is for the men themselves and for the two beside the captain.
+  const at = new THREE.Vector3();
+  const beat = new THREE.Box3();
+  for (const [x, y, z] of posts) beat.expandByPoint(at.set(x, y, z));
+  for (const { x, y, z } of round) beat.expandByPoint(at.set(x, y, z));
+  stage.reach.union(beat.expandByScalar(8));
   const torches = night && !holyDay;
   // Track the sleeping Levite incident strictly on weekday nights (never on Shabbos/Yom Tov).
   const sleepyIdx = torches && posts.length > 0 ? chooseSleepyPost(posts, round) : -1;
@@ -5186,8 +5194,10 @@ function makeStage(
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
   if (here('har_torah_porticoes')) torahCircles(stage, plan, m);
   if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m, onStrike);
-  if (era === 'bayis_sheni' && !night && !holyDay && !hiddenStations.has('har_thirteen_shofaros')) {
-    royalStoaShulchanim(stage);
+  if (era === 'bayis_sheni' && !night && !holyDay) {
+    // As far as the tables of the Royal Stoa.
+    stage.reach.max.z = max(stage.reach.max.z, 500);
+    if (!hiddenStations.has('har_thirteen_shofaros')) royalStoaShulchanim(stage);
   }
   addDailyStoryArcs(stage, plan, era, night, holyDay, ezrasNashim, m);
   return stage;
@@ -5197,9 +5207,8 @@ function makeStage(
 // The controller
 // ---------------------------------------------------------------------------
 
-/** The whole mount and the ground round it. Everything that moves stays within it, in every era (expanded on +Z only for Bayis Sheni weekday Royal Stoa Shulchanim). */
+/** The whole mount and the ground round it. Everything that moves stays within it. A stage that goes farther makes its own `reach` larger. */
 const REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 260));
-const SHENI_STOA_REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 500));
 
 function makeIdentityMatrices(count: number): THREE.InstancedBufferAttribute {
   const arr = new Float32Array(count * 16);
@@ -6862,7 +6871,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         furniture[i]!.visible = geometry !== null;
       }
     });
-    const activeReach = era === 'bayis_sheni' && !night && !holyDay ? SHENI_STOA_REACH : REACH;
+    const activeReach = stage.reach;
     const activeBall = activeReach.getBoundingSphere(new THREE.Sphere());
     for (const [, mesh] of layers) {
       mesh.boundingBox = activeReach.clone();
@@ -6883,9 +6892,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       for (const p of stage.people) if (p.station === target.id && stage.shows(p)) target.people.push(p);
       const fixedTargets = stage.targets.get(target.id);
       target.mesh.visible = target.people.length > 0 || !!fixedTargets?.length;
-      const stationReach = target.id === 'har_thirteen_shofaros' || target.id === 'har_hakafah_pilgrims' ? activeReach : REACH;
-      target.mesh.boundingBox = stationReach.clone();
-      target.mesh.boundingSphere = stationReach.getBoundingSphere(new THREE.Sphere());
+      target.mesh.boundingBox = activeReach.clone();
+      target.mesh.boundingSphere = activeBall.clone();
+      // `SourcePicker` keeps the box of a mesh until its matrices have a new version.
+      target.mesh.instanceMatrix.needsUpdate = true;
     }
     // Evict stale non-active-era stages (and cap same-era variants) AFTER furniture/targets swap.
     evictInactiveStages(nextStage.key);

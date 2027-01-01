@@ -4,6 +4,7 @@
  *
  *  words      The labels in the six languages, and the switches in the messages of the Unreal bridge.
  *  people     Har HaBayis in every era, by day and at night: who goes with which switch, what he holds, and whose voices are heard.
+ *  watch      Every post of the watch in every era, and the patrol on its round: the pointer finds each man, and he is drawn from near by.
  *  legacy     A host of the HUD that has only the one switch of before.
  *  desktop    1440x900. The rail button, focus, a change of language while the window is open, Settings, the keyboard,
  *             and a choice that a reload at a higher quality keeps.
@@ -12,14 +13,14 @@
  *             also in the film, on foot and in a service.
  *  loading    The module of the living Avodah comes late. The promise of a switch settles when its people stand in the scene.
  *  scene      Who stands in the scene for each pair of switches, through changes of era, a guided service and real clicks.
- *  distant    The far men of Bayis Sheni at low quality: few triangles, and nobody where no man stands.
+ *  distant    What the renderer gets of the far men of Bayis Sheni at low quality: few triangles, and nobody where no man stands.
  *  high       The shadows of the men come back with them while the camera stands still. Only high and ultra have a near shadow map.
  *  ultra_low  A choice that comes before the quality, and what leaving ultra_low brings back.
  *
  * Every check that somebody is hidden comes after one that the same group was in view, so a renamed group fails.
  *
  * Usage (after `npm run build`):
- *   node scripts/test-settings-people-toggles.mjs [--only words,people,legacy,desktop,mobile,compare,loading,scene,distant,high,ultra_low] [--save-dir <folder>]
+ *   node scripts/test-settings-people-toggles.mjs [--only words,people,watch,legacy,desktop,mobile,compare,loading,scene,distant,high,ultra_low] [--save-dir <folder>]
  */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -93,15 +94,20 @@ async function words() {
 // ------------------------------------------------------------------ people
 /** The Kohanim and Levi'im of Har HaBayis. Whoever is not one of these goes with the other switch. */
 const SERVING = ['watch_levi', 'ish_har_habayis', 'wood_inspector_kohen', 'metzora_kohen', 'sotah_kohen'];
+const ERAS = ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan', 'givon'];
+const PICK = 'har-habayis target: ';
+/** The people of Har HaBayis, from the sources. */
+async function crowd(vite) {
+  const THREE = await vite.ssrLoadModule('three');
+  const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+  const stone = new THREE.MeshStandardMaterial();
+  stone.userData.tileMeters = [1, 1];
+  return { THREE, life: buildHarHabayisLife({ avneiShish: stone, jerusalemLimestone: stone, pureGold: stone, lebanonCedar: stone, corinthianBronze: stone }) };
+}
 async function people() {
   const vite = await sources();
   try {
-    const THREE = await vite.ssrLoadModule('three');
-    const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
-    const stone = new THREE.MeshStandardMaterial();
-    stone.userData.tileMeters = [1, 1];
-    const life = buildHarHabayisLife({ avneiShish: stone, jerusalemLimestone: stone, pureGold: stone, lebanonCedar: stone, corinthianBronze: stone });
-    const PICK = 'har-habayis target: ';
+    const { THREE, life } = await crowd(vite);
     const stations = life.group.children.flatMap(({ name }) => (name.startsWith(PICK) ? [name.slice(PICK.length)] : []));
     assert.ok(stations.length >= 10, `every group of people has a shape for the pointer: ${stations}`);
     const matrix = new THREE.Matrix4();
@@ -129,7 +135,7 @@ async function people() {
     };
     const names = (seen) => [...seen].map(([key, persona]) => `${key} ${persona}`).sort();
     let torches = 0;
-    for (const era of ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan']) for (const time of ['day', 'twilight']) {
+    for (const era of ERAS) for (const time of ['day', 'twilight']) {
       const at = `${era} ${time}`;
       life.setEra(era);
       life.setTimeOfDay(time);
@@ -157,20 +163,97 @@ async function people() {
     }
     assert.ok(torches > 100, `the guards of the night hold torches: ${torches}`);
     life.dispose();
-    say('people', 'in six eras, by day and at night, everyone goes with one of the two switches and takes along what he holds, and the furniture stays');
+    say('people', 'in seven eras, by day and at night, everyone goes with one of the two switches and takes along what he holds, and the furniture stays');
 
     const { AUDIO_SCRIPTS_EN } = await vite.ssrLoadModule('/src/data/audioScriptsEn.ts');
     const { isHeard } = await vite.ssrLoadModule('/src/engine/spatialSoundscape.ts');
     const heard = (kohanim, others) => [false, true].flatMap((night) => AUDIO_SCRIPTS_EN
       .filter((script) => isHeard(script, { era: 'bayis_sheni', night, holyDay: false, kohanim, others })).map(({ id }) => id)).sort();
-    const everything = heard();
+    const ALONE = {
+      kohanim: ['leviim_tuning', 'night_watch', 'wood_chamber'],
+      others: ['beis_din_har_habayis', 'mourner_comforted', 'porticoes_water_pouring'],
+    };
+    // In all the others a Kohen or a Levi speaks with somebody else. In `family_ascending` it is the Levi at the gate.
+    const MIXED = ['beis_din_azarah', 'family_ascending', 'metzora_nikanor', 'new_mother_birds', 'sanhedrin_lineage', 'sanhedrin_ruling', 'thirteen_shofaros'];
+    const everything = [...ALONE.kohanim, ...ALONE.others, ...MIXED].sort();
+    assert.deepEqual(AUDIO_SCRIPTS_EN.map(({ id }) => id).sort(), everything, 'a new conversation must be added to one of the three lists');
+    assert.deepEqual(heard(), everything, 'a host without the switches hears all of them');
     assert.deepEqual(heard(true, true), everything);
+    assert.deepEqual(heard(true, false), ALONE.kohanim, 'with the Kohanim and Levi’im alone');
+    assert.deepEqual(heard(false, true), ALONE.others, 'with the others alone');
     assert.deepEqual(heard(false, false), [], 'nobody is overheard when both are off');
-    const [k, o] = [heard(true, false), heard(false, true)];
-    assert.ok(k.includes('night_watch') && k.includes('wood_chamber') && !k.includes('family_ascending'), `with the Kohanim alone: ${k}`);
-    assert.ok(o.includes('family_ascending') && !o.includes('night_watch') && !o.includes('metzora_nikanor'), `with the others alone: ${o}`);
-    assert.ok(everything.includes('metzora_nikanor') && !k.includes('metzora_nikanor'), 'the Metzora and his Kohen speak only when both are there');
-    say('people', 'nobody overhears people who are hidden');
+    for (const { id, speakerEn, kohenOrLevi } of AUDIO_SCRIPTS_EN.flatMap(({ lines }) => lines)) {
+      if (/Kohen|Levi/.test(speakerEn)) assert.equal(kohenOrLevi, true, `${id}: ${speakerEn} goes with the first switch`);
+    }
+    say('people', 'a conversation is overheard only while everyone who speaks in it is shown');
+  } finally {
+    await vite.close();
+  }
+}
+
+// ------------------------------------------------------------------ watch
+async function watch() {
+  const vite = await sources();
+  try {
+    const { THREE, life } = await crowd(vite);
+    const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+    const scene = new THREE.Scene().add(life.group);
+    const camera = new THREE.PerspectiveCamera(25, 1.5, 0.05, 2000);
+    // One picker for all eras, as in the app. It keeps the boxes of what it has seen.
+    const picker = new SourcePicker([life.group], camera);
+    const men = () => Array.from({ length: 420 }, (_, i) => life.getPersonWorldState(`har_watch_24_posts:${i}`)).filter(Boolean);
+    const sides = [0, 1, 2, 3].map((i) => new THREE.Vector3(Math.cos(i * Math.PI / 2), 0, Math.sin(i * Math.PI / 2)));
+    /** Look at the middle of his body from `away` metres. */
+    const face = ({ x, y, z }, side, away) => {
+      camera.position.set(x, y + 1.1, z).addScaledVector(side, away);
+      camera.lookAt(x, y + 0.8, z);
+      camera.updateMatrixWorld(true);
+    };
+    const found = (man) => sides.some((side) => {
+      face(man, side, 1.4);
+      return picker.pickHit(0, 0)?.personKey === man.personKey;
+    });
+    const bodies = [];
+    life.group.traverse((mesh) => { if (mesh.isInstancedMesh && !mesh.name.startsWith(PICK)) bodies.push(mesh); });
+    const frustum = new THREE.Frustum();
+    const view = new THREE.Matrix4();
+    const at = new THREE.Vector3();
+    /** Whether three draws all of him from this side. It asks the sphere of each mesh, and a mesh holds one part of many people. */
+    const whole = (man, side, time) => {
+      face(man, side, 4);
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      life.updateForView(time, frustum, camera, 600);
+      const parts = bodies.filter((mesh) => {
+        for (let i = 0; mesh.visible && i < mesh.count; i++) {
+          mesh.getMatrixAt(i, view);
+          if (Math.abs(view.determinant()) > 1e-9 && at.setFromMatrixPosition(view).applyMatrix4(mesh.matrixWorld).distanceTo(man) < 1.5) return true;
+        }
+        return false;
+      });
+      return parts.length >= 4 && parts.every((mesh) => !mesh.frustumCulled || frustum.intersectsObject(mesh));
+    };
+    const counts = [];
+    for (const era of ERAS) for (const [time, wanted] of [['day', 24], ['twilight', 27]]) {
+      const here = `${era} ${time}`;
+      life.setEra(era);
+      life.setTimeOfDay(time);
+      // The patrol of the night is somewhere else each time.
+      for (const second of time === 'day' ? [0] : [0, 130, 410, 790, 1210]) {
+        life.update(second);
+        scene.updateMatrixWorld(true);
+        const posts = men();
+        assert.equal(posts.length, wanted, `${here}: the men of the watch`);
+        const lost = (list) => list.map(({ personKey, x, z }) => `${personKey} at ${Math.round(x)}, ${Math.round(z)} m`);
+        assert.deepEqual(lost(posts.filter((man) => !found(man))), [], `${here}, second ${second}: the pointer must find every man of the watch`);
+        if (!second) assert.deepEqual(lost(posts.filter((man) => !sides.every((side) => whole(man, side, second)))), [], `${here}: every man of the watch must be drawn from each side`);
+        if (!second) counts.push(`${here} ${posts.length}`);
+        life.setPeopleShown(false, true);
+        assert.deepEqual(posts.filter(found), [], `${here}: the pointer finds no hidden watch`);
+        life.setPeopleShown(true, true);
+      }
+    }
+    life.dispose();
+    say('watch', `the pointer finds every man of the watch, and he is drawn from each side: ${counts.join(', ')}`);
   } finally {
     await vite.close();
   }
@@ -809,21 +892,28 @@ async function scene({ chromium, url }) {
 // ------------------------------------------------------------------ distant
 /**
  * The triangles of the far men in Bayis Sheni at low quality, in the plainest version and in the one before it. Before there were
- * switches the plainest had 4,032 at 06:30, and the one before it 17,251.
+ * switches the plainest had 4,032 at 06:30, and the one before it 17,251. The lens is long, because men who are only a few pixels
+ * high are not drawn at all.
  */
-const FAR = { '[160, 110, 220], [-5, 8, 16], 40': { 6.5: 5_000, 12: 1_700, 21.5: 1_200 }, '[90, 60, 120], [-5, 8, 16], 40': { 6.5: 17_251, 12: 6_500, 21.5: 4_500 } };
+const FAR = { '[160, 110, 220], [-5, 8, 8], 9': { 6.5: 5_000, 12: 1_700, 21.5: 1_200 }, '[90, 60, 120], [-5, 8, 8], 9': { 6.5: 17_251, 12: 6_500, 21.5: 4_500 } };
 async function distant({ chromium, url }) {
   const { browser, page, errors } = await open(chromium, url, '?deterministic=1&autoplay=0&q=low&era=bayis_sheni&hour=6.5', { viewport: { width: 640, height: 400 } });
-  /** What is drawn of the far men, and how well it agrees with the men who are there. Everyone keeps within 1.5 m of his own place. */
+  /**
+   * What the renderer gets of the far men for the picture, and how well it agrees with the men who are there. Everyone keeps within
+   * 1.5 m of his own place. A mesh that is visible can still be off the layer of the camera, and then none of it is drawn.
+   */
   const batch = () => page.evaluate(() => {
     const app = window.__TEMPLE_APP__;
-    app.renderFrame();
-    const { scene } = app.debugProfileScene();
+    const { scene, camera } = app.debugProfileScene();
     const names = new Set(app.getAvodahState().earlierShown);
     const meshes = [];
     const men = [];
+    const levels = [];
+    scene.traverse((part) => { if (part.name === 'distant-era-figures-batch' && part.isMesh) levels.push(part); });
+    for (const part of levels) part.onBeforeRender = (_renderer, _scene, eye) => { if (eye === camera && part.layers.test(eye.layers)) meshes.push(part); };
+    app.renderFrame();
+    for (const part of levels) delete part.onBeforeRender;
     scene.traverseVisible((part) => {
-      if (part.name === 'distant-era-figures-batch' && part.isMesh) meshes.push(part);
       if (part.userData.activity !== undefined && names.has(`${part.name}:${part.userData.activity}`)) men.push({ x: part.matrixWorld.elements[12], z: part.matrixWorld.elements[14], drawn: 0 });
     });
     let triangles = 0;
@@ -844,7 +934,7 @@ async function distant({ chromium, url }) {
         else ghosts++;
       }
     }
-    return { triangles, ghosts, men: men.length, undrawn: men.filter(({ drawn }) => !drawn).length };
+    return { triangles, ghosts, times: meshes.length, men: men.length, undrawn: men.filter(({ drawn }) => !drawn).length };
   });
   const app = (run) => page.evaluate((body) => new Function('app', `return (async () => { ${body} })()`)(window.__TEMPLE_APP__), run);
   try {
@@ -854,13 +944,14 @@ async function distant({ chromium, url }) {
       await app(`app.setSolarHour(${hour}); app.setCamera(${view})`);
       const on = await batch();
       counts.push(`${hour}: ${on.triangles} for ${on.men} men`);
+      assert.equal(on.times, 1, `${at}: the renderer must get one version of the far men, and once`);
       assert.ok(on.triangles > 0 && on.triangles <= most[hour], `${at}: ${on.triangles} triangles, and no more than ${most[hour]} are allowed`);
       assert.equal(on.ghosts, 0, `${at}: a body is drawn where no man of this hour stands`);
       assert.ok(on.men > 8 && on.undrawn <= 2, `${at}: the men who are there are drawn: ${JSON.stringify(on)}`);
       await app('await app.setShowOtherPeople(false)');
       assert.deepEqual(await batch(), on, `${at}: the Kohanim stay when the others go`);
       await app('await app.setShowKohanim(false)');
-      assert.deepEqual(await batch(), { triangles: 0, ghosts: 0, men: 0, undrawn: 0 }, `${at}: nobody is drawn when the Kohanim are off`);
+      assert.deepEqual(await batch(), { triangles: 0, ghosts: 0, times: 0, men: 0, undrawn: 0 }, `${at}: nobody is drawn when the Kohanim are off`);
       await app('await app.setShowPeople(true)');
       assert.deepEqual(await batch(), on, `${at}: they come back as they were`);
     }
@@ -941,7 +1032,7 @@ const PLACES = {
 };
 const STILL = ['bare floor', 'awning of a stall'];
 
-const PARTS = { words, people, legacy, desktop, mobile, compare, loading, scene, distant, high, ultra_low: ultraLow };
+const PARTS = { words, people, watch, legacy, desktop, mobile, compare, loading, scene, distant, high, ultra_low: ultraLow };
 const wanted = Object.keys(PARTS).filter((name) => !only || only.includes(name));
 if (!wanted.length) throw new Error(`--only takes ${Object.keys(PARTS).join(', ')}`);
 const started = Date.now();
