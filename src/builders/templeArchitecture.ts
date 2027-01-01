@@ -5228,7 +5228,7 @@ function buildHeichal(kit: Kit): void {
 }
 
 function buildDevir(kit: Kit): void {
-  const { interior, evenHashtiyah } = KODESH_HAKODASHIM;
+  const { interior, evenHashtiyah, trim } = KODESH_HAKODASHIM;
   const [x0, x1] = interior.x;
   const rect: Rect = [x0, x1, -10, 10];
   const ceiling = interior.y[1];
@@ -5265,9 +5265,9 @@ function buildDevir(kit: Kit): void {
     const room: P2 = [middle - 10, middle + 10];
     kit.slab('inRelief', axis, along, [FLOOR - 0.6, CARVED[0]], through, { from: axis === 'x' ? [x1, FLOOR, 0] : [0, FLOOR, 0] });
     kit.slab('inSatin', axis, along, [CARVED[0], ceiling], through);
-    kit.mould('inGold', axis, room, face, out, FLOOR, plinth(1.2, 0.34));
+    kit.mould('inGold', axis, room, face, out, FLOOR, plinth(1.2, trim.plinth));
     kit.mould('inGold', axis, room, face, out, CARVED[0] - 0.3, fillet(0.6, 0.2));
-    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, 0.38);
+    for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, trim.post);
     carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, FLOOR + 17.5], face, out, 0.265, 'inGold');
   }
   kit.ring('inGold', rect, FLOOR + 17.6 - 0.26, inwards(fillet(0.26, 0.32)));

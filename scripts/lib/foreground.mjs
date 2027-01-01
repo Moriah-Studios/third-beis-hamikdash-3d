@@ -118,10 +118,14 @@ const MASONRY = /: (shish|limestone|kachal|gold|bronze|wave|cedar|pave)$/;
 const NEAR = 30;
 
 /**
- * What each gate consists of, and fewer triangles than its full detail has of each. Counted once on the finished model, and written down here
- * so that a gate that lost its stone does not pass because nothing is left to look at.
+ * What each gate consists of, and a little fewer triangles than its full detail has of each. Counted once on the finished model, and written down here
+ * so that a gate that lost its stone or its doors does not pass because nothing is left to look at. The doors in the east are of bronze, the others of gold.
  */
-const GATE_STONE = { shish: 5000, limestone: 2400, kachal: 700, gold: 1900 };
+const STONE = { shish: 5000, limestone: 2400, kachal: 700 };
+const GATE_STONE = {
+  'outer-east': { ...STONE, gold: 1900, bronze: 7000 }, 'outer-north': { ...STONE, gold: 5400 }, 'outer-south': { ...STONE, gold: 5400 },
+  'inner-east': { ...STONE, gold: 1900, bronze: 7000 }, 'inner-north': { ...STONE, gold: 9000 }, 'inner-south': { ...STONE, gold: 9000 },
+};
 
 /** The corners of the triangles of a mesh that have an area, whatever its draw range is, and the source of each triangle. */
 function masonryIn(mesh) {
@@ -220,7 +224,7 @@ export function tornStone(stone, view, eye, ask = () => true) {
 }
 
 /** What a gate lacks of `GATE_STONE` in the picture. Only whole meshes in full detail count. */
-const lackingIn = (gates, id) => Object.entries(GATE_STONE).flatMap(([mat, least]) => {
+const lackingIn = (gates, id) => Object.entries(GATE_STONE[id]).flatMap(([mat, least]) => {
   const drawn = gates.reduce((sum, part) => sum + (part.mat === mat && isDrawn(part.mesh) && trianglesOf(part.mesh) >= part.full ? part.inGate.get(id) ?? 0 : 0), 0);
   return drawn >= least ? [] : [`${drawn} of at least ${least} triangles of its ${mat} are drawn`];
 });
@@ -248,6 +252,14 @@ export function tornGates({ stone, gates }, view, { AMAH, GATES }, { aheads = [5
   return { faults, near, views, all: [...faults.values()].flat() };
 }
 
+/** Each takes a mesh out of the picture, and returns what brings it back. */
+const WAYS = {
+  'an empty draw range': ({ geometry }) => { geometry.setDrawRange(0, 0); return () => geometry.setDrawRange(0, Infinity); },
+  'half a draw range': ({ geometry }, full) => { geometry.setDrawRange(0, Math.floor(full / 2) * 3); return () => geometry.setDrawRange(0, Infinity); },
+  'a hidden group': (mesh) => { mesh.parent.visible = false; return () => { mesh.parent.visible = true; }; },
+  'a hidden material': (mesh) => { const { material } = mesh; mesh.material = Object.assign(material.clone(), { visible: false }); return () => { mesh.material.dispose(); mesh.material = material; }; },
+};
+
 /** The old rule of the budget: it could bring the coarsest copy of anything to the eye. */
 export function forgetDistance(set) {
   assert.equal(typeof set.lastLevel, 'function', 'the rule of the visibility set for the coarsest copy has another name now');
@@ -266,7 +278,7 @@ const [OFF_THE_WALL, COVERED] = [0.01, 0.005];
 
 const reliefsOf = (root) => {
   const found = [];
-  root.traverse((o) => { if (o.isInstancedMesh && RELIEF.test(o.name) && !isCopy(o) && isShown(o)) found.push(o); });
+  root.traverse((o) => { if (o.isInstancedMesh && RELIEF.test(o.name) && !isCopy(o) && isDrawn(o)) found.push(o); });
   return found;
 };
 
@@ -296,19 +308,19 @@ async function sculptedPalm(AMAH) {
   return points;
 }
 
-/** The triangles of everything in view on which a relief can stand, in metres, in full detail. */
+/** The triangles on which a relief can stand, in metres and in full detail. Only what is drawn counts. */
 function wallsOf(roots) {
   const meshes = [], at = new THREE.Vector3();
   let length = 0, end = 0;
   for (const root of roots) root.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.shadowOnly || isCopy(o) || !isShown(o)) return;
-    meshes.push(o);
-    length += (o.geometry.index ?? o.geometry.attributes.position).count * 3;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.shadowOnly || isCopy(o) || !isDrawn(o)) return;
+    const { index, attributes: { position }, drawRange } = o.geometry, from = Math.max(0, drawRange.start), to = Math.min((index ?? position).count, drawRange.start + drawRange.count);
+    meshes.push({ o, from, to });
+    length += (to - from) * 3;
   });
   const walls = new Float32Array(length);
-  for (const { geometry: { attributes: { position }, index }, matrixWorld } of meshes) {
-    const count = (index ?? position).count;
-    for (let i = 0; i < count; i++, end += 3) at.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(matrixWorld).toArray(walls, end);
+  for (const { o: { geometry: { attributes: { position }, index }, matrixWorld }, from, to } of meshes) {
+    for (let i = from; i < to; i++, end += 3) at.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(matrixWorld).toArray(walls, end);
   }
   return walls;
 }
@@ -380,12 +392,12 @@ function standOf(near, outline, size, rear, indoors) {
   if (gap > OFF_THE_WALL) return { gap, ground, high, fault: `it floats ${(gap * 100).toFixed(1)} cm before the stone` };
   let [off, tallest] = [0, -Infinity], worst = '';
   for (const [x, y, z] of outline) {
-    const surface = Math.max(z * size.z, ground) + COVERED, { front, covered } = stoneAt(x * size.x, y * size.y, surface), step = front - ground;
+    const surface = (indoors ? z * size.z : Math.max(z * size.z, ground)) + COVERED, { front, covered } = stoneAt(x * size.x, y * size.y, surface), step = front - ground;
     tallest = Math.max(tallest, z * size.z - ground);
-    // A moulding may cover the foot.
-    if ((step > 0 && y * size.y < high * 0.1) || (indoors ? !covered && step > -0.15 : Math.abs(step) < 0.02)) continue;
+    // A moulding may cover the foot. Indoors the back of a frond may also be within its own post.
+    if ((step > 0 && y * size.y < high * 0.1) || (indoors ? (covered ? Math.abs(step) < 0.002 : step > -0.15) : Math.abs(step) < 0.02)) continue;
     off++;
-    worst ||= `${((x * size.x) / 0.48).toFixed(2)} amos aside and ${((y * size.y) / 0.48).toFixed(2)} up, where the stone is ${Number.isFinite(step) ? `${(step * 100).toFixed(1)} cm further out` : 'missing'}`;
+    worst ||= `${((x * size.x) / 0.48).toFixed(2)} amos aside and ${((y * size.y) / 0.48).toFixed(2)} up, where the stone is ${Number.isFinite(step) ? `${Math.abs(step * 100).toFixed(1)} cm further ${step < 0 ? 'back' : 'out'}` : 'missing'}`;
   }
   return { gap, ground, high, fault: off ? `${off} of ${outline.length} corners leave its field, the first ${worst}` : tallest < 0.04 ? 'it is within the stone' : '' };
 }
@@ -406,7 +418,7 @@ function reliefFaults(root, { stone, sculpted, carve = (place) => place, known =
       carve(place, mesh.name).premultiply(mesh.matrixWorld).decompose(where, turn, size);
       const ratio = size.x / size.y, name = `${mesh.name} at ${where.toArray().map((n) => (n / 0.48).toFixed(1)).join(', ')} amos`;
       ratios.push(ratio);
-      if (ratio < SQUEEZED - 1e-3 || ratio > STRETCHED + 1e-3) faults.push(`${name}: its width is ${ratio.toFixed(2)} of what its height asks`);
+      if (ratio < SQUEEZED - 1e-4 || ratio > STRETCHED + 1e-4) faults.push(`${name}: its width is ${ratio.toFixed(4)} of what its height asks`);
       if (!outline) continue;
       back.compose(where, turn, at.set(1, 1, 1)).invert();
       const [half, high] = [2.5 * 0.48 * size.x, 10.2 * 0.48 * size.y], indoors = /palmIn$/.test(mesh.name);
@@ -422,6 +434,58 @@ function reliefFaults(root, { stone, sculpted, carve = (place) => place, known =
     }
   }
   return { faults, on, palms: gaps.length, reliefs: ratios.length, range: [Math.min(...ratios), Math.max(...ratios)] };
+}
+
+/**
+ * How near a walker comes to what is drawn on the walls of a room, for one length of the amah: millimetres between his body and the nearest face that is
+ * higher than his step and lower than his head. Below 0 his body is in it. He walks up to the north, the south and the west wall, every two fifths of an amah.
+ * The curtain hangs before the east wall.
+ */
+function roomAtWalls(stone, { WalkGround, AMAH, room }, metres) {
+  const ground = new WalkGround(), nearest = {};
+  ground.setAmahMeters(metres);
+  const [x0, x1] = room.x, [z0, z1] = room.z, middle = (x0 + x1) / 2, feet = ground.floor(middle, 4, room.y[0]), girth = ground.girthAmos;
+  const [low, high] = [feet + 0.7, feet + 3.8 * (AMAH / metres)];
+  const near = stone.nearby(new THREE.Box3(new THREE.Vector3(x0 - 1, low, z0 - 1), new THREE.Vector3(x1 - 0.3, high, z1 + 1)).applyMatrix4(new THREE.Matrix4().makeScale(AMAH, AMAH, AMAH)));
+  const outlines = [...near].map((t) => between([0, 3, 6].map((k) => [0, 1, 2].map((i) => stone.walls[t + k + i] / AMAH)), low, high)).filter((points) => points.length);
+  for (const [wall, out, [from, to], start] of [
+    ['north', [0, -1], room.x, (u) => [u, feet, z0 + 1]], ['south', [0, 1], room.x, (u) => [u, feet, z1 - 1]], ['west', [-1, 0], room.z, (u) => [x0 + 1, feet, u]],
+  ]) {
+    let least = Infinity;
+    for (let u = from + 1; u < to - 1.5; u += 0.4) {
+      let at = start(u);
+      // Straight on, until the wall stops him or turns him aside.
+      for (const stride of [0.1, 0.01, 0.001]) for (;;) {
+        const next = [...ground.step(at, out[0] * stride, out[1] * stride)];
+        if ((next[0] - at[0]) * out[0] + (next[2] - at[2]) * out[1] < stride * 0.99) break;
+        at = next;
+      }
+      for (const points of outlines) least = Math.min(least, aside(points, at[0], at[2]) - girth);
+    }
+    nearest[wall] = least * metres * 1000;
+  }
+  return nearest;
+}
+
+/** The part of a triangle between two heights, seen from above. */
+function between(points, low, high) {
+  for (const [sign, edge] of [[1, low], [-1, -high]]) {
+    points = points.flatMap((a, i) => {
+      const b = points[(i + 1) % points.length], [p, q] = [a[1] * sign - edge, b[1] * sign - edge], cut = p / (p - q);
+      return [...(p >= 0 ? [a] : []), ...(p >= 0 !== q >= 0 ? [a.map((n, k) => n + (b[k] - n) * cut)] : [])];
+    });
+  }
+  return points.map(([x, , z]) => [x, z]);
+}
+
+/** The distance on the ground from a place to an outline. */
+function aside(points, x, z) {
+  let best = Infinity;
+  points.forEach(([ax, az], i) => {
+    const [bx, bz] = points[(i + 1) % points.length], [dx, dz] = [bx - ax, bz - az], along = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(ax + dx * along - x, az + dz * along - z));
+  });
+  return best;
 }
 
 /** The scales that the user saw as thin spikes: on the piers of the gates, in their niches and on their pillars. */
@@ -618,25 +682,42 @@ export function checkShapes(visibility, at) {
 // The fast checks, for models that stand already
 // ---------------------------------------------------------------------------
 
-/** The readings that put other masonry or other palms into the courts, each with the area that it adds and the fewest palms on it. */
+/**
+ * The readings that put other masonry or other palms into the courts. Each with the number of palms in the whole House and its courts, and with the areas
+ * that it adds and the number of palms on each. Written down by hand, so that palms that are gone are missed.
+ */
 const READINGS = [
-  [{}],
-  [{ lishkosHakodesh: 'ramchal_pillars' }, 'lishkos_ramchal', 0],
-  [{ lishkosHakodesh: 'malbim_stepped_setbacks' }, 'lishkos_malbim_setbacks', 0],
-  [{ lishkosHakodesh: 'ramchal_pillars', gateEilim: 'sixty_amos' }, 'gate_eilim_60', 120],
-  [{ lishkosHakodesh: 'malbim_stepped_setbacks', shlishiCourtElevations: 'malbim_step_eilim' }, 'malbim_step_eilim', 144],
-  [{ lishkosHakodesh: 'ramchal_pillars', gateEilim: 'sixty_amos', masterLayout: 'ramchal_334x329' }, 'lishkos_ramchal_compact', 0],
+  [{}, 186],
+  [{ lishkosHakodesh: 'ramchal_pillars' }, 186, { lishkos_ramchal: 0 }],
+  [{ lishkosHakodesh: 'malbim_stepped_setbacks' }, 186, { lishkos_malbim_setbacks: 0 }],
+  [{ lishkosHakodesh: 'ramchal_pillars', gateEilim: 'sixty_amos' }, 294, { gate_eilim_60: 120 }],
+  [{ lishkosHakodesh: 'malbim_stepped_setbacks', shlishiCourtElevations: 'malbim_step_eilim' }, 354, { malbim_step_eilim: 144, malbim_step_eilim_inner_east: 24 }],
+  // The steps of Ezras Nashim take the place of the flight before the inner east gate, and of the two pillars there.
+  [{ shlishiCourtElevations: 'malbim_step_eilim', ezrasNashim: 'included' }, 330, { malbim_step_eilim: 144, ezras_nashim_third: 0 }],
+  [{ lishkosHakodesh: 'ramchal_pillars', gateEilim: 'sixty_amos', masterLayout: 'ramchal_334x329' }, 144, { lishkos_ramchal_compact: 0 }],
 ];
+
+/** What is missing of the palms of a reading. */
+const lackingPalms = ({ palms, on }, all, areas) => [['the whole scene', palms, all], ...Object.entries(areas).map(([area, least]) => [area, on.get(`${area}: palm`) ?? 0, least])]
+  .filter(([, found, least]) => found < least).map(([where, found, least]) => `${found} of ${least} palms are drawn on ${where}`);
 
 /** Moves every palm out from its stone by so many metres, or into it. */
 const shifted = (metres, which = /palm/) => (place, name) => (which.test(name) ? place.multiply(new THREE.Matrix4().makeTranslation(0, 0, metres / new THREE.Vector3().setFromMatrixColumn(place, 2).length())) : place);
+
+/** Palms that are just below the limit. */
+const thinner = (place, name) => {
+  const [where, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+  if (!/palm/.test(name)) return place;
+  place.decompose(where, turn, size);
+  return place.compose(where, turn, size.setX(size.y * 0.8195));
+};
 
 /**
  * For `npm test` and the guard: the reliefs and the gates of Bayis Shlishi, in every reading that changes them. `third` holds `architecture`, the group of
  * `variants` and all else of that era. `show` applies a reading to them.
  */
 export async function checkForeground(load, { architecture, third, variants, show }) {
-  const [visibility, { AMAH, GATES, KOHANIM_CHAMBERS }, { ULAM_NICHE_PALMS }] = await Promise.all(['engine/visibility', 'data/dimensions', 'builders/templeArchitecture'].map((file) => load(`/src/${file}.ts`)));
+  const [visibility, { AMAH, GATES, KOHANIM_CHAMBERS, KODESH_HAKODASHIM }, { ULAM_NICHE_PALMS }, { WalkGround }, { AMAH_STANDARDS }] = await Promise.all(['engine/visibility', 'data/dimensions', 'builders/templeArchitecture', 'cinematic/flythrough', 'data/units'].map((file) => load(`/src/${file}.ts`)));
   const sculpted = await sculptedPalm(AMAH), known = new Map(), notes = [], few = { aheads: [5, 12, 24, -4], asides: [3.5], fovs: [60] };
   let stone;
   const look = (carve) => reliefFaults(third, { stone, sculpted, carve, known });
@@ -651,21 +732,20 @@ export async function checkForeground(load, { architecture, third, variants, sho
     try { return run(view); } finally { view.close(); }
   };
 
+  /** The areas whose palms were already in a control. */
+  const tried = new Set();
   let first, palms = 0, near = 0;
-  for (const [options, area, least] of READINGS) {
+  for (const [options, all, areas = {}] of READINGS) {
     show(options);
     third.updateMatrixWorld(true);
     stone = stoneOf([architecture, variants]);
     const name = Object.values(options).join(' with ') || 'the default', reliefs = look();
-    assert.ok(reliefs.palms > 100 && reliefs.reliefs > reliefs.palms, `${name}: only ${reliefs.palms} palms of ${reliefs.reliefs} reliefs were found`);
+    for (const area of Object.keys(areas)) assert.ok(isShown(variants.getObjectByName(area) ?? { visible: false }), `${name}: ${area} does not stand`);
+    assert.deepEqual(lackingPalms(reliefs, all, areas), [], `${name}: palms are missing`);
+    assert.ok(reliefs.reliefs > reliefs.palms, `${name}: only ${reliefs.reliefs} reliefs were found`);
     assert.equal(reliefs.faults.length, 0, `${name}: ${some(reliefs.faults)}`);
     first ??= reliefs;
     palms += reliefs.palms;
-    if (area) {
-      const own = variants.getObjectByName(area);
-      assert.ok(own && isShown(own), `${name}: ${area} does not stand`);
-      assert.ok((reliefs.on.get(`${area}: palm`) ?? 0) >= least, `${name}: ${reliefs.on.get(`${area}: palm`)} palms on ${area}`);
-    }
     const masonry = masonryOf(third, { AMAH, GATES }), only = ({ inner }) => inner || !options.masterLayout;
     // A reading takes some masonry out of the batches that it shares with other masonry. What is left has to be in every copy.
     for (const { o, name: batch } of masonry.stone) for (const [i, copy] of o.children.entries()) assert.ok(isBlank(copy) || trianglesOf(copy) > 0, `${name}: copy ${i} of ${batch} draws nothing`);
@@ -677,11 +757,29 @@ export async function checkForeground(load, { architecture, third, variants, sho
     });
 
     if (options.masterLayout) continue;
+    // The controls of the default, and of palms that no reading before had.
+    const own = Object.keys(areas).filter((area) => areas[area] && !tried.has(area)), groups = own.map((area) => variants.getObjectByName(area)), pillars = [];
+    if (Object.keys(areas).length && !own.length) continue;
     const spikes = look(pinched).faults;
-    for (const gate of ['inner gates', 'outer-east gate', 'outer-north gate', 'outer-south gate', ...(least ? [area] : [])]) assert.ok(spikes.some((fault) => fault.startsWith(gate) && /its width is 0\.5/.test(fault)), `negative control: the thin palms of ${gate} were not found`);
-    // The readings without palms of their own would only repeat the control of the default.
-    if (area && !least) continue;
-    control(`palms of ${area ?? 'the default'} 18 cm off the wall`, look(shifted(0.18, new RegExp(`${area ?? ''}.*palm`))), /it floats/, area ? reliefs.on.get(`${area}: palm`) : reliefs.palms);
+    for (const gate of ['inner gates', 'outer-east gate', 'outer-north gate', 'outer-south gate', ...own]) assert.ok(spikes.some((fault) => fault.startsWith(gate) && /its width is 0\.5/.test(fault)), `negative control: the thin palms of ${gate} were not found`);
+    control(`palms of ${own.join(' and ') || 'the default'} 18 cm off the wall`, look(shifted(0.18, new RegExp(own.length ? `^(${own.join('|')}): palm` : 'palm'))), /it floats/, own.length ? own.reduce((sum, area) => sum + areas[area], 0) : reliefs.palms);
+    if (!own.length) continue;
+    for (const group of groups) group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !isCopy(o)) pillars.push(o); });
+    for (const group of groups) group.visible = false;
+    const missed = lackingPalms(look(), all, areas);
+    for (const group of groups) group.visible = true;
+    for (const area of own) {
+      assert.ok(missed.some((fault) => fault.endsWith(area)), `negative control: nobody missed the palms of ${area}`);
+      tried.add(area);
+    }
+    for (const way of ['an empty draw range', 'a hidden material']) {
+      const back = pillars.map((mesh) => WAYS[way](mesh));
+      try {
+        stone = stoneOf([architecture, variants]);
+        for (const area of own) control(`${way} of the pillars of ${area}`, look(), new RegExp(`^${area}: palm`), areas[area]);
+      } finally { for (const put of back) put(); }
+    }
+    stone = stoneOf([architecture, variants]);
     if (options.gateEilim) {
       const niches = [];
       architecture.traverse((o) => { if (o.name === ULAM_NICHE_PALMS) niches.push(o); });
@@ -693,11 +791,29 @@ export async function checkForeground(load, { architecture, third, variants, sho
   show({});
   third.updateMatrixWorld(true);
   stone = stoneOf([architecture, variants]);
-  control('palms of the Devir behind their frames', look(shifted(-0.067, /HaKodashim.*palmIn$/)), /HaKodashim.*further out/, 12);
+  control('palms a little too thin', look(thinner), /its width is 0\.8195/, 186);
+  // As far back as they once stood.
+  control('palms of the Devir behind their frames', look(shifted(-0.067, /HaKodashim.*palmIn$/)), /HaKodashim.*leave its field/, 12);
+  control('palms of the Heichal behind their frames', look(shifted(-0.04, /^Heichal: palmIn$/)), /^Heichal.*leave its field/, 16);
   // The palms of the northern wall, moved along it to where the chamber stands.
   const { x, z } = KOHANIM_CHAMBERS[0], face = (z[0] + 0.05) * AMAH;
   const behind = (place, name) => (/^Azarah: palm/.test(name) && Math.abs(place.elements[14] - face) < 0.01 ? place.setPosition(((x[0] + x[1]) / 2) * AMAH, place.elements[13], face) : place);
   control('palms behind a chamber of the Kohanim', look(behind), /masonry covers it/, 4);
+
+  // Nobody walks into the gold posts and the plinth of the Kodesh HaKodashim, however long the amah is.
+  const room = KODESH_HAKODASHIM.interior, rooms = [];
+  const walk = (walls) => Object.values(AMAH_STANDARDS).flatMap(({ meters }) => Object.entries(roomAtWalls(walls, { WalkGround, AMAH, room }, meters)).map(([wall, left]) => ({ at: `${wall} wall, amah of ${+(meters * 100).toFixed(1)} cm`, left })));
+  for (const { at, left } of walk(stone)) {
+    assert.ok(left > 0 && left < 30, `Kodesh HaKodashim, ${at}: ${left.toFixed(1)} mm between the walker and the gold`);
+    rooms.push(left);
+  }
+  // A post of half an amah before each wall.
+  const deeper = new THREE.Group(), post = new THREE.BoxGeometry(AMAH, AMAH, AMAH);
+  for (const [x, z] of [[room.x[0], 3.27], [-120.73, room.z[0]], [-120.73, room.z[1]]]) deeper.add(new THREE.Mesh(post).translateX(x * AMAH).translateY((room.y[0] + 1.7) * AMAH).translateZ(z * AMAH));
+  deeper.updateMatrixWorld(true);
+  const entered = walk(stoneOf([architecture, deeper])).filter(({ left }) => left < 0);
+  assert.equal(entered.length, 9, `negative control: posts of half an amah were found ${entered.length} of 9 times`);
+  post.dispose();
 
   const masonry = masonryOf(architecture, { AMAH, GATES });
   for (const tier of ['ultra_low', 'low']) {
@@ -706,24 +822,17 @@ export async function checkForeground(load, { architecture, third, variants, sho
     }, forgetDistance);
     withView(tier, (view) => {
       const one = { aheads: [12], asides: [0], fovs: [60] }, lost = (gate) => tornGates(masonry, view, { AMAH, GATES }, { ...one, only: ({ id }) => id === gate }).all;
-      /** What takes a mesh out of the picture, and how to bring it back. */
-      const ways = {
-        'an empty draw range': ({ geometry }) => { geometry.setDrawRange(0, 0); return () => geometry.setDrawRange(0, Infinity); },
-        'half a draw range': ({ geometry }, full) => { geometry.setDrawRange(0, Math.floor(full / 2) * 3); return () => geometry.setDrawRange(0, Infinity); },
-        'a hidden group': (mesh) => { mesh.parent.visible = false; return () => { mesh.parent.visible = true; }; },
-        'a hidden material': (mesh) => { const { material } = mesh; mesh.material = Object.assign(material.clone(), { visible: false }); return () => { mesh.material.dispose(); mesh.material = material; }; },
-      };
-      for (const [way, hide] of Object.entries(ways)) for (const { id } of GATES) for (const mat of Object.keys(GATE_STONE)) {
+      for (const [way, hide] of Object.entries(WAYS)) for (const { id } of GATES) for (const mat of Object.keys(GATE_STONE[id])) {
         const { mesh, full } = masonry.gates.filter((part) => part.mat === mat).reduce((most, part) => ((part.inGate.get(id) ?? 0) > (most.inGate.get(id) ?? 0) ? part : most));
         // One of the ways is enough for all gates. The others show that each of them is seen.
-        if (way !== 'an empty draw range' && (id !== 'inner-east' || mat !== 'limestone')) continue;
+        if (way !== 'an empty draw range' && (id !== 'inner-east' || !/limestone|bronze/.test(mat))) continue;
         const back = hide(mesh, full);
         try { assert.ok(lost(id).some((fault) => fault.includes(`of its ${mat} are drawn`)), `negative control: ${tier}: ${way} of the ${mat} of ${id} was not found`); } finally { back(); }
       }
       assert.equal(GATES.flatMap(({ id }) => lost(id)).length, 0, 'the controls did not put everything back');
     });
   }
-  return `${first.palms} palms of ${first.reliefs} reliefs in the default reading and ${palms - first.palms} in ${READINGS.length - 1} others stand whole on their stone (${first.range.map((n) => n.toFixed(2)).join(' to ')} of their own width), ${near} times stone near the gates, never torn or missing. Put back and found: thin palms, torn stone, stone that is not drawn, ${notes.join(', ')}`;
+  return `${first.palms} palms of ${first.reliefs} reliefs in the default reading and ${palms - first.palms} in ${READINGS.length - 1} others stand whole on their stone (${first.range.map((n) => n.toFixed(2)).join(' to ')} of their own width), ${near} times stone near the gates, never torn or missing. A walker stays ${Math.min(...rooms).toFixed(1)} mm or more from the gold of the Kodesh HaKodashim with each amah. Put back and found: thin palms, torn stone, stone that is not drawn, ${notes.join(', ')}`;
 }
 
 /** For `npm test` and the guard: the fires, the vessels and the proportions of the reliefs in the era in view. */

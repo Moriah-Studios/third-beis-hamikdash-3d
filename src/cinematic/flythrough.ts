@@ -22,7 +22,7 @@ import { huldahCeiling, huldahColumn, huldahLayout, huldahSill } from '../builde
 import { getExistingPlatformWalkLayout } from '../builders/existingPlatform';
 import { southernSteps } from '../builders/southernFlights';
 import {
-  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
+  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_PORTAL_CHEEKS, ULAM_TABLES,
   CORNER_KITCHENS, INNER_GATES, OUTER_CHAMBERS, OUTER_GATES, OUTER_WALLS, WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
@@ -736,6 +736,7 @@ const FIXED_TEMPLE: readonly Solid[] = [
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
   ...WALL_COLLIDERS.flatMap(b => b === SANCTUARY.plinth ? [SANCTUARY.bodyPlinth, ...SANCTUARY.ulamPlinth] : [b])
     .filter((b) => !STEPS.has(b) && !DISPUTED.has(b) && !DEFAULT_PERIMETER.has(b) && !HOLLOW_THIRD.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
+  ...KODESH_HAKODASHIM.trimColliders.map(wallBlock),
   ...INNER_GATES.map(g => flight(g.steps)), ...ULAM.stairs.map(flat),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.

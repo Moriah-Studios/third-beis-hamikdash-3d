@@ -594,7 +594,7 @@ function upperDevir(kit: Kit): void {
     kit.slab('inRelief', axis, [...span], [lowCeiling, top], through, { from: axis === 'x' ? [x1, floor, 0] : [0, floor, 0] });
     const middle = axis === 'x' ? (x0 + x1) / 2 : 0;
     // The piers of the lower walls go on up to the new cornice.
-    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [floor + 20.4, floor + 37.2], face, out, 0.26);
+    for (const a of [-9.2, -3.27, 3.27, 9.2]) kit.pilaster('inGold', axis, middle + a, 1, [floor + 20.4, floor + 37.2], face, out, KODESH_HAKODASHIM.trim.post);
   }
   const band = [[-0.05, 0], [0.24, 0.1], [0.36, 0.5], [0.36, 1.5], [0.2, 1.8], [-0.05, 1.9]] as const;
   kit.ring('inGold', room, floor + 18.2, inward(band));

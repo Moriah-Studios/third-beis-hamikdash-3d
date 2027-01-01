@@ -14,8 +14,9 @@
  *   courts    nor is any other wall, pier or moulding within 30 m, from a grid of places in both courts, on the walls and before the House
  *   columns   no round column within 14 m is a square post
  *   distance  far from the eye the copies still take over, and the masonry keeps under a limit of triangles
- *   missing   each gate draws all its stone and metal, in every reading of the courts, and no copy of a batch lacks a source of its full detail
- *   reliefs   in every reading palms and open flowers keep their proportions, and each palm stands on its stone, within its pier, niche or panel
+ *   missing   each gate draws all its stone, its doors and its metal, in every reading of the courts, and no copy of a batch lacks a source of its full detail
+ *   reliefs   in every reading all palms are there, palms and open flowers keep their proportions, and each palm stands on its stone, within its pier, niche or panel
+ *   walker    nobody walks into the gold posts and the plinth of the Kodesh HaKodashim, with any of the three amah sizes
  *   eras      in all seven eras no architecture within 30 m is drawn with a shape that is off by more than a hand, no smoke is without its fire,
  *             and the vessels that the era has to have stand there with all their parts
  *   controls  each old fault by itself is put back and found
